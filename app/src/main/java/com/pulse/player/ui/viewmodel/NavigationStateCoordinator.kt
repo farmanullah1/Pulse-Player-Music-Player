@@ -1,0 +1,176 @@
+package com.pulse.player.ui.viewmodel
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import com.pulse.player.data.db.SmartPlaylistEntity
+import com.pulse.player.playback.Track
+import com.pulse.player.ui.screens.Screen
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.ArrayDeque
+
+class NavigationStateCoordinator(
+    private val currentPlayingTrack: () -> Track?,
+    private val allTrackIds: () -> List<String>
+) {
+    private val backStack = ArrayDeque<Screen>().apply { push(Screen.Home) }
+    private val _screen = MutableStateFlow<Screen>(Screen.Home)
+    val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    private val _navForward = MutableStateFlow(true)
+    val navForward: StateFlow<Boolean> = _navForward.asStateFlow()
+
+    private val _nowPlayingOpen = MutableStateFlow(false)
+    val nowPlayingOpen: StateFlow<Boolean> = _nowPlayingOpen.asStateFlow()
+
+    val activeHomeTab = MutableStateFlow("For you")
+    val settingsSearchQuery = MutableStateFlow("")
+    val settingsCategoryName = MutableStateFlow("ALL")
+    val customizeSelectedTab = MutableStateFlow(0)
+    val backupSelectedTab = MutableStateFlow(0)
+
+    private val listStates = object : LinkedHashMap<String, LazyListState>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LazyListState>?): Boolean = size > 24
+    }
+    private val gridStates = object : LinkedHashMap<String, LazyGridState>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LazyGridState>?): Boolean = size > 12
+    }
+
+    fun lazyListStateFor(key: String): LazyListState = synchronized(listStates) {
+        listStates.getOrPut(key) { LazyListState() }
+    }
+
+    fun lazyGridStateFor(key: String): LazyGridState = synchronized(gridStates) {
+        gridStates.getOrPut(key) { LazyGridState() }
+    }
+
+    private fun closeOverlays() {
+        queueOpen.value = false
+        sleepOpen.value = false
+        audioControlsOpen.value = false
+        sortFilterSheetOpen.value = false
+        addToPlaylistOpen.value = null
+        batchAddToPlaylistOpen.value = null
+        trackMenuTrack.value = null
+        createPlaylistOpen.value = false
+        diagnosticsOpen.value = false
+        playerLayoutPickerOpen.value = false
+        outputRouteSheetOpen.value = false
+        smartPlaylistBuilderTarget.value = null
+    }
+
+    fun selectHomeTab(name: String) {
+        activeHomeTab.value = name
+        _nowPlayingOpen.value = false
+        closeOverlays()
+        if (_screen.value !is Screen.Home) {
+            _navForward.value = true
+            backStack.clear()
+            backStack.push(Screen.Home)
+            _screen.value = Screen.Home
+        }
+    }
+
+    fun go(s: Screen) {
+        _nowPlayingOpen.value = false
+        closeOverlays()
+        _navForward.value = true
+        if (s is Screen.Home) {
+            backStack.clear()
+            backStack.push(Screen.Home)
+            _screen.value = Screen.Home
+            return
+        }
+        if (_screen.value == s) return
+        backStack.push(s)
+        _screen.value = s
+    }
+
+    fun back(): Boolean {
+        if (backStack.size > 1) {
+            _navForward.value = false
+            backStack.pop()
+            _screen.value = backStack.peek() ?: Screen.Home
+            return true
+        }
+        return false
+    }
+
+    fun openNowPlaying() { _nowPlayingOpen.value = true }
+    fun closeNowPlaying() { _nowPlayingOpen.value = false }
+
+    val drivingModeOpen = MutableStateFlow(false)
+    fun openDrivingMode() {
+        _nowPlayingOpen.value = false
+        closeOverlays()
+        drivingModeOpen.value = true
+    }
+    fun closeDrivingMode() { drivingModeOpen.value = false }
+
+    val smartPlaylistBuilderTarget = MutableStateFlow<SmartPlaylistBuilderTarget?>(null)
+    fun openSmartPlaylistBuilder(existing: SmartPlaylistEntity? = null) {
+        smartPlaylistBuilderTarget.value = SmartPlaylistBuilderTarget(existing)
+    }
+    fun closeSmartPlaylistBuilder() { smartPlaylistBuilderTarget.value = null }
+
+    val playerLayoutPickerOpen = MutableStateFlow(false)
+    fun openPlayerLayoutPicker() { playerLayoutPickerOpen.value = true }
+    fun closePlayerLayoutPicker() { playerLayoutPickerOpen.value = false }
+
+    // Selection state
+    val selected = MutableStateFlow<Set<String>>(emptySet())
+    val selectMode = MutableStateFlow(false)
+
+    fun toggleSelectMode() {
+        selectMode.value = !selectMode.value
+        if (!selectMode.value) selected.value = emptySet()
+    }
+
+    fun toggleSelect(id: String) {
+        selected.update { if (id in it) it - id else it + id }
+        if (!selectMode.value && selected.value.isNotEmpty()) selectMode.value = true
+    }
+
+    fun selectAll(ids: Collection<String> = allTrackIds()) {
+        selected.value = ids.toSet()
+    }
+
+    fun clearSelect() {
+        selected.value = emptySet()
+        selectMode.value = false
+    }
+
+    // Modal & Sheet Visibility Flags
+    val diagnosticsOpen = MutableStateFlow(false)
+    val queueOpen = MutableStateFlow(false)
+    val sleepOpen = MutableStateFlow(false)
+    val audioControlsOpen = MutableStateFlow(false)
+    val sortFilterSheetOpen = MutableStateFlow(false)
+    val addToPlaylistOpen = MutableStateFlow<Track?>(null)
+    val trackMenuTrack = MutableStateFlow<Track?>(null)
+    val createPlaylistOpen = MutableStateFlow(false)
+    val batchAddToPlaylistOpen = MutableStateFlow<List<String>?>(null)
+    val outputRouteSheetOpen = MutableStateFlow(false)
+
+    fun openDiagnostics() { diagnosticsOpen.value = true }
+    fun closeDiagnostics() { diagnosticsOpen.value = false }
+    fun openQueue() { queueOpen.value = true }
+    fun closeQueue() { queueOpen.value = false }
+    fun openSleepSheet() { sleepOpen.value = true }
+    fun closeSleepSheet() { sleepOpen.value = false }
+    fun openAudioControls() { audioControlsOpen.value = true }
+    fun closeAudioControls() { audioControlsOpen.value = false }
+    fun openSortFilterSheet() { sortFilterSheetOpen.value = true }
+    fun closeSortFilterSheet() { sortFilterSheetOpen.value = false }
+    fun openAddToPlaylist(t: Track? = null) { addToPlaylistOpen.value = t ?: currentPlayingTrack() }
+    fun closeAddToPlaylist() { addToPlaylistOpen.value = null }
+    fun openBatchAddToPlaylist() { selected.value.toList().takeIf { it.isNotEmpty() }?.let { batchAddToPlaylistOpen.value = it } }
+    fun closeBatchAddToPlaylist() { batchAddToPlaylistOpen.value = null }
+    fun openTrackMenu(t: Track) { trackMenuTrack.value = t }
+    fun closeTrackMenu() { trackMenuTrack.value = null }
+    fun openTrackOptions() { currentPlayingTrack()?.let { openTrackMenu(it) } }
+    fun openOutputRouteSheet() { outputRouteSheetOpen.value = true }
+    fun closeOutputRouteSheet() { outputRouteSheetOpen.value = false }
+}

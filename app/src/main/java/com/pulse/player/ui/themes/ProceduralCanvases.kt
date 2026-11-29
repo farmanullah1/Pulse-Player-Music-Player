@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,12 +41,16 @@ fun StarField(modifier: Modifier = Modifier) {
     val stars = remember {
         List(90) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat() * 1.6f + 0.4f) }
     }
-    val twinkle by rememberInfiniteTransition(label = "tw").animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
-        label = "t"
-    )
+    val twinkle by if (reduced) {
+        remember { mutableFloatStateOf(0.8f) }
+    } else {
+        rememberInfiniteTransition(label = "tw").animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
+            label = "t"
+        )
+    }
     Canvas(modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
         stars.forEachIndexed { i, (x, y, r) ->
@@ -61,12 +66,16 @@ fun StarField(modifier: Modifier = Modifier) {
 @Composable
 fun WavesCanvas(modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
-    val phase by rememberInfiniteTransition(label = "w").animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
-        label = "p"
-    )
+    val phase by if (reduced) {
+        remember { mutableFloatStateOf(0f) }
+    } else {
+        rememberInfiniteTransition(label = "w").animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
+            label = "p"
+        )
+    }
     Canvas(modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
         listOf(0.55f to 0.35f, 0.65f to 0.25f, 0.75f to 0.18f).forEachIndexed { i, (yy, a) ->

@@ -109,5 +109,31 @@ class RoomMigrationTest {
         assertTrue(executedSql.drop(1).take(4).all { it.contains("CREATE TRIGGER IF NOT EXISTS") })
         assertTrue(executedSql[5].contains("INSERT INTO `tracks_fts`(`tracks_fts`) VALUES('rebuild')"))
     }
+
+    @Test
+    fun testMigration6To7RecycleBinCreation() {
+        val executedSql = mutableListOf<String>()
+
+        val dbProxy = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+            object : InvocationHandler {
+                override fun invoke(proxy: Any?, method: Method?, args: Array<out Any>?): Any? {
+                    if (method?.name == "execSQL" && args != null && args.isNotEmpty()) {
+                        executedSql.add(args[0] as String)
+                    }
+                    return null
+                }
+            }
+        ) as SupportSQLiteDatabase
+
+        PulseDb.MIGRATION_6_7.migrate(dbProxy)
+
+        assertEquals(1, executedSql.size)
+        assertTrue(executedSql[0].contains("CREATE TABLE IF NOT EXISTS `recycle_bin`"))
+        assertTrue(executedSql[0].contains("`trackId` TEXT NOT NULL"))
+        assertTrue(executedSql[0].contains("`trashedAtMs` INTEGER NOT NULL"))
+        assertTrue(executedSql[0].contains("PRIMARY KEY(`trackId`)"))
+    }
 }
 

@@ -19,6 +19,51 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class ResolvedDeviceDspAction(
+    val profileToApply: SoundProfile? = null,
+    val crossfadeSec: Int? = null,
+    val replayGainMode: ReplayGainMode? = null,
+    val monoMode: Boolean? = null,
+    val channelBalance: Float? = null,
+    val summaryLabels: List<String> = emptyList()
+)
+
+object DeviceDspRuleResolver {
+    fun resolve(
+        rule: DeviceDspRule?,
+        allProfiles: List<SoundProfile>,
+        activeProfileId: String
+    ): ResolvedDeviceDspAction? {
+        if (rule == null) return null
+        val plan = PlaybackFxCoordinator.resolveDeviceDspPlan(rule, allProfiles, activeProfileId)
+        if (plan.profileToApply == null &&
+            plan.crossfadeSec == null &&
+            plan.replayGainMode == null &&
+            plan.monoMode == null &&
+            plan.channelBalance == null
+        ) {
+            return null
+        }
+        return ResolvedDeviceDspAction(
+            profileToApply = plan.profileToApply,
+            crossfadeSec = plan.crossfadeSec,
+            replayGainMode = plan.replayGainMode,
+            monoMode = plan.monoMode,
+            channelBalance = plan.channelBalance,
+            summaryLabels = plan.summaryLabels
+        )
+    }
+}
+
+data class ResolvedDeviceDspPlan(
+    val profileToApply: SoundProfile?,
+    val crossfadeSec: Int?,
+    val replayGainMode: ReplayGainMode?,
+    val monoMode: Boolean?,
+    val channelBalance: Float?,
+    val summaryLabels: List<String>
+)
+
 class PlaybackFxCoordinator(
     private val settings: SettingsStore,
     private val player: PlayerController,
@@ -36,6 +81,7 @@ class PlaybackFxCoordinator(
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), "builtin_flat")
 
     val currentAudioDevice: StateFlow<AudioOutputDevice> = AudioDeviceMonitor.currentDevice
+    val availableAudioDevices: StateFlow<List<AudioOutputDevice>> = AudioDeviceMonitor.availableDevices
 
     val deviceProfileMap: StateFlow<Map<String, String>> = settings.deviceProfileMap
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -126,36 +172,28 @@ class PlaybackFxCoordinator(
         allProfiles: List<SoundProfile>,
         deviceName: String
     ) {
-        val appliedParts = mutableListOf<String>()
-        rule.profileId?.let { id ->
-            val match = allProfiles.firstOrNull { it.id == id }
-            if (match != null && match.id != activeSoundProfileId.value) {
-                applySoundProfileInternal(match, silent = true)
-                appliedParts.add(match.name)
-            }
+        val action = DeviceDspRuleResolver.resolve(rule, allProfiles, activeSoundProfileId.value) ?: return
+        action.profileToApply?.let { match ->
+            applySoundProfileInternal(match, silent = true)
         }
-        rule.crossfadeSecOverride?.let { cf ->
+        action.crossfadeSec?.let { cf ->
             settings.setCrossfadeSeconds(cf)
             PlaybackEngine.setCrossfadeSeconds(cf, crossfadeEqualPower.value)
-            appliedParts.add("CF ${cf}s")
         }
-        rule.replayGainModeOverride?.let { rg ->
+        action.replayGainMode?.let { rg ->
             settings.setReplayGainMode(rg)
             PlaybackEngine.setReplayGainConfig(rg, replayGainPreampDb.value)
-            appliedParts.add("RG ${rg.label}")
         }
-        rule.monoModeOverride?.let { mono ->
+        action.monoMode?.let { mono ->
             AudioFx.setMonoMode(mono)
             settings.setEqMonoMode(mono)
-            appliedParts.add(if (mono) "Mono" else "Stereo")
         }
-        rule.channelBalanceOverride?.let { bal ->
-            val safe = bal.coerceIn(-1f, 1f)
+        action.channelBalance?.let { safe ->
             AudioFx.setChannelBalance(safe)
             settings.setEqChannelBalance(safe)
         }
-        if (appliedParts.isNotEmpty()) {
-            onSnackbar("DSP preset loaded for $deviceName: ${appliedParts.joinToString(" · ")}")
+        if (action.summaryLabels.isNotEmpty()) {
+            onSnackbar("DSP preset loaded for $deviceName: ${action.summaryLabels.joinToString(" · ")}")
         }
     }
 
@@ -275,5 +313,48 @@ class PlaybackFxCoordinator(
 
     fun setAutoResumeOnDeviceConnect(enabled: Boolean) = scope.launch {
         settings.setAutoResumeOnDeviceConnect(enabled)
+    }
+
+    companion object {
+        fun resolveDeviceDspPlan(
+            rule: DeviceDspRule,
+            allProfiles: List<SoundProfile>,
+            activeProfileId: String
+        ): ResolvedDeviceDspPlan {
+            val labels = mutableListOf<String>()
+            val targetProfile = rule.profileId
+                ?.takeIf { it.isNotBlank() }
+                ?.let { id -> allProfiles.firstOrNull { it.id == id } }
+                ?.takeIf { it.id != activeProfileId }
+                ?.also { labels.add(it.name) }
+
+            val crossfade = rule.crossfadeSecOverride?.coerceIn(0, 12)
+                ?.also { labels.add("CF ${it}s") }
+
+            val rg = rule.replayGainModeOverride
+                ?.also { labels.add("RG ${it.label}") }
+
+            val mono = rule.monoModeOverride
+                ?.also { labels.add(if (it) "Mono" else "Stereo") }
+
+            val balance = rule.channelBalanceOverride?.coerceIn(-1f, 1f)
+                ?.also { safe ->
+                    val text = when {
+                        kotlin.math.abs(safe) < 0.04f -> "Bal Center"
+                        safe < 0f -> "Bal L${(kotlin.math.abs(safe) * 100).toInt()}%"
+                        else -> "Bal R${(safe * 100).toInt()}%"
+                    }
+                    labels.add(text)
+                }
+
+            return ResolvedDeviceDspPlan(
+                profileToApply = targetProfile,
+                crossfadeSec = crossfade,
+                replayGainMode = rg,
+                monoMode = mono,
+                channelBalance = balance,
+                summaryLabels = labels
+            )
+        }
     }
 }

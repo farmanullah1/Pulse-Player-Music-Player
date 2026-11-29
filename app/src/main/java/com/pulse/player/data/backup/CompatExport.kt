@@ -21,6 +21,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.security.MessageDigest
@@ -377,12 +378,16 @@ suspend fun exportCompat(
                 error("Export self-check failed: ${checkResult.reason}")
             }
 
-            ctx.contentResolver.openOutputStream(dest, "wt")!!.use { out ->
+            val destOut = ctx.contentResolver.openOutputStream(dest, "wt")
+                ?: throw IOException("Unable to write to the selected backup destination.")
+            destOut.use { out ->
                 tmp.inputStream().use { it.copyTo(out) }
                 out.flush()
             }
 
-            val copied = ctx.contentResolver.openInputStream(dest)!!.use { i ->
+            val destIn = ctx.contentResolver.openInputStream(dest)
+                ?: throw IOException("Unable to verify the written backup file.")
+            val copied = destIn.use { i ->
                 var n = 0L
                 val b = ByteArray(65536)
                 while (true) {

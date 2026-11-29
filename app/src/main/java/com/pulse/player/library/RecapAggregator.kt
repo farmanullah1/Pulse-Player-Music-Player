@@ -1,16 +1,19 @@
 package com.pulse.player.library
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.PlayEventEntity
 import com.pulse.player.data.db.TrackEntity
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
+@Immutable
 data class DailyListenPoint(
     val dayOfMonth: Int,
     val totalMs: Long
 )
 
+@Immutable
 data class CircadianBreakdown(
     val morningMs: Long,   // 05:00 - 11:59
     val afternoonMs: Long, // 12:00 - 16:59
@@ -31,12 +34,14 @@ data class CircadianBreakdown(
     }
 }
 
+@Immutable
 data class GenreListenStat(
     val genre: String,
     val totalMs: Long,
     val plays: Int
 )
 
+@Immutable
 data class RecapAnalytics(
     val dailyPoints: List<DailyListenPoint>,
     val peakDayOfMonth: Int?,

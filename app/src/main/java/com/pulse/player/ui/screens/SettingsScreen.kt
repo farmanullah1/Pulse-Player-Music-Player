@@ -77,6 +77,8 @@ fun SettingsScreen(vm: MainViewModel) {
     val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
     val splitMultiArtists by vm.splitMultiArtists.collectAsStateWithLifecycle()
     val artistSplitExceptions by vm.artistSplitExceptions.collectAsStateWithLifecycle()
+    val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
+    val recycleBinBytes by vm.recycleBinBytes.collectAsStateWithLifecycle()
 
     var inputKey by remember { mutableStateOf("") }
     val searchQuery by vm.settingsSearchQuery.collectAsStateWithLifecycle()
@@ -120,7 +122,8 @@ fun SettingsScreen(vm: MainViewModel) {
     val showLibrary = matchesSection(
         SettingsCategory.LIBRARY,
         "library", "rescan", "scan", "folder", "music folder", "sd card",
-        "excluded folders", "duplicate", "duplicates", "artist", "split", "exceptions"
+        "excluded folders", "duplicate", "duplicates", "artist", "split", "exceptions",
+        "recycle", "recycle bin", "trash", "bin", "delete", "restore", "cleanup"
     )
     val showPlayback = matchesSection(
         SettingsCategory.PLAYBACK,
@@ -279,6 +282,8 @@ fun SettingsScreen(vm: MainViewModel) {
                             vm = vm,
                             excludedFolders = excludedFolders,
                             hiddenFavoritesCount = hiddenFavorites.size,
+                            recycleBinCount = recycleBinCount,
+                            recycleBinBytes = recycleBinBytes,
                             splitMultiArtists = splitMultiArtists,
                             artistSplitExceptionsCount = artistSplitExceptions.size,
                             onPickSafFolder = { safLauncher.launch(null) },

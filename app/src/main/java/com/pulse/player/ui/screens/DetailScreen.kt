@@ -1,70 +1,60 @@
 package com.pulse.player.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MusicOff
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Reorder
-import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.library.FolderTreeBuilder
 import com.pulse.player.playback.Track
-import androidx.compose.ui.platform.testTag
-import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.BulkSelectionBar
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
-import com.pulse.player.ui.components.PillButton
 import com.pulse.player.ui.components.PulseTopBar
+import com.pulse.player.ui.components.SwipeActionConfig
 import com.pulse.player.ui.components.TrackRow
-import com.pulse.player.ui.components.UnifiedFilterBar
+import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.viewmodel.LibraryBrowserCoordinator
 import com.pulse.player.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -73,6 +63,7 @@ import kotlin.random.Random
 @Composable
 fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = Modifier) {
     val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val notFavoriteTracks by vm.notFavoriteTracks.collectAsStateWithLifecycle()
     val neverPlayed by vm.neverPlayed.collectAsStateWithLifecycle()
     val forgottenFavs by vm.forgottenFavorites.collectAsStateWithLifecycle()
     val longTracks by vm.longTracks.collectAsStateWithLifecycle()
@@ -123,9 +114,13 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
     val artistSplitExceptions by vm.artistSplitExceptions.collectAsStateWithLifecycle()
     val folderTreeMode by vm.folderViewTreeMode.collectAsStateWithLifecycle()
 
+    val isNotFavorites = detail.kind == "system" && detail.key == "not_favorites"
+    val quickMixSeed = remember(detail) { System.currentTimeMillis() }
+
     val (title, subtitle, baseList) = remember(
         detail,
         allTracks,
+        notFavoriteTracks,
         neverPlayed,
         forgottenFavs,
         longTracks,
@@ -141,22 +136,14 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
     ) {
         when (detail.kind) {
             "playlist" -> Triple(playlistName, "${playlistTracks.size} songs · Custom playlist", playlistTracks)
-            "smart_custom" -> Triple(
-                smartDef?.name ?: "Smart Playlist",
-                "${smartTracks.size} songs · Smart rule",
-                smartTracks
-            )
+            "smart_custom" -> Triple(smartDef?.name ?: "Smart Playlist", "${smartTracks.size} songs · Smart rule", smartTracks)
             "genre" -> {
                 val matches = allTracks.filter { it.genre.equals(detail.key, ignoreCase = true) }
                 Triple(detail.key, "${matches.size} songs · Genre", matches)
             }
             "decade" -> {
                 val decadeStart = detail.key.toIntOrNull()
-                val matches = if (decadeStart != null) {
-                    allTracks.filter { it.year in decadeStart until (decadeStart + 10) }
-                } else {
-                    emptyList()
-                }
+                val matches = if (decadeStart != null) allTracks.filter { it.year in decadeStart until (decadeStart + 10) } else emptyList()
                 Triple("${detail.key}s", "${matches.size} songs · Era", matches)
             }
             "album" -> {
@@ -164,47 +151,37 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 Triple(detail.key, "${matches.size} songs · ${matches.firstOrNull()?.artist.orEmpty()}", matches)
             }
             "artist" -> {
-                val matches = LibraryBrowserCoordinator.tracksForArtist(
-                    allTracks,
-                    detail.key,
-                    splitMultiArtists,
-                    artistSplitExceptions
-                )
+                val matches = LibraryBrowserCoordinator.tracksForArtist(allTracks, detail.key, splitMultiArtists, artistSplitExceptions)
                 Triple(detail.key, "${matches.size} songs", matches)
             }
             "folder" -> {
-                val matches = FolderTreeBuilder.tracksUnderFolder(
-                    allTracks,
-                    detail.key,
-                    recursive = folderTreeMode
-                )
+                val matches = FolderTreeBuilder.tracksUnderFolder(allTracks, detail.key, recursive = folderTreeMode)
                 Triple(detail.key.substringAfterLast('/'), "${matches.size} songs in ${detail.key}", matches)
             }
-            "system" -> {
-                when (detail.key) {
-                    "favorites" -> {
-                        val matches = allTracks.filter { it.isFavorite }
-                        Triple("My Favourites", "${matches.size} songs", matches)
-                    }
-                    "recent_added" -> {
-                        val matches = allTracks.sortedByDescending { it.dateAddedMs }.take(50)
-                        Triple("Recently Added", "${matches.size} songs", matches)
-                    }
-                    "top_tracks" -> Triple("Most Played", "${topPlayed.size} songs", topPlayed)
-                    "recently_played" -> Triple("Recently Played", "${recentlyPlayed.size} songs", recentlyPlayed)
-                    "fresh_finds" -> {
-                        val matches = allTracks.sortedByDescending { it.dateAddedMs }.take(25)
-                        Triple("Fresh Finds (Quick Mix)", "${matches.size} songs", matches)
-                    }
-                    "quick_mix" -> {
-                        val shuffled = allTracks.shuffled(Random(42)).take(30)
-                        Triple("Auto-DJ Quick Mix", "${shuffled.size} songs", shuffled)
-                    }
-                    "never_played" -> Triple("Never Played", "${neverPlayed.size} songs", neverPlayed)
-                    "forgotten_favorites" -> Triple("Forgotten Favourites (30 days)", "${forgottenFavs.size} songs", forgottenFavs)
-                    "long_tracks" -> Triple("Long Tracks (7 min+)", "${longTracks.size} songs", longTracks)
-                    else -> Triple("Playlist", "${allTracks.size} songs", allTracks)
+            "system" -> when (detail.key) {
+                "favorites" -> {
+                    val matches = allTracks.filter { it.isFavorite }
+                    Triple("My Favourites", "${matches.size} songs", matches)
                 }
+                "not_favorites" -> Triple("Not in Favourites", "${notFavoriteTracks.size} songs", notFavoriteTracks)
+                "recent_added" -> {
+                    val matches = allTracks.sortedByDescending { it.dateAddedMs }.take(50)
+                    Triple("Recently Added", "${matches.size} songs", matches)
+                }
+                "top_tracks" -> Triple("Most Played", "${topPlayed.size} songs", topPlayed)
+                "recently_played" -> Triple("Recently Played", "${recentlyPlayed.size} songs", recentlyPlayed)
+                "fresh_finds" -> {
+                    val matches = allTracks.sortedByDescending { it.dateAddedMs }.take(25)
+                    Triple("Fresh Finds (Quick Mix)", "${matches.size} songs", matches)
+                }
+                "quick_mix" -> {
+                    val shuffled = allTracks.shuffled(Random(quickMixSeed)).take(30)
+                    Triple("Auto-DJ Quick Mix", "${shuffled.size} songs", shuffled)
+                }
+                "never_played" -> Triple("Never Played", "${neverPlayed.size} songs", neverPlayed)
+                "forgotten_favorites" -> Triple("Forgotten Favourites (30 days)", "${forgottenFavs.size} songs", forgottenFavs)
+                "long_tracks" -> Triple("Long Tracks (7 min+)", "${longTracks.size} songs", longTracks)
+                else -> Triple("Playlist", "${allTracks.size} songs", allTracks)
             }
             else -> Triple("Playlist", "${allTracks.size} songs", allTracks)
         }
@@ -229,15 +206,38 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
         }
     }
 
-    BackHandler {
-        when {
-            reorderMode -> reorderMode = false
-            selectMode -> vm.clearSelect()
-            else -> vm.back()
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backEdge by remember { mutableStateOf(BackEventCompat.EDGE_LEFT) }
+    PredictiveBackHandler { progressFlow ->
+        try {
+            progressFlow.collect { ev ->
+                backProgress = ev.progress
+                backEdge = ev.swipeEdge
+            }
+            backProgress = 0f
+            when {
+                reorderMode -> reorderMode = false
+                selectMode -> vm.clearSelect()
+                else -> vm.back()
+            }
+        } catch (_: CancellationException) {
+            backProgress = 0f
         }
     }
 
-    Box(modifier.fillMaxSize()) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val scale = 1f - backProgress * 0.06f
+                scaleX = scale
+                scaleY = scale
+                val dir = if (backEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                translationX = dir * backProgress * 44f
+                alpha = 1f - backProgress * 0.12f
+            }
+            .clip(RoundedCornerShape((backProgress * 22f).dp))
+    ) {
         Column(Modifier.fillMaxSize()) {
             PulseTopBar(
                 title = title,
@@ -253,57 +253,38 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                     if (displayList.isNotEmpty() && !reorderMode) {
                         IconButton(
                             onClick = { vm.toggleSelectMode() },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("detail_select_mode_button")
+                            modifier = Modifier.size(48.dp).testTag("detail_select_mode_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Checklist,
-                                contentDescription = "Select tracks",
-                                tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Icon(Icons.Rounded.Checklist, "Select tracks", tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     if (smartDef != null) {
                         IconButton(
                             onClick = { vm.openSmartPlaylistBuilder(smartDef) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("detail_edit_smart_rules_button")
+                            modifier = Modifier.size(48.dp).testTag("detail_edit_smart_rules_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit smart playlist rules",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Icon(Icons.Rounded.Edit, "Edit smart playlist rules", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (isPlaylist && playlistId != null) {
                         if (!reorderMode) {
                             IconButton(
                                 onClick = {
-                                    val safeFileName = title.ifBlank { "playlist" }
-                                        .replace(Regex("[^a-zA-Z0-9._ -]"), "_")
+                                    val safeFileName = title.ifBlank { "playlist" }.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
                                     exportM3u8Launcher.launch("$safeFileName.m3u8")
                                 },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("detail_export_m3u8_button")
+                                modifier = Modifier.size(48.dp).testTag("detail_export_m3u8_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Upload,
-                                    contentDescription = "Export playlist as M3U8",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
+                                Icon(Icons.Rounded.Upload, "Export playlist as M3U8", tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                         IconButton(onClick = { renameDialogOpen = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Rename playlist", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Rounded.Edit, "Rename playlist", tint = MaterialTheme.colorScheme.onSurface)
                         }
                         IconButton(onClick = { reorderMode = !reorderMode }, modifier = Modifier.size(48.dp)) {
                             Icon(
-                                imageVector = if (reorderMode) Icons.Rounded.Check else Icons.Rounded.Reorder,
-                                contentDescription = if (reorderMode) "Finish reordering" else "Reorder tracks",
+                                if (reorderMode) Icons.Rounded.Check else Icons.Rounded.Reorder,
+                                if (reorderMode) "Finish reordering" else "Reorder tracks",
                                 tint = if (reorderMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -316,217 +297,137 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = if (selectMode) bottomPad + 80.dp else bottomPad)
             ) {
-            if (!reorderMode) {
-                item(contentType = "header") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Artwork(baseList.firstOrNull()?.uri, 164.dp, radius = 20.dp, px = 512)
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 20.dp)
+                if (!reorderMode) {
+                    item(contentType = "header") {
+                        DetailCollectionHeader(
+                            vm = vm,
+                            title = title,
+                            subtitle = subtitle,
+                            artUri = baseList.firstOrNull()?.uri,
+                            totalDurationMs = remember(displayList) { displayList.sumOf { it.durationMs.coerceAtLeast(0L) } },
+                            showActions = displayList.isNotEmpty(),
+                            isTrackTab = !isPlaylist,
+                            onPlayAll = { vm.player.playQueue(displayList, 0) },
+                            onShuffleAll = { vm.player.playQueue(displayList.shuffled(Random(System.currentTimeMillis())), 0) }
                         )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                        Spacer(Modifier.height(16.dp))
-
-                        if (displayList.isNotEmpty()) {
-                            Row(
+                    }
+                    if (isNotFavorites && displayList.isNotEmpty() && !selectMode) {
+                        item(contentType = "swipe_hint") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .testTag("not_favorites_swipe_hint")
                             ) {
-                                PillButton(
-                                    text = "Play",
-                                    icon = Icons.Rounded.PlayArrow,
-                                    onClick = { vm.player.playQueue(displayList, 0) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                PillButton(
-                                    text = "Shuffle",
-                                    icon = Icons.Rounded.Shuffle,
-                                    onClick = {
-                                        val shuffled = displayList.shuffled(Random(System.currentTimeMillis()))
-                                        vm.player.playQueue(shuffled, 0)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Swipe, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "Swipe right → My Favourites  ·  Swipe left → Recycle Bin  ·  Tap to play",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                            Spacer(Modifier.height(12.dp))
                         }
-
-                        UnifiedFilterBar(vm = vm, isTrackTab = !isPlaylist)
                     }
-                }
-            } else {
-                item(contentType = "reorder_banner") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "Use the arrows to move tracks up or down, or remove items from this playlist.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            }
-
-            if (displayList.isEmpty()) {
-                item(contentType = "empty") {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp, horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.MusicOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Text(
-                            text = if (baseList.isEmpty()) "No songs here yet" else "No tracks match filters",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = when {
-                                detail.kind == "system" && (detail.key == "top_tracks" || detail.key == "recently_played") ->
-                                    "Play songs in your library and your history will build here automatically."
-                                baseList.isNotEmpty() ->
-                                    "Try clearing your active filters to see all ${baseList.size} tracks."
-                                else ->
-                                    "Songs matching this collection will show up here."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            } else if (reorderMode && playlistId != null) {
-                itemsIndexed(displayList, key = { index, it -> "${it.id}_$index" }) { index, track ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Artwork(track.uri, 42.dp, radius = 8.dp, px = 128)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
+                } else {
+                    item(contentType = "reorder_banner") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
                             Text(
-                                text = track.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = track.artist,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "Use the arrows to move tracks up or down, or remove items from this playlist.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
-                        IconButton(
-                            onClick = {
+                    }
+                }
+
+                if (displayList.isEmpty()) {
+                    item(contentType = "empty") { DetailEmptyState(detail = detail, baseCount = baseList.size) }
+                } else if (reorderMode && playlistId != null) {
+                    itemsIndexed(displayList, key = { index, it -> "${it.id}_$index" }) { index, track ->
+                        DetailReorderTrackRow(
+                            track = track,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < displayList.lastIndex,
+                            onMoveUp = {
                                 if (index > 0) {
                                     val ids = displayList.map { it.id }.toMutableList()
-                                    val moved = ids.removeAt(index)
-                                    ids.add(index - 1, moved)
+                                    ids.add(index - 1, ids.removeAt(index))
                                     vm.reorderPlaylistTracks(playlistId, ids)
                                 }
                             },
-                            enabled = index > 0,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.ArrowUpward, "Move up")
-                        }
-                        IconButton(
-                            onClick = {
+                            onMoveDown = {
                                 if (index < displayList.lastIndex) {
                                     val ids = displayList.map { it.id }.toMutableList()
-                                    val moved = ids.removeAt(index)
-                                    ids.add(index + 1, moved)
+                                    ids.add(index + 1, ids.removeAt(index))
                                     vm.reorderPlaylistTracks(playlistId, ids)
                                 }
                             },
-                            enabled = index < displayList.lastIndex,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.ArrowDownward, "Move down")
-                        }
-                        IconButton(
-                            onClick = {
+                            onRemove = {
                                 vm.removeTrackFromPlaylist(playlistId, track.id)
                                 vm.snackbarMessage.value = "Removed '${track.title}' from playlist"
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Close, "Remove from playlist", tint = MaterialTheme.colorScheme.error)
-                        }
+                            }
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        displayList,
+                        key = { index, it -> if (isPlaylist) "${it.id}_$index" else it.id },
+                        contentType = { _, _ -> "track" }
+                    ) { index, track ->
+                        TrackRow(
+                            t = track,
+                            current = track.id == currentMediaId,
+                            playing = isPlaying,
+                            selected = track.id in selected,
+                            selectMode = selectMode,
+                            onSwipeRightQueue = if (!isNotFavorites) {
+                                { vm.playNext(track); vm.snackbarMessage.value = "Queued next: ${track.title}" }
+                            } else null,
+                            onSwipeLeftFavorite = if (!isNotFavorites) {
+                                {
+                                    vm.toggleFavorite(track.id)
+                                    vm.snackbarMessage.value = if (!track.isFavorite) "Added to favourites" else "Removed from favourites"
+                                }
+                            } else null,
+                            rightSwipeConfig = if (isNotFavorites) {
+                                SwipeActionConfig(
+                                    icon = Icons.Rounded.Favorite,
+                                    label = "Favourite",
+                                    tint = Pulse.Mint,
+                                    accessibilityLabel = "Move to My Favourites",
+                                    onSwipe = { vm.favoriteWithUndo(track) }
+                                )
+                            } else null,
+                            leftSwipeConfig = if (isNotFavorites) {
+                                SwipeActionConfig(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    label = "Recycle Bin",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    accessibilityLabel = "Move to Recycle Bin",
+                                    onSwipe = { vm.moveToRecycleBin(track) }
+                                )
+                            } else null,
+                            onClick = { if (selectMode) vm.toggleSelect(track.id) else vm.playQueue(displayList, index) },
+                            onLongClick = { vm.toggleSelect(track.id) },
+                            onMore = { vm.openTrackMenu(track) }
+                        )
                     }
                 }
-            } else {
-                itemsIndexed(
-                    displayList,
-                    key = { index, it -> if (isPlaylist) "${it.id}_$index" else it.id },
-                    contentType = { _, _ -> "track" }
-                ) { index, track ->
-                    TrackRow(
-                        t = track,
-                        current = track.id == currentMediaId,
-                        playing = isPlaying,
-                        selected = track.id in selected,
-                        selectMode = selectMode,
-                        onSwipeRightQueue = {
-                            vm.playNext(track)
-                            vm.snackbarMessage.value = "Queued next: ${track.title}"
-                        },
-                        onSwipeLeftFavorite = {
-                            vm.toggleFavorite(track.id)
-                            vm.snackbarMessage.value = if (!track.isFavorite) "Added to favourites" else "Removed from favourites"
-                        },
-                        onClick = {
-                            if (selectMode) {
-                                vm.toggleSelect(track.id)
-                            } else {
-                                vm.playQueue(displayList, index)
-                            }
-                        },
-                        onLongClick = { vm.toggleSelect(track.id) },
-                        onMore = { vm.openTrackMenu(track) }
-                    )
-                }
             }
-        }
         }
 
         if (selectMode) {
@@ -537,40 +438,18 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 onBatchEditTags = { vm.openBatchTagEditor() },
                 onPlayNext = { vm.playSelectedNext() },
                 onFavorite = { vm.favoriteSelected() },
+                onMoveToRecycleBin = { vm.moveSelectedToRecycleBin() },
                 onClose = { vm.clearSelect() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
             )
         }
     }
 
     if (renameDialogOpen && playlistId != null) {
-        var newName by remember(playlistName) { mutableStateOf(playlistName) }
-        AlertDialog(
-            onDismissRequest = { renameDialogOpen = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Rename Playlist") },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("Playlist name") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        vm.renamePlaylist(playlistId, newName)
-                        renameDialogOpen = false
-                    },
-                    enabled = newName.isNotBlank()
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameDialogOpen = false }) { Text("Cancel") }
-            }
+        RenamePlaylistDialog(
+            initialName = playlistName,
+            onConfirm = { newName -> vm.renamePlaylist(playlistId, newName); renameDialogOpen = false },
+            onDismiss = { renameDialogOpen = false }
         )
     }
 }

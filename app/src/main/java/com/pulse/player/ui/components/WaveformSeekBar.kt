@@ -3,17 +3,20 @@ package com.pulse.player.ui.components
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,20 +27,24 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.pulse.player.ui.theme.Pulse
+import com.pulse.player.ui.theme.LocalReducedMotion
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Interactive Audio Waveform Seekbar adapted from Namida.
- * Renders multi-bar waveform profile with active/inactive coloring, touch seeking,
- * and live playback energy modulation.
+ * Interactive Audio Waveform Seekbar with unified touch scrubbing, buffered progress layer,
+ * drag-start haptic feedback, and accessible touch sizing.
  */
 @Composable
 fun WaveformSeekBar(
@@ -47,21 +54,32 @@ fun WaveformSeekBar(
     enabled: Boolean = true,
     isPlaying: Boolean = true,
     seedKey: String = "default",
+    bufferedValue: Float = 0f,
     onValueChangeFinished: (() -> Unit)? = null,
     activeColor: Color = MaterialTheme.colorScheme.primary,
-    inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+    bufferedColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f),
+    inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
     barCount: Int = 48,
     barSpacing: Dp = 3.dp,
     height: Dp = 48.dp,
     abStartFraction: Float? = null,
     abEndFraction: Float? = null
 ) {
-    var isDragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(0f) }
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
+    var isDragging by remember(seedKey) { mutableStateOf(false) }
+    var dragFraction by remember(seedKey) { mutableFloatStateOf(0f) }
 
-    val currentFraction = if (isDragging) dragFraction else value.coerceIn(0f, 1f)
+    LaunchedEffect(enabled) {
+        if (!enabled && isDragging) {
+            isDragging = false
+        }
+    }
 
-    // Pre-calculate deterministic waveform bar heights for this track
+    val safeValue = if (value.isNaN() || value.isInfinite()) 0f else value.coerceIn(0f, 1f)
+    val safeBuffered = if (bufferedValue.isNaN() || bufferedValue.isInfinite()) 0f else bufferedValue.coerceIn(0f, 1f)
+    val currentFraction = if (isDragging && enabled) dragFraction else safeValue
+
     val waveBars = remember(seedKey, barCount) {
         val hash = seedKey.hashCode().toLong()
         FloatArray(barCount) { i ->
@@ -71,70 +89,79 @@ fun WaveformSeekBar(
         }
     }
 
-    val energyTransition = rememberInfiniteTransition(label = "waveform_pulse")
-    val energyPhase by energyTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "energy"
+    val energyPhase by if (isPlaying && enabled && !reducedMotion) {
+        rememberInfiniteTransition(label = "waveform_pulse").animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "energy"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    val thumbExpandFraction by animateFloatAsState(
+        targetValue = if (isDragging && enabled) 1f else 0f,
+        animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing),
+        label = "waveform_thumb_expand"
     )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
+            .heightIn(min = 48.dp)
+            .height(height.coerceAtLeast(48.dp))
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(currentFraction, 0f..1f)
+                if (!enabled) disabled()
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, seedKey) {
                 if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = { offset ->
-                        val w = size.width
-                        if (w > 0) {
-                            val target = (offset.x / w).coerceIn(0f, 1f)
-                            isDragging = true
-                            dragFraction = target
-                            onValueChange(target)
-                            tryAwaitRelease()
-                            isDragging = false
-                            onValueChangeFinished?.invoke()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.toFloat()
+                    if (w <= 0f) return@awaitEachGesture
+
+                    down.consume()
+                    isDragging = true
+                    dragFraction = (down.position.x / w).coerceIn(0f, 1f)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onValueChange(dragFraction)
+
+                    var pointerId = down.id
+                    var finishedCleanly = true
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId }
+                            ?: event.changes.firstOrNull { it.pressed }?.also { pointerId = it.id }
+                            ?: break
+
+                        if (change.changedToUpIgnoreConsumed()) {
+                            change.consume()
+                            break
+                        }
+                        if (change.positionChange() != Offset.Zero) {
+                            change.consume()
+                            val next = (change.position.x / w).coerceIn(0f, 1f)
+                            dragFraction = next
+                            onValueChange(next)
+                        }
+                        if (event.changes.none { it.pressed }) {
+                            finishedCleanly = false
+                            break
                         }
                     }
-                )
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        val w = size.width
-                        if (w > 0) {
-                            dragFraction = (offset.x / w).coerceIn(0f, 1f)
-                            onValueChange(dragFraction)
-                        }
-                    },
-                    onDragEnd = {
-                        isDragging = false
+
+                    isDragging = false
+                    if (finishedCleanly) {
                         onValueChangeFinished?.invoke()
-                    },
-                    onDragCancel = {
-                        isDragging = false
+                    } else {
                         onValueChangeFinished?.invoke()
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val w = size.width
-                        if (w > 0) {
-                            val newFrac = (change.position.x / w).coerceIn(0f, 1f)
-                            dragFraction = newFrac
-                            onValueChange(newFrac)
-                        }
                     }
-                )
+                }
             }
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -146,67 +173,85 @@ fun WaveformSeekBar(
             val barWidth = ((width - totalSpacing) / barCount).coerceAtLeast(2f)
 
             val playheadX = width * currentFraction
+            val bufferedX = width * maxOf(currentFraction, safeBuffered)
+            val effectiveActive = if (enabled) activeColor else activeColor.copy(alpha = 0.38f)
+            val effectiveBuffered = if (enabled) bufferedColor else bufferedColor.copy(alpha = 0.28f)
+            val effectiveInactive = if (enabled) inactiveColor else inactiveColor.copy(alpha = 0.35f)
 
             for (i in 0 until barCount) {
                 val x = i * (barWidth + spacingPx)
-                val isPlayed = (x + barWidth / 2f) <= playheadX
+                val barCenter = x + barWidth / 2f
+                val isPlayed = enabled && barCenter <= playheadX
+                val isBuffered = enabled && !isPlayed && barCenter <= bufferedX
 
                 val rawHeightFraction = waveBars[i]
-                // Subtle live energy modulation on played bars when playing
-                val modulation = if (isPlaying && isPlayed) {
+                val modulation = if (isPlaying && isPlayed && !reducedMotion) {
                     0.85f + 0.15f * sin(energyPhase + i * 0.5f)
                 } else 1.0f
 
-                val barHeight = (totalHeight * rawHeightFraction * modulation).coerceAtLeast(4f)
+                val barHeight = (totalHeight * 0.84f * rawHeightFraction * modulation).coerceAtLeast(4f)
                 val y = centerY - barHeight / 2f
 
+                val color = when {
+                    isPlayed -> effectiveActive
+                    isBuffered -> effectiveBuffered
+                    else -> effectiveInactive
+                }
+
                 drawRoundRect(
-                    color = if (isPlayed) activeColor else inactiveColor,
+                    color = color,
                     topLeft = Offset(x, y),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                 )
             }
 
-            // A-B loop highlighted span and boundary markers
-            val aFrac = abStartFraction?.coerceIn(0f, 1f)
-            val bFrac = abEndFraction?.coerceIn(0f, 1f)
-            if (aFrac != null && bFrac != null && bFrac > aFrac) {
-                val ax = width * aFrac
-                val bx = width * bFrac
-                drawRect(
-                    color = activeColor.copy(alpha = 0.16f),
-                    topLeft = Offset(ax, 0f),
-                    size = Size((bx - ax).coerceAtLeast(2f), totalHeight)
-                )
-            }
-            aFrac?.let { f ->
-                val ax = width * f
-                drawLine(
-                    color = activeColor.copy(alpha = 0.85f),
-                    start = Offset(ax, 0f),
-                    end = Offset(ax, totalHeight),
-                    strokeWidth = 2.dp.toPx()
-                )
-            }
-            bFrac?.let { f ->
-                val bx = width * f
-                drawLine(
-                    color = activeColor.copy(alpha = 0.85f),
-                    start = Offset(bx, 0f),
-                    end = Offset(bx, totalHeight),
-                    strokeWidth = 2.dp.toPx()
-                )
+            if (enabled) {
+                val aFrac = abStartFraction?.coerceIn(0f, 1f)
+                val bFrac = abEndFraction?.coerceIn(0f, 1f)
+                if (aFrac != null && bFrac != null && bFrac > aFrac) {
+                    val ax = width * aFrac
+                    val bx = width * bFrac
+                    drawRect(
+                        color = activeColor.copy(alpha = 0.16f),
+                        topLeft = Offset(ax, 0f),
+                        size = Size((bx - ax).coerceAtLeast(2f), totalHeight)
+                    )
+                }
+                aFrac?.let { f ->
+                    val ax = width * f
+                    drawLine(
+                        color = activeColor.copy(alpha = 0.85f),
+                        start = Offset(ax, 0f),
+                        end = Offset(ax, totalHeight),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+                bFrac?.let { f ->
+                    val bx = width * f
+                    drawLine(
+                        color = activeColor.copy(alpha = 0.85f),
+                        start = Offset(bx, 0f),
+                        end = Offset(bx, totalHeight),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
             }
 
-            // Playhead indicator vertical line
+            val strokeW = (2.dp.toPx() + 1.8.dp.toPx() * thumbExpandFraction)
             drawLine(
-                color = activeColor,
-                start = Offset(playheadX, 0f),
-                end = Offset(playheadX, totalHeight),
-                strokeWidth = 2.dp.toPx()
+                color = effectiveActive,
+                start = Offset(playheadX, 2.dp.toPx()),
+                end = Offset(playheadX, totalHeight - 2.dp.toPx()),
+                strokeWidth = strokeW
             )
+            if (thumbExpandFraction > 0.05f && enabled) {
+                drawCircle(
+                    color = activeColor,
+                    radius = (6.5.dp.toPx() * thumbExpandFraction),
+                    center = Offset(playheadX, centerY)
+                )
+            }
         }
     }
 }
-

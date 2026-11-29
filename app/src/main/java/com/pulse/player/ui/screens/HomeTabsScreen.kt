@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,79 +69,86 @@ fun HomeTabsScreen(
     val currentTitle = tabs.getOrElse(pager.currentPage) { activeHomeTab }.ifBlank { "For you" }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .heightIn(min = 60.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            tonalElevation = 1.dp
         ) {
-            if (showMenu) {
-                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Menu,
-                        contentDescription = "Open navigation menu",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            } else {
-                Spacer(Modifier.width(12.dp))
-            }
-
-            Text(
-                text = currentTitle,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-            )
-
-            IconButton(
-                onClick = {
-                    if (!scanning) {
-                        vm.scan()
-                        vm.snackbarMessage.value = "Scanning library…"
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showMenu) {
+                        IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = "Open navigation menu",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(12.dp))
                     }
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("home_rescan_button")
-            ) {
-                if (scanning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+
+                    Text(
+                        text = currentTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp)
                     )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Rescan library",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+
+                    IconButton(
+                        onClick = {
+                            if (!scanning) {
+                                vm.scan()
+                                vm.snackbarMessage.value = "Scanning library…"
+                            }
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_rescan_button")
+                    ) {
+                        if (scanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Rescan library",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    IconButton(onClick = { vm.go(Screen.Search) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search library",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(onClick = { vm.go(Screen.Settings) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Open settings",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = { vm.go(Screen.Search) }, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search library",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            IconButton(onClick = { vm.go(Screen.Settings) }, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Open settings",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         HorizontalPager(
             state = pager,

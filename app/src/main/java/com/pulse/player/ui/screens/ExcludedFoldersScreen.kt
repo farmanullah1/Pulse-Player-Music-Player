@@ -195,8 +195,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                                     }
                                 }
 
-                                hiddenFavorites.forEach { item ->
-                                    val t = item.track
+                                hiddenFavorites.forEach { t ->
                                     val matchedFolder = sorted.firstOrNull { ex ->
                                         t.folderPath.startsWith(ex, ignoreCase = true)
                                     }
@@ -212,7 +211,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                                         ) {
                                             Column(Modifier.weight(1f)) {
                                                 Text(
-                                                    text = t.title.ifBlank { t.displayName },
+                                                    text = t.title.ifBlank { "Untitled track" },
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -274,7 +273,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
 
                 items(sorted, key = { it }) { folderPath ->
                     val hiddenFavCount = hiddenFavorites.count {
-                        it.track.folderPath.startsWith(folderPath, ignoreCase = true)
+                        it.folderPath.startsWith(folderPath, ignoreCase = true)
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -323,7 +322,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                                     Text(
                                         text = "$hiddenFavCount hidden favourite(s) inside",
                                         style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                                        color = Pulse.Coral,
+                                        color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -440,12 +439,12 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                                             if (isSuggested) {
                                                 Surface(
                                                     shape = CircleShape,
-                                                    color = Pulse.Coral.copy(alpha = 0.16f)
+                                                    color = MaterialTheme.colorScheme.errorContainer
                                                 ) {
                                                     Text(
                                                         "Suggested",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = Pulse.Coral,
+                                                        color = MaterialTheme.colorScheme.onErrorContainer,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                     )
                                                 }

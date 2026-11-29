@@ -226,8 +226,12 @@ fun PulseTheme(
                     background = Color.Black,
                     surface = Color(0xFF0A0A0C),
                     surfaceVariant = Color(0xFF14141A),
+                    surfaceContainerLowest = Color.Black,
+                    surfaceContainerLow = Color(0xFF060608),
+                    surfaceContainer = Color(0xFF0C0D11),
                     surfaceContainerHigh = Color(0xFF1A1A22),
-                    surfaceContainerLow = Color(0xFF060608)
+                    surfaceContainerHighest = Color(0xFF22242E),
+                    outlineVariant = Color(0xFF20222C)
                 )
             } else {
                 dynamic

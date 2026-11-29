@@ -2,6 +2,7 @@ package com.pulse.player.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -20,16 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 import kotlin.math.pow
-import kotlin.random.Random
 
 @OptIn(UnstableApi::class)
 class PlayerController(
@@ -42,15 +40,17 @@ class PlayerController(
     private var sleepJob: Job? = null
     private var reconnectJob: Job? = null
     private var snapshotDebounceJob: Job? = null
-    private var queueLoadJob: Job? = null
-    private var queueRebuildJob: Job? = null
-    private var isChunkingQueue = false
+    private var seekCoalesceJob: Job? = null
     private var attempts = 0
     private var lastSnapshotSaveAtMs = 0L
+    private var lastSeekTargetMs: Long? = null
+    private var lastSeekDispatchedAtMs = 0L
 
-    private var queueModel = QueueModel(emptyList(), null)
-    private val itemCache = mutableMapOf<String, MediaItem>()
-    private val trackLookup = mutableMapOf<String, Track>()
+    @Volatile private var uiVisible: Boolean = true
+    @Volatile private var pendingExternalItem: MediaItem? = null
+    @Volatile private var pendingTogglePlay: Boolean = false
+    @Volatile private var pendingSleepMinutes: Int? = null
+    @Volatile private var pendingSleepEndOfTrack: Boolean = false
 
     var onSnapshotChanged: ((QueueSnapshot) -> Unit)? = null
 
@@ -60,8 +60,14 @@ class PlayerController(
     private val _pos = MutableStateFlow(0L)
     val position = _pos.asStateFlow()
 
-    private val _queue = MutableStateFlow<List<Track>>(emptyList())
-    val queue = _queue.asStateFlow()
+    private val queueCoordinator: PlayerQueueCoordinator = PlayerQueueCoordinator(
+        scope = scope,
+        stateFlow = _state,
+        controllerProvider = { mc },
+        scheduleSnapshotSave = ::scheduleSnapshotSave,
+        updateTicker = ::updateTicker
+    )
+    val queue: StateFlow<List<Track>> = queueCoordinator.queue
 
     init {
         scope.launch {
@@ -72,6 +78,17 @@ class PlayerController(
         scope.launch {
             PlaybackEngine.appliedReplayGainDb.collect { gainDb ->
                 _state.update { it.copy(appliedReplayGainDb = gainDb) }
+            }
+        }
+        scope.launch {
+            PlaybackEngine.sleepEvents.collect { sleepSt ->
+                _state.update { cur ->
+                    val remaining = if (sleepSt.remainingMs > 0L) sleepSt.remainingMs else if (sleepJob?.isActive == true) cur.sleepRemainingMs else 0L
+                    cur.copy(
+                        sleepRemainingMs = remaining,
+                        sleepEndOfTrack = sleepSt.endOfTrack
+                    )
+                }
             }
         }
         attach()
@@ -92,7 +109,53 @@ class PlayerController(
                     mc = c
                     attempts = 0
                     c.addListener(listener)
-                    sync(c, rebuildQueue = true)
+
+                    val ext = pendingExternalItem
+                    pendingExternalItem = null
+                    val flushedQueue = if (ext != null) {
+                        c.setMediaItem(ext)
+                        c.prepare()
+                        c.play()
+                        true
+                    } else {
+                        queueCoordinator.flushPending(c)
+                    }
+
+                    if (pendingTogglePlay) {
+                        pendingTogglePlay = false
+                        if (!flushedQueue && c.mediaItemCount > 0) {
+                            if (c.isPlaying) {
+                                c.pause()
+                            } else {
+                                if (c.playbackState == Player.STATE_ENDED) {
+                                    c.seekTo(0L)
+                                }
+                                c.play()
+                            }
+                        }
+                    }
+
+                    val st = _state.value
+                    if (st.skipSilence) {
+                        val bundle = Bundle().apply { putBoolean("enabled", true) }
+                        c.sendCustomCommand(SessionCommand(MusicPlaybackService.ACTION_SKIP_SILENCE, Bundle.EMPTY), bundle)
+                    }
+                    if (st.speed != 1f || !st.pitchLocked || st.pitchSemitones != 0f) {
+                        applyPlaybackParameters(st.speed, st.pitchLocked, st.pitchSemitones)
+                    }
+
+                    if (PlaybackEngine.isAttached()) {
+                        val min = pendingSleepMinutes
+                        val eot = pendingSleepEndOfTrack
+                        pendingSleepMinutes = null
+                        pendingSleepEndOfTrack = false
+                        when {
+                            min != null && min > 0 -> startSleep(min)
+                            eot -> sleepAtEndOfTrack()
+                        }
+                    }
+
+                    sync(c, rebuildQueue = !flushedQueue)
                     updateTicker(shouldTick(c))
                 } else {
                     c.release()
@@ -107,12 +170,24 @@ class PlayerController(
         reconnectJob?.cancel()
         tickJob?.cancel()
         snapshotDebounceJob?.cancel()
-        queueLoadJob?.cancel()
-        queueRebuildJob?.cancel()
+        seekCoalesceJob?.cancel()
+        queueCoordinator.cancelJobs()
         mc?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
         future = null
         mc = null
+    }
+
+    fun setUiVisible(visible: Boolean) {
+        if (uiVisible == visible) return
+        uiVisible = visible
+        val c = mc ?: return
+        if (visible) {
+            sync(c, rebuildQueue = false)
+            updateTicker(shouldTick(c))
+        } else {
+            updateTicker(false)
+        }
     }
 
     private fun onLost() {
@@ -147,34 +222,43 @@ class PlayerController(
     }
 
     private fun shouldTick(c: Player): Boolean =
-        c.isPlaying || (c.playWhenReady && c.playbackState != Player.STATE_ENDED && c.playbackState != Player.STATE_IDLE)
+        uiVisible && (c.isPlaying || (c.playWhenReady && c.playbackState != Player.STATE_ENDED && c.playbackState != Player.STATE_IDLE))
 
     private fun updateTicker(active: Boolean) {
-        if (!active) {
+        if (!active || !uiVisible) {
             tickJob?.cancel()
             tickJob = null
             return
         }
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {
-            while (isActive) {
-                delay(200)
+            while (isActive && uiVisible) {
+                delay(500L)
                 val c = mc ?: break
-                val pos = c.currentPosition.coerceAtLeast(0L)
-                _pos.value = pos
-
                 val st = _state.value
+                val rawDur = if (c.duration == C.TIME_UNSET || c.duration < 0L) 0L else c.duration
+                val fallbackDur = queueCoordinator.durationFallback(c.currentMediaItem?.mediaId)
+                val curDur = if (rawDur > 0L) rawDur else fallbackDur
+                val isEnded = c.playbackState == Player.STATE_ENDED
+                val pos = if (isEnded && curDur > 0L) curDur else c.currentPosition.coerceAtLeast(0L)
+                val bufferedPos = c.bufferedPosition.coerceAtLeast(0L)
+
+                _pos.value = pos
+                if (st.positionMs != pos || st.bufferedMs != bufferedPos) {
+                    _state.update { it.copy(positionMs = pos, bufferedMs = bufferedPos) }
+                }
+
                 val curItem = c.currentMediaItem
                 val curId = curItem?.mediaId
                 val curTitle = c.mediaMetadata.title?.toString().orEmpty()
-                val rawDur = if (c.duration == C.TIME_UNSET || c.duration < 0) 0L else c.duration
-                val fallbackDur = curId?.let { trackLookup[it]?.durationMs } ?: 0L
-                val curDur = if (rawDur > 0L) rawDur else fallbackDur
+                val curPrepared = c.playbackState == Player.STATE_READY || isEnded
 
                 if (curId != st.mediaId ||
                     (curTitle.isNotBlank() && curTitle != st.title) ||
                     (curDur > 0L && curDur != st.durationMs) ||
                     c.isPlaying != st.isPlaying ||
+                    curPrepared != st.isPrepared ||
+                    isEnded != st.isEnded ||
                     c.currentMediaItemIndex != st.index
                 ) {
                     sync(c, rebuildQueue = false)
@@ -183,8 +267,7 @@ class PlayerController(
                 val loopStart = st.abLoopStartMs
                 val loopEnd = st.abLoopEndMs
                 if (loopStart != null && loopEnd != null && loopEnd > loopStart && pos >= loopEnd) {
-                    c.seekTo(loopStart)
-                    _pos.value = loopStart
+                    seekTo(loopStart)
                 }
 
                 val now = System.currentTimeMillis()
@@ -197,8 +280,15 @@ class PlayerController(
 
     private val listener = object : Player.Listener {
         override fun onEvents(p: Player, e: Player.Events) {
+            val transitioned = e.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
+            if (transitioned) {
+                seekCoalesceJob?.cancel()
+                lastSeekTargetMs = null
+                _pos.value = 0L
+                queueCoordinator.onMediaItemTransition(p.currentMediaItem?.mediaId)
+            }
             val rebuildQueue = e.contains(Player.EVENT_TIMELINE_CHANGED)
-            sync(p, rebuildQueue = rebuildQueue)
+            sync(p, rebuildQueue = rebuildQueue, forceResetPosition = transitioned)
             if (e.containsAny(
                     Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAYBACK_STATE_CHANGED,
@@ -210,18 +300,7 @@ class PlayerController(
                     saveSnapshotNow()
                 }
             }
-            if (e.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                val newId = p.currentMediaItem?.mediaId
-                if (newId != null && newId != queueModel.currentId) {
-                    val active = queueModel.active
-                    if (newId in active) {
-                        if (queueModel.shuffleEnabled) {
-                            queueModel.enableShuffleFrom(queueModel.shuffled, queueModel.seed, newId)
-                        } else {
-                            queueModel = QueueModel(queueModel.original, newId)
-                        }
-                    }
-                }
+            if (transitioned) {
                 updateTicker(shouldTick(p))
                 scheduleSnapshotSave()
             }
@@ -231,14 +310,29 @@ class PlayerController(
         }
     }
 
-    private fun sync(c: Player, rebuildQueue: Boolean = false) {
+    private fun sync(c: Player, rebuildQueue: Boolean = false, forceResetPosition: Boolean = false) {
         val md = c.mediaMetadata
         val curItem = c.currentMediaItem
         val curId = curItem?.mediaId
-        val rawDur = if (c.duration == C.TIME_UNSET || c.duration < 0) 0L else c.duration
-        val cachedTrack = curId?.let { trackLookup[it] }
+        val playbackState = c.playbackState
+        val isEnded = playbackState == Player.STATE_ENDED
+        val rawDur = if (c.duration == C.TIME_UNSET || c.duration < 0L) 0L else c.duration
+        val cachedTrack = queueCoordinator.cachedTrack(curId)
         val effectiveDur = if (rawDur > 0L) rawDur else (cachedTrack?.durationMs ?: 0L)
-        val isSeekable = c.isCurrentMediaItemSeekable && effectiveDur > 0
+        val prev = _state.value
+        val isSameTrack = !forceResetPosition && curId != null && curId == prev.mediaId
+        val isPrepared = when (playbackState) {
+            Player.STATE_READY, Player.STATE_ENDED -> true
+            Player.STATE_BUFFERING -> isSameTrack && prev.isPrepared
+            else -> false
+        }
+        val isSeekable = c.isCurrentMediaItemSeekable && effectiveDur > 0L
+        val bufferedPos = if (forceResetPosition) 0L else c.bufferedPosition.coerceAtLeast(0L)
+        val pos = when {
+            forceResetPosition -> 0L
+            isEnded && effectiveDur > 0L -> effectiveDur
+            else -> c.currentPosition.coerceAtLeast(0L)
+        }
         val title = md.title?.toString()?.takeIf { it.isNotBlank() } ?: cachedTrack?.title.orEmpty()
         val artist = md.artist?.toString()?.takeIf { it.isNotBlank() } ?: cachedTrack?.artist.orEmpty()
         val album = md.albumTitle?.toString()?.takeIf { it.isNotBlank() } ?: cachedTrack?.album.orEmpty()
@@ -253,11 +347,15 @@ class PlayerController(
                 artworkUri = artUri,
                 isPlaying = c.isPlaying,
                 playWhenReady = c.playWhenReady,
-                buffering = c.playbackState == Player.STATE_BUFFERING,
+                buffering = playbackState == Player.STATE_BUFFERING,
+                positionMs = pos,
                 durationMs = effectiveDur,
+                bufferedMs = bufferedPos,
+                isPrepared = isPrepared,
+                isEnded = isEnded,
                 index = c.currentMediaItemIndex,
                 queueSize = c.mediaItemCount,
-                shuffle = queueModel.shuffleEnabled, // Media3 shuffle stays disabled
+                shuffle = queueCoordinator.isShuffleEnabled,
                 repeat = c.repeatMode,
                 speed = c.playbackParameters.speed,
                 abLoopStartMs = if (it.mediaId != curId) null else it.abLoopStartMs,
@@ -265,52 +363,11 @@ class PlayerController(
                 canSeek = isSeekable
             )
         }
-        if (rebuildQueue && !isChunkingQueue) {
-            val count = c.mediaItemCount
-            if (count == 0) {
-                queueRebuildJob?.cancel()
-                _queue.value = emptyList()
-            } else {
-                val items = ArrayList<MediaItem>(count)
-                for (i in 0 until count) {
-                    items += c.getMediaItemAt(i)
-                }
-                val lookupSnapshot = trackLookup.toMap()
-                queueRebuildJob?.cancel()
-                queueRebuildJob = scope.launch {
-                    val rebuilt = withContext(Dispatchers.Default) {
-                        items.map { m ->
-                            val cached = lookupSnapshot[m.mediaId]
-                            cached ?: Track(
-                                id = m.mediaId,
-                                uri = m.localConfiguration?.uri?.toString().orEmpty(),
-                                title = m.mediaMetadata.title?.toString().orEmpty(),
-                                artist = m.mediaMetadata.artist?.toString().orEmpty(),
-                                album = m.mediaMetadata.albumTitle?.toString().orEmpty(),
-                                durationMs = 0L,
-                                isFavorite = false
-                            )
-                        }
-                    }
-                    _queue.value = rebuilt
-                }
-            }
+        if (rebuildQueue && !queueCoordinator.isChunkingQueue) {
+            queueCoordinator.syncQueueFromPlayer(c)
         }
-        _pos.value = c.currentPosition.coerceAtLeast(0L)
+        _pos.value = pos
     }
-
-    private fun Track.toItem(): MediaItem = MediaItem.Builder()
-        .setMediaId(id)
-        .setUri(uri)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setArtworkUri(uri.takeIf { it.isNotBlank() }?.let(android.net.Uri::parse))
-                .build()
-        )
-        .build()
 
     fun setQueueNotice(notice: String?) {
         _state.update { it.copy(queueNotice = notice) }
@@ -320,106 +377,12 @@ class PlayerController(
         _state.update { it.copy(queueNotice = null) }
     }
 
-    fun playTrack(t: Track) {
-        itemCache[t.id] = t.toItem()
-        trackLookup[t.id] = t
-        queueModel = QueueModel(listOf(t.id), t.id)
-        _queue.value = listOf(t)
-        mc?.let {
-            it.setMediaItem(t.toItem())
-            it.prepare()
-            it.play()
-        }
-        scheduleSnapshotSave()
-    }
+    fun playTrack(t: Track) = queueCoordinator.playTrack(t)
 
-    fun playQueue(tracks: List<Track>, startIdx: Int = 0, shuffle: Boolean = false) {
-        if (tracks.isEmpty()) return
-        queueLoadJob?.cancel()
-        queueRebuildJob?.cancel()
-        val snapshot = tracks.toList()
-        queueLoadJob = scope.launch {
-            val prepared = withContext(Dispatchers.Default) {
-                val builtMap = HashMap<String, MediaItem>(snapshot.size)
-                val trackMap = HashMap<String, Track>(snapshot.size)
-                val ids = ArrayList<String>(snapshot.size)
-                for (t in snapshot) {
-                    ensureActive()
-                    if (t.id !in builtMap) {
-                        builtMap[t.id] = t.toItem()
-                        trackMap[t.id] = t
-                        ids += t.id
-                    }
-                }
-                val startId = ids.getOrNull(startIdx) ?: ids.firstOrNull()
-                val model = QueueModel(ids, startId)
-                if (shuffle) {
-                    model.enableShuffle(Random.nextLong())
-                }
-                val activeIds = model.active
-                val items = activeIds.mapNotNull { builtMap[it] }
-                val activeTracks = activeIds.mapNotNull { trackMap[it] }
-                val activeIndex = activeIds.indexOf(startId).coerceAtLeast(0)
-                Triple(model, Pair(builtMap, trackMap), Triple(items, activeTracks, activeIndex))
-            }
-            val (model, maps, payload) = prepared
-            val (builtMap, trackMap) = maps
-            val (items, activeTracks, activeIndex) = payload
-            itemCache.putAll(builtMap)
-            trackLookup.putAll(trackMap)
-            queueModel = model
-            _queue.value = activeTracks
-            val safeIndex = if (activeTracks.isEmpty()) 0 else activeIndex.coerceIn(0, activeTracks.lastIndex)
-            val initialTrack = activeTracks.getOrNull(safeIndex)
-            _state.update {
-                it.copy(
-                    mediaId = initialTrack?.id ?: it.mediaId,
-                    title = initialTrack?.title ?: it.title,
-                    artist = initialTrack?.artist ?: it.artist,
-                    album = initialTrack?.album ?: it.album,
-                    artworkUri = initialTrack?.uri ?: it.artworkUri,
-                    durationMs = initialTrack?.durationMs ?: it.durationMs,
-                    index = safeIndex,
-                    queueSize = activeTracks.size,
-                    shuffle = model.shuffleEnabled
-                )
-            }
-            val c = mc
-            if (c != null && items.isNotEmpty()) {
-                val itemSafeIndex = activeIndex.coerceIn(0, items.lastIndex)
-                if (items.size <= 400) {
-                    c.setMediaItems(items, itemSafeIndex, 0L)
-                    c.prepare()
-                    c.play()
-                } else {
-                    isChunkingQueue = true
-                    try {
-                        c.setMediaItems(listOf(items[itemSafeIndex]), 0, 0L)
-                        c.prepare()
-                        c.play()
-                        var insertPos = 0
-                        for (chunk in items.subList(0, itemSafeIndex).chunked(250)) {
-                            ensureActive()
-                            c.addMediaItems(insertPos, chunk)
-                            insertPos += chunk.size
-                            yield()
-                        }
-                        for (chunk in items.subList(itemSafeIndex + 1, items.size).chunked(250)) {
-                            ensureActive()
-                            c.addMediaItems(chunk)
-                            yield()
-                        }
-                    } finally {
-                        isChunkingQueue = false
-                    }
-                }
-                updateTicker(true)
-            }
-            scheduleSnapshotSave()
-        }
-    }
+    fun playQueue(tracks: List<Track>, startIdx: Int = 0, shuffle: Boolean = false) =
+        queueCoordinator.playQueue(tracks, startIdx, shuffle)
 
-    fun playExternal(uri: android.net.Uri) {
+    fun playExternal(uri: Uri) {
         val extId = "ext:${uri.hashCode()}"
         val extTitle = uri.lastPathSegment ?: "External Audio"
         val item = MediaItem.Builder()
@@ -441,21 +404,36 @@ class PlayerController(
                 artworkUri = null
             )
         }
-        mc?.let {
-            it.setMediaItem(item)
-            it.prepare()
-            it.play()
+        val c = mc
+        if (c != null) {
+            pendingExternalItem = null
+            c.setMediaItem(item)
+            c.prepare()
+            c.play()
             updateTicker(true)
+        } else {
+            pendingExternalItem = item
+            attach()
         }
     }
 
     fun togglePlay() {
-        mc?.let {
-            if (it.isPlaying) {
-                it.pause()
+        val c = mc
+        if (c != null) {
+            pendingTogglePlay = false
+            if (c.isPlaying) {
+                c.pause()
             } else {
-                it.play()
+                if (c.playbackState == Player.STATE_ENDED) {
+                    c.seekTo(0L)
+                    _pos.value = 0L
+                    _state.update { it.copy(positionMs = 0L, isEnded = false) }
+                }
+                c.play()
             }
+        } else {
+            pendingTogglePlay = !pendingTogglePlay
+            attach()
         }
     }
 
@@ -463,53 +441,74 @@ class PlayerController(
 
     fun next() {
         mc?.let {
-            if (it.hasNextMediaItem()) {
-                it.seekToNextMediaItem()
-            }
+            if (it.hasNextMediaItem()) it.seekToNextMediaItem()
         }
     }
 
     fun previous() {
         mc?.let {
-            if (it.hasPreviousMediaItem()) {
-                it.seekToPreviousMediaItem()
-            } else {
-                it.seekTo(0L)
-            }
+            if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0L)
         }
     }
 
     fun seekTo(ms: Long): Boolean {
         val c = mc ?: return false
-        val d = c.duration
-        if (!c.isCurrentMediaItemSeekable || d == C.TIME_UNSET || d <= 0 || ms < 0 || ms > d) return false
-        c.seekTo(ms)
-        _pos.value = ms
+        val st = _state.value
+        val d = if (c.duration != C.TIME_UNSET && c.duration > 0L) c.duration else st.durationMs
+        val target = SeekPolicy.validateSeekTarget(
+            isPrepared = st.isPrepared,
+            isSeekable = c.isCurrentMediaItemSeekable,
+            durationMs = d,
+            targetMs = ms
+        ) ?: return false
+
+        if (SeekPolicy.isIdempotentSeek(
+                targetMs = target,
+                currentPositionMs = c.currentPosition.coerceAtLeast(0L),
+                lastSeekTargetMs = lastSeekTargetMs,
+                hasPendingSeek = seekCoalesceJob?.isActive == true
+            )
+        ) {
+            _pos.value = target
+            _state.update { it.copy(positionMs = target, isEnded = false) }
+            return true
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        lastSeekTargetMs = target
+        _pos.value = target
+        _state.update { it.copy(positionMs = target, isEnded = false) }
+        seekCoalesceJob?.cancel()
+
+        if (now - lastSeekDispatchedAtMs >= 45L) {
+            lastSeekDispatchedAtMs = now
+            c.seekTo(target)
+        } else {
+            seekCoalesceJob = scope.launch {
+                delay(45L)
+                val latest = lastSeekTargetMs ?: target
+                lastSeekDispatchedAtMs = SystemClock.elapsedRealtime()
+                mc?.seekTo(latest)
+            }
+        }
         return true
     }
 
     fun skipBy(deltaMs: Long): Boolean {
         val c = mc ?: return false
-        val d = c.duration
-        if (d == C.TIME_UNSET || d <= 0) return false
-        return seekTo((c.currentPosition + deltaMs).coerceIn(0, d))
+        val st = _state.value
+        val d = if (c.duration != C.TIME_UNSET && c.duration > 0L) c.duration else st.durationMs
+        if (!st.isPrepared || !c.isCurrentMediaItemSeekable || d <= 0L) return false
+        val now = SystemClock.elapsedRealtime()
+        val basePos = if (now - lastSeekDispatchedAtMs < 600L || seekCoalesceJob?.isActive == true) {
+            _pos.value
+        } else {
+            c.currentPosition.coerceAtLeast(0L)
+        }
+        return seekTo(SeekPolicy.clampSeekTarget(basePos + deltaMs, d))
     }
 
-    fun toggleShuffle() {
-        val c = mc ?: return
-        val curId = queueModel.currentId ?: c.currentMediaItem?.mediaId ?: return
-        if (queueModel.shuffleEnabled) {
-            queueModel.disableShuffle()
-        } else {
-            queueModel.enableShuffle(Random.nextLong())
-        }
-        val order = queueModel.active.mapNotNull { itemCache[it] }
-        if (order.isNotEmpty()) {
-            c.reorderAroundCurrent(order, curId)
-        }
-        _state.update { it.copy(shuffle = queueModel.shuffleEnabled) }
-        scheduleSnapshotSave()
-    }
+    fun toggleShuffle() = queueCoordinator.toggleShuffle()
 
     fun cycleRepeat() {
         mc?.let {
@@ -586,123 +585,25 @@ class PlayerController(
         }
     }
 
-    fun playNext(t: Track) {
-        itemCache[t.id] = t.toItem()
-        trackLookup[t.id] = t
-        queueModel.playNext(t.id)
-        val c = mc ?: return
-        val curId = queueModel.currentId ?: c.currentMediaItem?.mediaId
-        if (curId != null) {
-            val order = queueModel.active.mapNotNull { itemCache[it] }
-            if (order.isNotEmpty()) {
-                c.reorderAroundCurrent(order, curId)
-            }
-        } else {
-            c.setMediaItems(queueModel.active.mapNotNull { itemCache[it] })
-            c.prepare()
-        }
-        scheduleSnapshotSave()
-    }
+    fun playNext(t: Track) = queueCoordinator.playNext(t)
 
-    fun addToQueue(t: Track): Boolean {
-        val added = queueModel.append(t.id)
-        if (!added) {
-            _state.update { it.copy(queueNotice = "'${t.title}' is already in the queue") }
-            return false
-        }
-        itemCache[t.id] = t.toItem()
-        trackLookup[t.id] = t
-        mc?.addMediaItem(t.toItem())
-        scheduleSnapshotSave()
-        return true
-    }
+    fun addToQueue(t: Track): Boolean = queueCoordinator.addToQueue(t)
 
     fun removeFromQueue(i: Int) {
         removeFromQueueWithUndo(i)
     }
 
-    fun removeFromQueueWithUndo(i: Int): Track? {
-        val active = queueModel.active
-        val id = active.getOrNull(i) ?: return null
-        val removedTrack = _queue.value.getOrNull(i) ?: trackLookup[id]
-        queueModel.remove(id)
-        mc?.let { c ->
-            if (i in 0 until c.mediaItemCount) {
-                c.removeMediaItem(i)
-            }
-        }
-        _queue.update { cur ->
-            if (i in cur.indices) cur.toMutableList().apply { removeAt(i) } else cur
-        }
-        scheduleSnapshotSave()
-        return removedTrack
-    }
+    fun removeFromQueueWithUndo(i: Int): Track? = queueCoordinator.removeFromQueueWithUndo(i)
 
-    fun insertTrackAt(index: Int, track: Track) {
-        itemCache[track.id] = track.toItem()
-        trackLookup[track.id] = track
-        val currentQueue = _queue.value
-        val clamped = index.coerceIn(0, currentQueue.size)
-        val newList = currentQueue.toMutableList().apply {
-            if (none { it.id == track.id }) add(clamped, track)
-        }
-        val curId = queueModel.currentId ?: _state.value.mediaId
-        queueModel = QueueModel(newList.map { it.id }, curId)
-        _queue.value = newList
-        mc?.let { c ->
-            val safeIdx = clamped.coerceIn(0, c.mediaItemCount)
-            c.addMediaItem(safeIdx, track.toItem())
-        }
-        scheduleSnapshotSave()
-    }
+    fun insertTrackAt(index: Int, track: Track) = queueCoordinator.insertTrackAt(index, track)
 
-    fun moveInQueue(from: Int, to: Int) {
-        val current = _queue.value
-        if (from == to || from !in current.indices || to !in current.indices) return
-        queueModel.move(from, to)
-        _queue.update { list ->
-            if (from in list.indices && to in list.indices) {
-                list.toMutableList().apply {
-                    val moved = removeAt(from)
-                    add(to, moved)
-                }
-            } else list
-        }
-        mc?.let { c ->
-            if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) {
-                c.moveMediaItem(from, to)
-            }
-        }
-        scheduleSnapshotSave()
-    }
+    fun moveInQueue(from: Int, to: Int) = queueCoordinator.moveInQueue(from, to)
 
-    fun shuffleUpcoming(): Int {
-        val current = _queue.value
-        val curIdx = _state.value.index.coerceIn(0, (current.lastIndex).coerceAtLeast(0))
-        if (current.size - curIdx <= 2) return 0
-        val head = current.subList(0, curIdx + 1)
-        val tail = current.subList(curIdx + 1, current.size).shuffled(Random(System.currentTimeMillis()))
-        val reordered = head + tail
-        val curId = queueModel.currentId ?: reordered.getOrNull(curIdx)?.id
-        queueModel = QueueModel(reordered.map { it.id }, curId)
-        _queue.value = reordered
-        mc?.let { c ->
-            val tailItems = tail.map { it.toItem() }
-            if (curIdx + 1 < c.mediaItemCount) {
-                c.replaceMediaItems(curIdx + 1, c.mediaItemCount, tailItems)
-            }
-        }
-        scheduleSnapshotSave()
-        return tail.size
-    }
+    fun shuffleUpcoming(): Int = queueCoordinator.shuffleUpcoming()
 
-    fun clearQueue() {
-        queueModel = QueueModel(emptyList(), null)
-        itemCache.clear()
-        _queue.value = emptyList()
-        mc?.clearMediaItems()
-        scheduleSnapshotSave()
-    }
+    fun clearQueue() = queueCoordinator.clearQueue()
+
+    fun removeTrackIds(ids: Set<String>) = queueCoordinator.removeTrackIds(ids)
 
     fun skipToQueueIndex(i: Int) {
         mc?.seekTo(i, 0L)
@@ -723,7 +624,11 @@ class PlayerController(
     fun startSleep(minutes: Int) {
         cancelSleep()
         if (PlaybackEngine.isAttached()) {
+            pendingSleepMinutes = null
             PlaybackEngine.sleep.start(minutes)
+        } else {
+            pendingSleepMinutes = minutes
+            pendingSleepEndOfTrack = false
         }
         val end = SystemClock.elapsedRealtime() + minutes * 60_000L
         sleepJob = scope.launch {
@@ -740,13 +645,19 @@ class PlayerController(
     fun sleepAtEndOfTrack() {
         cancelSleep()
         if (PlaybackEngine.isAttached()) {
+            pendingSleepEndOfTrack = false
             PlaybackEngine.sleep.startEndOfTrack()
+        } else {
+            pendingSleepEndOfTrack = true
+            pendingSleepMinutes = null
         }
         _state.update { it.copy(sleepEndOfTrack = true) }
     }
 
     fun cancelSleep() {
         sleepJob?.cancel()
+        pendingSleepMinutes = null
+        pendingSleepEndOfTrack = false
         if (PlaybackEngine.isAttached()) {
             PlaybackEngine.sleep.cancel()
         }
@@ -759,60 +670,13 @@ class PlayerController(
     fun retry() = retryError()
     fun skip() = skipError()
 
-    fun takeQueueSnapshot(): QueueSnapshot? = mc?.let { c ->
-        if (queueModel.original.isEmpty()) return null
-        QueueSnapshot(
-            original = queueModel.original,
-            shuffled = queueModel.shuffled,
-            currentId = queueModel.currentId ?: c.currentMediaItem?.mediaId,
-            positionMs = c.currentPosition,
-            repeat = c.repeatMode,
-            shuffleEnabled = queueModel.shuffleEnabled,
-            seed = queueModel.seed,
-            savedAtMs = System.currentTimeMillis()
-        )
-    }
+    fun takeQueueSnapshot(): QueueSnapshot? = queueCoordinator.takeQueueSnapshot()
 
-    fun snapshot(): Triple<List<String>, Int, Long>? = mc?.let { c ->
-        Triple(
-            queueModel.active,
-            c.currentMediaItemIndex,
-            c.currentPosition
-        )
-    }
+    fun snapshot(): Triple<List<String>, Int, Long>? = queueCoordinator.snapshot()
 
-    fun restore(ids: List<String>, index: Int, pos: Long, tracks: List<Track>) {
-        val c = mc ?: return
-        if (tracks.isEmpty()) return
-        tracks.forEach {
-            itemCache[it.id] = it.toItem()
-            trackLookup[it.id] = it
-        }
-        val startId = ids.getOrNull(index) ?: ids.firstOrNull()
-        queueModel = QueueModel(ids, startId)
-        _queue.value = tracks
-        c.setMediaItemsChunked(tracks.map { it.toItem() }, index.coerceIn(0, tracks.lastIndex), pos)
-        c.prepare()
-    }
+    fun restore(ids: List<String>, index: Int, pos: Long, tracks: List<Track>) =
+        queueCoordinator.restore(ids, index, pos, tracks)
 
-    fun restoreFromSnapshot(restored: Restored, tracksMap: Map<String, Track>) {
-        val c = mc ?: return
-        queueModel = restored.model
-        val activeIds = queueModel.active
-        val activeTracks = activeIds.mapNotNull { tracksMap[it] }
-        if (activeTracks.isEmpty()) return
-        activeTracks.forEach {
-            itemCache[it.id] = it.toItem()
-            trackLookup[it.id] = it
-        }
-        val curIndex = activeIds.indexOf(queueModel.currentId).coerceAtLeast(0)
-        val items = activeTracks.map { it.toItem() }
-        _queue.value = activeTracks
-        c.setMediaItemsChunked(items, curIndex, restored.positionMs)
-        c.prepare()
-        if (restored.startPaused) {
-            c.pause()
-        }
-        _state.update { it.copy(shuffle = queueModel.shuffleEnabled) }
-    }
+    fun restoreFromSnapshot(restored: Restored, tracksMap: Map<String, Track>) =
+        queueCoordinator.restoreFromSnapshot(restored, tracksMap)
 }

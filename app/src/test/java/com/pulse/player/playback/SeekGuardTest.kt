@@ -1,70 +1,77 @@
 package com.pulse.player.playback
 
 import androidx.media3.common.C
+import com.pulse.player.ui.components.formatDurationLabel
+import com.pulse.player.ui.components.formatSeekAccessibilityDescription
+import com.pulse.player.ui.components.formatTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SeekGuardTest {
 
-    private fun validateSeek(
-        isSeekable: Boolean,
-        duration: Long,
-        targetMs: Long
-    ): Boolean {
-        if (!isSeekable || duration == C.TIME_UNSET || duration <= 0 || targetMs < 0 || targetMs > duration) {
-            return false
-        }
-        return true
-    }
-
-    private fun clampSkip(
-        currentPosition: Long,
-        deltaMs: Long,
-        duration: Long
-    ): Long? {
-        if (duration == C.TIME_UNSET || duration <= 0) return null
-        return (currentPosition + deltaMs).coerceIn(0L, duration)
+    @Test
+    fun unknownOrZeroDuration_rejectsSeek() {
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = C.TIME_UNSET, targetMs = 5_000L))
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = -1L, targetMs = 5_000L))
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = 0L, targetMs = 0L))
     }
 
     @Test
-    fun unknownDuration_returnsFalse() {
-        assertFalse(validateSeek(isSeekable = true, duration = C.TIME_UNSET, targetMs = 5000L))
-        assertFalse(validateSeek(isSeekable = true, duration = -1L, targetMs = 5000L))
-        assertFalse(validateSeek(isSeekable = true, duration = 0L, targetMs = 0L))
+    fun unpreparedOrUnseekableItem_rejectsSeek() {
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = false, isSeekable = true, durationMs = 180_000L, targetMs = 10_000L))
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = false, durationMs = 180_000L, targetMs = 10_000L))
     }
 
     @Test
-    fun unseekableItem_returnsFalse() {
-        assertFalse(validateSeek(isSeekable = false, duration = 180_000L, targetMs = 10_000L))
-    }
-
-    @Test
-    fun outOfBounds_returnsFalse() {
+    fun negativeTarget_rejected_andExactEndClampedToDurationMinusOneMs() {
         val duration = 120_000L
-        assertFalse(validateSeek(isSeekable = true, duration = duration, targetMs = -1L))
-        assertFalse(validateSeek(isSeekable = true, duration = duration, targetMs = 120_001L))
-        assertTrue(validateSeek(isSeekable = true, duration = duration, targetMs = 0L))
-        assertTrue(validateSeek(isSeekable = true, duration = duration, targetMs = duration))
-        assertTrue(validateSeek(isSeekable = true, duration = duration, targetMs = 60_000L))
+        assertNull(SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = duration, targetMs = -1L))
+        assertEquals(0L, SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = duration, targetMs = 0L))
+        assertEquals(60_000L, SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = duration, targetMs = 60_000L))
+        assertEquals(119_999L, SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = duration, targetMs = duration))
+        assertEquals(119_999L, SeekPolicy.validateSeekTarget(isPrepared = true, isSeekable = true, durationMs = duration, targetMs = duration + 5_000L))
+        assertEquals(0L, SeekPolicy.clampSeekTarget(targetMs = 100L, durationMs = 1L))
+        assertEquals(0L, SeekPolicy.clampSeekTarget(targetMs = 100L, durationMs = 0L))
     }
 
     @Test
-    fun relativeSkip_clampsToZeroAndDuration() {
-        val duration = 100_000L
+    fun idempotentSeek_detectsDuplicateTargetsAndPendingCoalescedTargets() {
+        assertTrue(SeekPolicy.isIdempotentSeek(targetMs = 45_000L, currentPositionMs = 45_000L, lastSeekTargetMs = null, hasPendingSeek = false))
+        assertFalse(SeekPolicy.isIdempotentSeek(targetMs = 45_000L, currentPositionMs = 44_999L, lastSeekTargetMs = 45_000L, hasPendingSeek = false))
+        assertTrue(SeekPolicy.isIdempotentSeek(targetMs = 90_000L, currentPositionMs = 10_000L, lastSeekTargetMs = 90_000L, hasPendingSeek = true))
+        assertFalse(SeekPolicy.isIdempotentSeek(targetMs = 92_000L, currentPositionMs = 10_000L, lastSeekTargetMs = 90_000L, hasPendingSeek = true))
+    }
 
-        // Backward 10s from 5s clamps to 0
-        val clampedBack = clampSkip(currentPosition = 5000L, deltaMs = -10_000L, duration = duration)
-        assertEquals(0L, clampedBack)
+    @Test
+    fun playbackUiState_canScrubAndBufferedFractionRespectPreparedAndDuration() {
+        assertFalse(PlaybackUiState(canSeek = true, isPrepared = false, durationMs = 180_000L).canScrub)
+        assertFalse(PlaybackUiState(canSeek = false, isPrepared = true, durationMs = 180_000L).canScrub)
+        assertFalse(PlaybackUiState(canSeek = true, isPrepared = true, durationMs = 0L).canScrub)
+        assertTrue(PlaybackUiState(canSeek = true, isPrepared = true, durationMs = 180_000L).canScrub)
 
-        // Forward 10s from 95s clamps to 100s
-        val clampedForward = clampSkip(currentPosition = 95_000L, deltaMs = 10_000L, duration = duration)
-        assertEquals(100_000L, clampedForward)
+        assertEquals(0f, PlaybackUiState(durationMs = 0L, bufferedMs = 50_000L).bufferedFraction, 0.0001f)
+        assertEquals(0.5f, PlaybackUiState(durationMs = 100_000L, bufferedMs = 50_000L).bufferedFraction, 0.0001f)
+        assertEquals(1f, PlaybackUiState(durationMs = 100_000L, bufferedMs = 150_000L).bufferedFraction, 0.0001f)
+    }
 
-        // Forward 10s from 50s becomes 60s
-        val normalForward = clampSkip(currentPosition = 50_000L, deltaMs = 10_000L, duration = duration)
-        assertEquals(60_000L, normalForward)
+    @Test
+    fun timeFormatting_handlesSubHourLongTracksPlaceholdersAndAccessibility() {
+        assertEquals("0:00", formatTime(-500L))
+        assertEquals("1:20", formatTime(80_000L))
+        assertEquals("1:05:09", formatTime(3_909_000L))
+        assertEquals("--:--", formatDurationLabel(0L))
+        assertEquals("--:--", formatDurationLabel(-10L))
+        assertEquals("3:45", formatDurationLabel(225_000L))
+        assertEquals(
+            "Playback position, 1 minute 20 seconds of 3 minutes 45 seconds",
+            formatSeekAccessibilityDescription(80_000L, 225_000L)
+        )
+        assertEquals(
+            "Playback position, unknown duration",
+            formatSeekAccessibilityDescription(0L, 0L)
+        )
     }
 }
-

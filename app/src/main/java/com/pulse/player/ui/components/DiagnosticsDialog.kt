@@ -27,8 +27,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.Button
@@ -62,12 +60,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.BuildConfig
-import com.pulse.player.data.AppError
-import com.pulse.player.data.CrashRecord
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.scan.audioPermission
 import com.pulse.player.ui.theme.LocalPulseTokens
-import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,7 +101,7 @@ fun DiagnosticsDialog(
                 .fillMaxHeight(0.85f)
                 .clip(RoundedCornerShape(24.dp))
                 .testTag("diagnostics_dialog"),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(
@@ -416,234 +411,6 @@ fun DiagnosticsDialog(
                     ) {
                         Text("Close", fontWeight = FontWeight.Bold)
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HardwareStatusRow(label: String, value: String, isOk: Boolean) {
-    val tokens = LocalPulseTokens.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (isOk) tokens.success else tokens.error)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                value,
-                style = MaterialTheme.typography.bodySmall.merge(TabularMono),
-                fontWeight = FontWeight.SemiBold,
-                color = if (isOk) MaterialTheme.colorScheme.onSurface else tokens.error
-            )
-        }
-    }
-}
-
-@Composable
-private fun ErrorItemCard(err: AppError) {
-    val tokens = LocalPulseTokens.current
-    val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(err.timestampMs))
-    val categoryColor = when (err.category) {
-        ErrorCategory.CRASH -> tokens.error
-        ErrorCategory.PLAYBACK -> tokens.error
-        ErrorCategory.SCAN -> tokens.warning
-        ErrorCategory.BACKUP -> MaterialTheme.colorScheme.primary
-        ErrorCategory.AUDIO_FX -> MaterialTheme.colorScheme.secondary
-        ErrorCategory.STORAGE -> tokens.warning
-        ErrorCategory.NETWORK -> MaterialTheme.colorScheme.tertiary
-        ErrorCategory.GENERAL -> MaterialTheme.colorScheme.secondary
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(categoryColor.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        err.category.name,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = categoryColor,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    timeStr,
-                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                err.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Text(
-                err.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (!err.technicalDetails.isNullOrBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                ) {
-                    Text(
-                        err.technicalDetails,
-                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(6.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CrashRecordCard(
-    crash: CrashRecord,
-    onCopy: () -> Unit
-) {
-    val tokens = LocalPulseTokens.current
-    var expanded by remember(crash.signature) { mutableStateOf(false) }
-    val timeStr = remember(crash.lastSeenMs) {
-        SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()).format(Date(crash.lastSeenMs))
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(tokens.error.copy(alpha = 0.16f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            "CRASH",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.error,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (crash.count > 1) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                "Occurred ${crash.count}x",
-                                style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-                Text(
-                    timeStr,
-                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                crash.exceptionClass,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Text(
-                crash.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Text(
-                "v${crash.versionName} (${crash.versionCode}) · Thread: ${crash.threadName}",
-                style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (expanded) "Hide Stack Trace" else "View Stack Trace")
-                }
-                TextButton(onClick = onCopy) {
-                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Copy")
-                }
-            }
-
-            if (expanded) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = crash.stackTrace,
-                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(8.dp)
-                    )
                 }
             }
         }

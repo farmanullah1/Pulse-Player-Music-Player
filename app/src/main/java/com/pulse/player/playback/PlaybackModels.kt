@@ -2,6 +2,7 @@ package com.pulse.player.playback
 
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.Player
+import com.pulse.player.data.db.TrackSummaryWithFav
 import com.pulse.player.data.db.TrackWithFav
 
 @Immutable
@@ -25,6 +26,28 @@ data class Track(
     val dataPath: String = "",
     val replayGainTrackDb: Float = 0f,
     val replayGainAlbumDb: Float = 0f
+)
+
+fun TrackSummaryWithFav.toTrack() = Track(
+    id = id,
+    uri = uri,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    isFavorite = isFavorite,
+    folder = folderPath,
+    dateAddedMs = dateAddedMs,
+    mimeType = mimeType,
+    normTitle = normTitle.ifEmpty { title.lowercase() },
+    normArtist = normArtist.ifEmpty { artist.lowercase() },
+    normAlbum = normAlbum.ifEmpty { album.lowercase() },
+    genre = genre,
+    year = year,
+    codec = codec,
+    dataPath = dataPath.orEmpty(),
+    replayGainTrackDb = replayGainTrackDb,
+    replayGainAlbumDb = replayGainAlbumDb
 )
 
 fun TrackWithFav.toTrack() = Track(
@@ -81,7 +104,11 @@ data class PlaybackUiState(
     val isPlaying: Boolean = false,
     val playWhenReady: Boolean = false,
     val buffering: Boolean = false,
-    val durationMs: Long = 0,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val bufferedMs: Long = 0L,
+    val isPrepared: Boolean = false,
+    val isEnded: Boolean = false,
     val index: Int = -1,
     val queueSize: Int = 0,
     val shuffle: Boolean = false,
@@ -103,4 +130,39 @@ data class PlaybackUiState(
 ) {
     val artRef: com.pulse.player.data.scan.ArtRef?
         get() = artworkUri?.let { com.pulse.player.data.scan.ArtRef(mediaId ?: it, it, 0L) }
+
+    val canScrub: Boolean
+        get() = canSeek && isPrepared && durationMs > 0L
+
+    val bufferedFraction: Float
+        get() = if (durationMs > 0L) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
+
+object SeekPolicy {
+    fun clampSeekTarget(targetMs: Long, durationMs: Long): Long {
+        if (durationMs <= 0L) return 0L
+        val maxSeekMs = (durationMs - 1L).coerceAtLeast(0L)
+        return targetMs.coerceIn(0L, maxSeekMs)
+    }
+
+    fun validateSeekTarget(
+        isPrepared: Boolean,
+        isSeekable: Boolean,
+        durationMs: Long,
+        targetMs: Long
+    ): Long? {
+        if (!isPrepared || !isSeekable || durationMs <= 0L || targetMs < 0L) return null
+        return clampSeekTarget(targetMs, durationMs)
+    }
+
+    fun isIdempotentSeek(
+        targetMs: Long,
+        currentPositionMs: Long,
+        lastSeekTargetMs: Long?,
+        hasPendingSeek: Boolean
+    ): Boolean = when {
+        hasPendingSeek -> lastSeekTargetMs == targetMs
+        else -> currentPositionMs == targetMs
+    }
+}
+

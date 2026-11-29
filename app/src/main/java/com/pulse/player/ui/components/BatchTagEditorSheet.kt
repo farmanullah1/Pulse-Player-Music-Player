@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,10 +49,10 @@ fun BatchTagEditorSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var artist by remember { mutableStateOf("") }
-    var album by remember { mutableStateOf("") }
-    var genre by remember { mutableStateOf("") }
-    var yearText by remember { mutableStateOf("") }
+    var artist by remember(tracks) { mutableStateOf("") }
+    var album by remember(tracks) { mutableStateOf("") }
+    var genre by remember(tracks) { mutableStateOf("") }
+    var yearText by remember(tracks) { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -61,6 +63,7 @@ fun BatchTagEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp)
                 .verticalScroll(rememberScrollState()),
@@ -138,7 +141,7 @@ fun BatchTagEditorSheet(
                     )
                 },
                 enabled = hasInput,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,

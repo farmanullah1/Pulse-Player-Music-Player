@@ -30,11 +30,13 @@ sealed interface Resolve {
 }
 
 class LibraryIndex(tracks: List<TrackEntity>) {
-    private val paths = tracks.filter { !it.dataPath.isNullOrBlank() }
-    private val byAbs = paths.groupBy { PathKey.abs(it.dataPath!!) }
-    private val byRel = paths.groupBy { PathKey.rel(it.dataPath!!) }
-    private val byParent = paths.groupBy { PathKey.parentName(it.dataPath!!) }
-    private val byName = paths.groupBy { PathKey.name(it.dataPath!!) }
+    private val pathPairs = tracks.mapNotNull { t ->
+        t.dataPath?.takeIf { it.isNotBlank() }?.let { t to it }
+    }
+    private val byAbs = pathPairs.groupBy({ PathKey.abs(it.second) }, { it.first })
+    private val byRel = pathPairs.groupBy({ PathKey.rel(it.second) }, { it.first })
+    private val byParent = pathPairs.groupBy({ PathKey.parentName(it.second) }, { it.first })
+    private val byName = pathPairs.groupBy({ PathKey.name(it.second) }, { it.first })
     private val byMeta = tracks.groupBy { Triple(it.normTitle, it.normArtist, it.normAlbum) }
 
     fun resolve(srcPath: String, tag: SrcTag?): Resolve {

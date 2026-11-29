@@ -3,6 +3,7 @@ package com.pulse.player.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,15 +56,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.ui.components.BulkSelectionBar
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.UnifiedFilterBar
+import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -86,12 +91,17 @@ fun FoldersScreen(vm: MainViewModel) {
     val bottomPad = LocalBottomOverlayPadding.current
     var pendingExclude by remember { mutableStateOf<FolderItem?>(null) }
 
-    val canNavigateUp = treeMode &&
+    val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
+    val currentScreen by vm.screen.collectAsStateWithLifecycle()
+    val isFoldersTabActive = currentScreen is Screen.Home && activeHomeTab.equals("Folders", ignoreCase = true)
+
+    val canNavigateUp = isFoldersTabActive &&
+        treeMode &&
         treeState.currentPath.isNotBlank() &&
         !treeState.currentPath.equals(treeState.rootPath, ignoreCase = true)
 
-    BackHandler(enabled = canNavigateUp) {
-        vm.navigateFolderTreeUp()
+    BackHandler(enabled = isFoldersTabActive && (selectMode || canNavigateUp)) {
+        if (selectMode) vm.clearSelect() else vm.navigateFolderTreeUp()
     }
 
     val safLauncher = rememberLauncherForActivityResult(
@@ -100,12 +110,13 @@ fun FoldersScreen(vm: MainViewModel) {
         if (uri != null) vm.addSafFolder(uri)
     }
 
-    LazyColumn(
-        state = vm.lazyListStateFor("folders"),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = vm.lazyListStateFor("folders"),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = if (selectMode) bottomPad + 80.dp else bottomPad),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         item(contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -121,13 +132,22 @@ fun FoldersScreen(vm: MainViewModel) {
                         } else {
                             "${folders.size} Folders"
                         },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.headlineSmall.merge(TabularMono),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Button(
                         onClick = { safLauncher.launch(null) },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.primary)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.heightIn(min = 48.dp).pressScale()
                     ) {
                         Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -300,6 +320,23 @@ fun FoldersScreen(vm: MainViewModel) {
         }
     }
 
+        if (selectMode && treeMode) {
+            BulkSelectionBar(
+                selectedCount = selected.size,
+                onSelectAll = { vm.selectAll(treeState.directTracks.map { it.id }) },
+                onAddToPlaylist = { vm.openBatchAddToPlaylist() },
+                onBatchEditTags = { vm.openBatchTagEditor() },
+                onPlayNext = { vm.playSelectedNext() },
+                onFavorite = { vm.favoriteSelected() },
+                onMoveToRecycleBin = { vm.moveSelectedToRecycleBin() },
+                onClose = { vm.clearSelect() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
+            )
+        }
+    }
+
     pendingExclude?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingExclude = null },
@@ -372,21 +409,29 @@ private fun FolderNodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .pressScale()
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+            Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

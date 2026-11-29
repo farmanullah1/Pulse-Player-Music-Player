@@ -2,8 +2,11 @@ package com.pulse.player.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +50,7 @@ import com.pulse.player.ui.components.LiveCustomizePreviewCard
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.viewmodel.MainViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerCustomizeScreen(vm: MainViewModel) {
     BackHandler { vm.back() }
@@ -303,7 +307,10 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                 ) { Text("Reset This Tab") }
             },
             dismissButton = {
-                Row {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     TextButton(
                         onClick = {
                             vm.setPlayerLayout(PlayerLayoutMode.ATMOSPHERIC_QUEUE)

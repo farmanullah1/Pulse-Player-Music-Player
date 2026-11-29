@@ -30,9 +30,10 @@ import java.io.File
         SourceEntity::class,
         CacheEntryEntity::class,
         WaveformEntity::class,
-        TrackFtsEntity::class
+        TrackFtsEntity::class,
+        RecycleBinEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class PulseDb : RoomDatabase() {
@@ -51,6 +52,7 @@ abstract class PulseDb : RoomDatabase() {
     abstract fun sources(): SourceDao
     abstract fun waveforms(): WaveformDao
     abstract fun bookmarks(): BookmarkDao
+    abstract fun recycleBin(): RecycleBinDao
 
     companion object {
 
@@ -291,6 +293,17 @@ abstract class PulseDb : RoomDatabase() {
                         "VALUES (NEW.`rowid`, NEW.`title`, NEW.`artist`, NEW.`album`, NEW.`genre`, NEW.`folderPath`); END"
                 )
                 db.execSQL("INSERT INTO `tracks_fts`(`tracks_fts`) VALUES('rebuild')")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recycle_bin` (" +
+                        "`trackId` TEXT NOT NULL, " +
+                        "`trashedAtMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`trackId`))"
+                )
             }
         }
 

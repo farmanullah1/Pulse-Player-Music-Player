@@ -1,5 +1,6 @@
 package com.pulse.player.ui.viewmodel
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.GenreStat
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.SmartPlaylistEntity
@@ -10,6 +11,7 @@ import com.pulse.player.library.ArtistParser
 import com.pulse.player.library.FolderTreeBuilder
 import com.pulse.player.library.FolderTreeState
 import com.pulse.player.library.SmartPlaylistEngine
+import com.pulse.player.library.TrackSimilarityEngine
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.firstLetter
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
+@Immutable
 data class DecadeStat(
     val decade: Int,
     val label: String,
@@ -337,29 +340,14 @@ class LibraryBrowserCoordinator(
             onSnackbar("Library is empty")
             return
         }
-        val seedGenre = seed.genre.trim().lowercase()
-        val seedArtist = seed.artist.trim().lowercase()
-        val seedDecade = if (seed.year in 1900..2100) (seed.year / 10) * 10 else -1
-        val candidates = library
-            .asSequence()
-            .filter { it.id != seed.id }
-            .map { candidate ->
-                var score = 0
-                if (seedGenre.isNotEmpty() && candidate.genre.trim().lowercase() == seedGenre) score += 45
-                if (seedArtist.isNotEmpty() && candidate.artist.trim().lowercase() == seedArtist) score += 25
-                if (seedDecade > 0 && candidate.year in 1900..2100 && ((candidate.year / 10) * 10) == seedDecade) score += 15
-                if (seed.durationMs > 0L && candidate.durationMs > 0L) {
-                    val diff = abs(candidate.durationMs - seed.durationMs).toFloat() / seed.durationMs.toFloat()
-                    if (diff <= 0.2f) score += 10
-                }
-                if (candidate.isFavorite) score += 5
-                candidate to score
-            }
-            .sortedWith(compareByDescending<Pair<Track, Int>> { it.second }.thenBy { it.first.title.lowercase() })
-            .take(24)
-            .map { it.first }
-            .toList()
-        val mix = listOf(seed) + candidates
+        val effectiveExceptions = ArtistParser.DEFAULT_EXCEPTIONS + artistSplitExceptions.value.map { norm(it) }
+        val mix = TrackSimilarityEngine.buildMix(
+            seed = seed,
+            library = library,
+            limit = 25,
+            splitArtists = splitMultiArtists.value,
+            artistExceptions = effectiveExceptions
+        )
         player.playQueue(mix, 0, shuffle = false)
         onSnackbar("Playing Similar Mix (${mix.size} songs)")
     }

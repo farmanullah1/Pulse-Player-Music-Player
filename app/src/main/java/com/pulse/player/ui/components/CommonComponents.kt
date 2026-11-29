@@ -283,12 +283,13 @@ fun PillButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(48.dp).pressScale(),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
-        )
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp)
     ) {
         Icon(icon, null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
@@ -308,19 +309,34 @@ fun WidgetTile(
 ) {
     val isDark = LocalDarkTheme.current
     val baseAccent = colors.firstOrNull() ?: MaterialTheme.colorScheme.primary
+    val secondAccent = colors.lastOrNull() ?: baseAccent
     val accent = if (isDark) baseAccent else lerp(baseAccent, MaterialTheme.colorScheme.onSurface, 0.22f)
 
     Box(
         modifier = modifier
-            .height(104.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(106.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        baseAccent.copy(alpha = if (isDark) 0.16f else 0.11f),
+                        secondAccent.copy(alpha = if (isDark) 0.06f else 0.04f),
+                        Color.Transparent
+                    )
+                )
+            )
             .border(
                 BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.7f else 0.85f)
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = if (isDark) 0.44f else 0.32f),
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    )
                 ),
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(22.dp)
             )
             .pressScale()
             .clickable(onClick = onClick)
@@ -329,22 +345,23 @@ fun WidgetTile(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(accent.copy(alpha = if (isDark) 0.18f else 0.14f)),
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(accent.copy(alpha = if (isDark) 0.2f else 0.14f))
+                .border(BorderStroke(1.dp, accent.copy(alpha = 0.3f)), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(end = 36.dp)
+                .padding(end = 38.dp)
         ) {
             Text(
                 text = title,
@@ -387,7 +404,7 @@ fun SquareCard(
             .pressScale()
             .clickable(onClick = onClick)
     ) {
-        Artwork(t.uri, size, radius = 14.dp, px = 384)
+        Artwork(t.uri, size, radius = 16.dp, px = 384)
         Spacer(Modifier.height(8.dp))
         Text(
             text = t.title,
@@ -414,22 +431,32 @@ fun SectionHeader(
     onAction: () -> Unit = {}
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         badge?.let {
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
         Spacer(Modifier.weight(1f))
         action?.let {
             TextButton(onAction) {
-                Text(it, color = MaterialTheme.colorScheme.primary)
+                Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -443,6 +470,37 @@ fun formatDate(ms: Long): String =
     (DATE_FORMAT.get() ?: SimpleDateFormat("MM-dd", Locale.getDefault())).format(Date(ms))
 
 fun formatTime(ms: Long): String {
-    val s = (ms / 1000).toInt()
-    return "%d:%02d".format(s / 60, s % 60)
+    val safeMs = ms.coerceAtLeast(0L)
+    val totalSeconds = safeMs / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%d:%02d", minutes, seconds)
+    }
 }
+
+fun formatDurationLabel(durationMs: Long): String =
+    if (durationMs > 0L) formatTime(durationMs) else "--:--"
+
+fun formatSpokenDuration(ms: Long): String {
+    val safeMs = ms.coerceAtLeast(0L)
+    val totalSeconds = safeMs / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    val parts = buildList {
+        if (hours > 0L) add(if (hours == 1L) "1 hour" else "$hours hours")
+        if (minutes > 0L) add(if (minutes == 1L) "1 minute" else "$minutes minutes")
+        if (seconds > 0L || isEmpty()) add(if (seconds == 1L) "1 second" else "$seconds seconds")
+    }
+    return parts.joinToString(" ")
+}
+
+fun formatSeekAccessibilityDescription(positionMs: Long, durationMs: Long): String {
+    if (durationMs <= 0L) return "Playback position, unknown duration"
+    return "Playback position, ${formatSpokenDuration(positionMs)} of ${formatSpokenDuration(durationMs)}"
+}
+

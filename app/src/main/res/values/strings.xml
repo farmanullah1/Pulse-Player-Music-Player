@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Pulse Music Player</string>
+    <string name="shortcut_shuffle_all_short">Shuffle All</string>
+    <string name="shortcut_shuffle_all_long">Shuffle All Songs</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search Library</string>
+    <string name="tile_quick_play">Pulse Player</string>
 </resources>

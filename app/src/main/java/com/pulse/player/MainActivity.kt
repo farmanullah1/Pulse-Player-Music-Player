@@ -28,6 +28,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.pulse.player.data.scan.audioPermission
+import com.pulse.player.system.LauncherShortcutHelper
+import com.pulse.player.system.LauncherShortcutIntentParser
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -111,6 +115,16 @@ class MainActivity : ComponentActivity() {
         }
 
         requestFirstRunPermissions()
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(500L)
+            val hasQueue = vm.settings.queue.first().first.isNotEmpty()
+            LauncherShortcutHelper.publishDynamicShortcuts(
+                ctx = applicationContext,
+                trackCount = vm.tracks.value.size,
+                favoriteCount = vm.favoriteCount.value,
+                hasSavedQueue = hasQueue
+            )
+        }
     }
 
     private fun requestFirstRunPermissions() {
@@ -130,22 +144,13 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
 
-            // Just-in-time: request only the minimum audio permission needed to build the library.
-            val permissions = buildList {
-                if (!hasAudio) add(audioPerm)
+            // Let first-launch onboarding wizard guide the user through audio permission rationale
+            if (!vm.settings.onboardingCompletedNow()) {
+                return@launch
             }
 
-            if (permissions.isNotEmpty()) {
-                firstRunPermissionLauncher.launch(permissions.toTypedArray())
-            } else {
-                vm.settings.setAudioPermissionAsked(true)
-                val hasCachedLibrary = withContext(Dispatchers.IO) {
-                    vm.settings.lastGoodScanAt() != null && vm.db.tracks().availableCountOnce() > 0
-                }
-                if (!hasCachedLibrary) {
-                    vm.scan()
-                }
-            }
+            // Just-in-time: request only the minimum audio permission needed to build the library.
+            firstRunPermissionLauncher.launch(arrayOf(audioPerm))
         }
     }
 
@@ -157,6 +162,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        val shortcut = LauncherShortcutIntentParser.parseAction(intent.action)
+        if (shortcut != null) {
+            vm.handleShortcutAction(shortcut)
+            setIntent(null)
+            return
+        }
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
             intent.data?.let { vm.playExternal(it) }
             setIntent(null)
@@ -167,6 +178,16 @@ class MainActivity : ComponentActivity() {
             vm.openNowPlaying()
             setIntent(null)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.player.setUiVisible(true)
+    }
+
+    override fun onStop() {
+        vm.player.setUiVisible(false)
+        super.onStop()
     }
 
     override fun onPause() {

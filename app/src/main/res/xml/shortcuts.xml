@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pulse_shuffle_all"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutShortLabel="@string/shortcut_shuffle_all_short"
+        android:shortcutLongLabel="@string/shortcut_shuffle_all_long">
+        <intent
+            android:action="pulse.SHUFFLE_ALL"
+            android:targetPackage="com.aistudio.pulseplayer.wvfykq"
+            android:targetClass="com.pulse.player.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pulse_open_search"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="pulse.OPEN_SEARCH"
+            android:targetPackage="com.aistudio.pulseplayer.wvfykq"
+            android:targetClass="com.pulse.player.MainActivity" />
+    </shortcut>
+</shortcuts>

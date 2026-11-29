@@ -3,7 +3,6 @@ package com.pulse.player.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,10 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.TouchApp
@@ -39,10 +35,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,12 +54,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.lyrics.Lrc
 import com.pulse.player.data.lyrics.LrcLine
-import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -193,163 +185,35 @@ fun LyricsView(
                 }
             }
         } else if (tapSyncActive) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Tap-to-Sync Studio",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = primaryAccent
-                        )
-                        Text(
-                            text = "Line ${(tapSyncCursor + 1).coerceAtMost(draftLines.size)} of ${draftLines.size}",
-                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                            color = secondaryInk
-                        )
-                    }
-                    TextButton(
-                        onClick = { tapSyncActive = false },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("lyrics_tap_sync_cancel")
-                    ) {
-                        Icon(Icons.Rounded.Close, null, tint = secondaryInk, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Cancel", color = secondaryInk)
-                    }
-                    Button(
-                        onClick = {
-                            val id = mediaId
-                            if (!id.isNullOrBlank()) {
-                                vm.saveSyncedLyrics(id, draftLines.toList())
-                            }
-                            lrcOffsetMs = 0L
-                            tapSyncActive = false
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("lyrics_tap_sync_save"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Pulse.Mint,
-                            contentColor = Color.Black
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Save Sync", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    itemsIndexed(draftLines) { idx, line ->
-                        val isTarget = idx == tapSyncCursor
-                        Surface(
-                            onClick = { tapSyncCursor = idx },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isTarget) primaryAccent.copy(alpha = 0.22f) else pillBg.copy(alpha = 0.65f),
-                            border = BorderStroke(
-                                if (isTarget) 1.5.dp else 1.dp,
-                                if (isTarget) primaryAccent else Color.Transparent
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = if (line.timeMs >= 0L) Lrc.formatTimestamp(line.timeMs) else "[--:--.--]",
-                                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                                    color = if (line.timeMs >= 0L) primaryAccent else secondaryInk.copy(alpha = 0.6f),
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = line.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isTarget) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isTarget) primaryAccent else secondaryInk,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+            LyricsTapSyncStudio(
+                draftLines = draftLines,
+                tapSyncCursor = tapSyncCursor,
+                currentPosMs = currentPosMs,
+                listState = listState,
+                primaryAccent = primaryAccent,
+                secondaryInk = secondaryInk,
+                pillBg = pillBg,
+                onSelectLine = { tapSyncCursor = it },
+                onStepBack = { if (tapSyncCursor > 0) tapSyncCursor -= 1 },
+                onStampLine = {
+                    if (tapSyncCursor in draftLines.indices) {
+                        val stamp = currentPosMs.coerceAtLeast(0L)
+                        draftLines[tapSyncCursor] = draftLines[tapSyncCursor].copy(timeMs = stamp)
+                        if (tapSyncCursor < draftLines.lastIndex) {
+                            tapSyncCursor += 1
                         }
                     }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (tapSyncCursor > 0) tapSyncCursor -= 1
-                        },
-                        enabled = tapSyncCursor > 0,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("lyrics_tap_sync_undo")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Previous line", tint = secondaryInk)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Step Back", color = secondaryInk)
+                },
+                onSave = {
+                    val id = mediaId
+                    if (!id.isNullOrBlank()) {
+                        vm.saveSyncedLyrics(id, draftLines.toList())
                     }
-                    Button(
-                        onClick = {
-                            if (tapSyncCursor in draftLines.indices) {
-                                val stamp = currentPosMs.coerceAtLeast(0L)
-                                draftLines[tapSyncCursor] = draftLines[tapSyncCursor].copy(timeMs = stamp)
-                                if (tapSyncCursor < draftLines.lastIndex) {
-                                    tapSyncCursor += 1
-                                }
-                            }
-                        },
-                        enabled = tapSyncCursor in draftLines.indices,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 50.dp)
-                            .testTag("lyrics_tap_sync_stamp"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.TouchApp, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Stamp Line (${formatTime(currentPosMs)})",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelLarge.merge(TabularMono)
-                        )
-                    }
-                }
-            }
+                    lrcOffsetMs = 0L
+                    tapSyncActive = false
+                },
+                onCancel = { tapSyncActive = false }
+            )
         } else {
             Column(Modifier.fillMaxSize()) {
                 // Source badge + Import / Tap-to-Sync toolbar
@@ -505,7 +369,11 @@ fun LyricsView(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    itemsIndexed(lrcLines) { idx, line ->
+                    itemsIndexed(
+                        items = lrcLines,
+                        key = { idx, line -> "${idx}_${line.timeMs}" },
+                        contentType = { _, _ -> "lrc_line" }
+                    ) { idx, line ->
                         val isActive = idx == activeIdx
                         Box(
                             modifier = Modifier

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackEntity
+import com.pulse.player.data.scan.ReplayGainTagReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -90,6 +91,18 @@ object LoudnessScanner {
                         total = total
                     )
                 )
+
+                val rgTags = runCatching {
+                    ReplayGainTagReader.readFromUriOrPath(ctx, Uri.parse(track.uri), track.dataPath)
+                }.getOrNull()
+
+                if (rgTags != null && rgTags.trackGainDb != 0f) {
+                    val albumGain = if (rgTags.albumGainDb != 0f) rgTags.albumGainDb else track.replayGainAlbumDb
+                    measuredByTrackId[track.id] = rgTags.trackGainDb
+                    db.tracks().updateReplayGain(track.id, rgTags.trackGainDb, albumGain)
+                    updated++
+                    return@forEachIndexed
+                }
 
                 val lufs = runCatching {
                     measureTrackLufs(ctx, track)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -61,14 +64,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
-import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.scan.ArtworkOverrideStore
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.viewmodel.MainViewModel
+import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,15 +83,17 @@ fun TagEditorSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var title by remember { mutableStateOf(track.title) }
-    var artist by remember { mutableStateOf(track.artist) }
-    var album by remember { mutableStateOf(track.album) }
-    var genre by remember { mutableStateOf(track.genre) }
-    var yearText by remember { mutableStateOf(track.year.takeIf { it > 0 }?.toString().orEmpty()) }
-    var trackNumberText by remember { mutableStateOf("") }
-    var writeToFile by remember { mutableStateOf(false) }
+    var title by remember(track.id) { mutableStateOf(track.title) }
+    var artist by remember(track.id) { mutableStateOf(track.artist) }
+    var album by remember(track.id) { mutableStateOf(track.album) }
+    var genre by remember(track.id) { mutableStateOf(track.genre) }
+    var yearText by remember(track.id) { mutableStateOf(track.year.takeIf { it > 0 }?.toString().orEmpty()) }
+    var trackNumberText by remember(track.id) { mutableStateOf("") }
+    var writeToFile by remember(track.id) { mutableStateOf(false) }
 
-    var customArtSelected by remember { mutableStateOf(false) }
+    var hasCustomArt by remember(track.id) {
+        mutableStateOf(ArtworkOverrideStore.hasOverride(ctx, track.id, track.uri))
+    }
     val pendingWriteReq by vm.pendingAudioWriteRequest.collectAsStateWithLifecycle()
 
     val writePermissionLauncher = rememberLauncherForActivityResult(
@@ -119,23 +123,12 @@ fun TagEditorSheet(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val inStream = ctx.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Cannot open selected image")
-                    inStream.use { input ->
-                        val dir = File(ctx.filesDir, "custom_art").apply { mkdirs() }
-                        val safeKey = track.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                        val outFile = File(dir, "$safeKey.jpg")
-                        FileOutputStream(outFile).use { outStream ->
-                            input.copyTo(outStream)
-                        }
-                    }
-                    ArtworkLoader.clearCache()
-                    withContext(Dispatchers.Main) {
-                        customArtSelected = true
-                        vm.snackbarMessage.value = "Cover art updated"
-                    }
+            scope.launch {
+                val res = ArtworkOverrideStore.saveOverride(ctx, track.id, track.uri, uri)
+                res.onSuccess {
+                    hasCustomArt = true
+                    WidgetStateStore.refreshCurrentArtwork(ctx, scope)
+                    vm.snackbarMessage.value = "Cover art updated"
                 }.onFailure { err ->
                     ErrorDispatcher.post(
                         category = ErrorCategory.STORAGE,
@@ -143,9 +136,7 @@ fun TagEditorSheet(
                         message = err.message ?: "Unable to save selected cover image",
                         technicalDetails = err.stackTraceToString()
                     )
-                    withContext(Dispatchers.Main) {
-                        vm.snackbarMessage.value = "Could not update cover art"
-                    }
+                    vm.snackbarMessage.value = "Could not update cover art"
                 }
             }
         }
@@ -161,6 +152,7 @@ fun TagEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp)
                 .verticalScroll(rememberScrollState()),
@@ -184,7 +176,7 @@ fun TagEditorSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "Close tag editor",
@@ -194,61 +186,85 @@ fun TagEditorSheet(
             }
 
             // Cover Art Section
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .clickable {
-                        photoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .clickable {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        .testTag("tag_editor_pick_artwork")
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Artwork(track.uri, size = 64.dp, radius = 12.dp, px = 256)
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(24.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(Color.Black.copy(alpha = 0.5f)),
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = "Change artwork",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                        Artwork(track.uri, size = 64.dp, radius = 12.dp, px = 256)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(Color.Black.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Change artwork",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasCustomArt) "Custom Cover Art Active" else "Change Cover Art",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Tap to choose photo from gallery",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Change Cover Art",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Tap to choose photo from gallery",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Icon(
+                        Icons.Rounded.Image,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                Icon(
-                    Icons.Rounded.Image,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                if (hasCustomArt) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                ArtworkOverrideStore.clearOverride(ctx, track.id, track.uri)
+                                hasCustomArt = false
+                                WidgetStateStore.refreshCurrentArtwork(ctx, scope)
+                                vm.snackbarMessage.value = "Restored original embedded artwork"
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("tag_editor_reset_artwork"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reset Cover Art to Original")
+                    }
+                }
             }
 
             OutlinedTextField(

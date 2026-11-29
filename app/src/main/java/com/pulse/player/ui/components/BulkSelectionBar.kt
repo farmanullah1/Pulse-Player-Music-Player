@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.SelectAll
@@ -38,7 +39,8 @@ fun BulkSelectionBar(
     onPlayNext: () -> Unit,
     onFavorite: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMoveToRecycleBin: (() -> Unit)? = null
 ) {
     val hasSelection = selectedCount > 0
     val activeTint = MaterialTheme.colorScheme.primary
@@ -132,6 +134,21 @@ fun BulkSelectionBar(
                         contentDescription = "Favourite selected",
                         tint = if (hasSelection) activeTint else disabledTint
                     )
+                }
+                if (onMoveToRecycleBin != null) {
+                    IconButton(
+                        onClick = onMoveToRecycleBin,
+                        enabled = hasSelection,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bulk_recycle_bin")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Move selected to Recycle Bin",
+                            tint = if (hasSelection) MaterialTheme.colorScheme.error else disabledTint
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onClose,

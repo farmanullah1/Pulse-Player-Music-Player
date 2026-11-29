@@ -2,6 +2,7 @@ package com.pulse.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
+import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -72,7 +74,8 @@ fun ArtistsScreen(vm: MainViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "${artists.size} Artists",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall.merge(TabularMono),
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -113,19 +116,20 @@ fun ArtistsScreen(vm: MainViewModel) {
                 var menuOpen by remember(artist.name) { mutableStateOf(false) }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .pressScale()
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { vm.go(Screen.Detail("artist", artist.name)) }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val initial = artist.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
@@ -133,7 +137,8 @@ fun ArtistsScreen(vm: MainViewModel) {
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta))),
+                                .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta)))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(

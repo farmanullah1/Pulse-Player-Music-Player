@@ -2,6 +2,7 @@ package com.pulse.player.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,15 +10,24 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +40,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +51,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +59,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
@@ -60,10 +81,14 @@ import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.ui.components.WaveformSeekBar
 import com.pulse.player.ui.components.WavyMusicSlider
+import com.pulse.player.ui.components.formatDurationLabel
+import com.pulse.player.ui.components.formatSeekAccessibilityDescription
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.TabularMono
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class SeekStyle { WAVEFORM, WAVY, LINEAR }
 
@@ -80,30 +105,255 @@ private fun SeekStyle.toPreset(): SeekStylePreset = when (this) {
 }
 
 @Composable
+fun FloatingSeekTooltip(
+    visible: Boolean,
+    fraction: Float,
+    targetMs: Long,
+    currentMs: Long,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+    borderColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+) {
+    val reducedMotion = LocalReducedMotion.current
+    var tooltipWidthPx by remember { mutableStateOf(0) }
+    val clampedFrac = fraction.coerceIn(0f, 1f)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val maxWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val liftPx = with(LocalDensity.current) { 38.dp.roundToPx() }
+        val desiredCenter = maxWidthPx * clampedFrac
+        val maxX = (maxWidthPx - tooltipWidthPx).coerceAtLeast(0f)
+        val clampedX = (desiredCenter - tooltipWidthPx / 2f).coerceIn(0f, maxX).roundToInt()
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(if (reducedMotion) 0 else 110)) +
+                scaleIn(initialScale = 0.90f, animationSpec = tween(if (reducedMotion) 0 else 110)),
+            exit = fadeOut(tween(if (reducedMotion) 0 else 130)) +
+                scaleOut(targetScale = 0.90f, animationSpec = tween(if (reducedMotion) 0 else 130)),
+            modifier = Modifier
+                .offset { IntOffset(clampedX, -liftPx) }
+                .onSizeChanged { tooltipWidthPx = it.width }
+        ) {
+            val deltaMs = targetMs - currentMs
+            val deltaPrefix = if (deltaMs >= 0L) "+" else "-"
+            Surface(
+                shape = CircleShape,
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp
+            ) {
+                Text(
+                    text = "${formatTime(targetMs)}  ($deltaPrefix${formatTime(abs(deltaMs))})",
+                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinearBufferedSeekBar(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    bufferedValue: Float = 0f,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    bufferedColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f),
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    thumbColor: Color = activeColor,
+    abStartFraction: Float? = null,
+    abEndFraction: Float? = null
+) {
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isActive = (isPressed || isDragged) && enabled
+
+    LaunchedEffect(interactionSource, enabled) {
+        if (!enabled) return@LaunchedEffect
+        var inGesture = false
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press, is DragInteraction.Start -> {
+                    if (!inGesture) {
+                        inGesture = true
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                is PressInteraction.Release,
+                is PressInteraction.Cancel,
+                is DragInteraction.Stop,
+                is DragInteraction.Cancel -> {
+                    inGesture = false
+                }
+            }
+        }
+    }
+
+    val thumbSize by animateDpAsState(
+        targetValue = if (isActive) 22.dp else 14.dp,
+        animationSpec = tween(if (reducedMotion) 0 else 140),
+        label = "linear_thumb_size"
+    )
+    val safeValue = if (value.isNaN() || value.isInfinite()) 0f else value.coerceIn(0f, 1f)
+    val safeBuffered = if (bufferedValue.isNaN() || bufferedValue.isInfinite()) 0f else bufferedValue.coerceIn(0f, 1f)
+
+    Slider(
+        value = safeValue,
+        onValueChange = { if (enabled) onValueChange(it) },
+        onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+        enabled = enabled,
+        interactionSource = interactionSource,
+        colors = SliderDefaults.colors(
+            thumbColor = thumbColor,
+            activeTrackColor = activeColor,
+            inactiveTrackColor = inactiveColor,
+            disabledThumbColor = thumbColor.copy(alpha = 0.45f),
+            disabledActiveTrackColor = activeColor.copy(alpha = 0.35f),
+            disabledInactiveTrackColor = inactiveColor.copy(alpha = 0.35f)
+        ),
+        thumb = {
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(thumbSize)
+                        .clip(CircleShape)
+                        .background(if (enabled) thumbColor else thumbColor.copy(alpha = 0.45f))
+                )
+            }
+        },
+        track = { _ ->
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+            ) {
+                val centerY = size.height / 2f
+                val trackHeightPx = 4.dp.toPx()
+                val startX = 0f
+                val endX = size.width
+                val activeX = endX * safeValue
+                val bufferedX = endX * maxOf(safeValue, safeBuffered)
+
+                val effectiveActive = if (enabled) activeColor else activeColor.copy(alpha = 0.35f)
+                val effectiveBuffered = if (enabled) bufferedColor else bufferedColor.copy(alpha = 0.25f)
+                val effectiveInactive = if (enabled) inactiveColor else inactiveColor.copy(alpha = 0.35f)
+
+                drawLine(
+                    color = effectiveInactive,
+                    start = Offset(startX, centerY),
+                    end = Offset(endX, centerY),
+                    strokeWidth = trackHeightPx,
+                    cap = StrokeCap.Round
+                )
+
+                if (enabled && bufferedX > activeX) {
+                    drawLine(
+                        color = effectiveBuffered,
+                        start = Offset(activeX, centerY),
+                        end = Offset(bufferedX, centerY),
+                        strokeWidth = trackHeightPx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                if (enabled) {
+                    val aFrac = abStartFraction?.coerceIn(0f, 1f)
+                    val bFrac = abEndFraction?.coerceIn(0f, 1f)
+                    if (aFrac != null && bFrac != null && bFrac > aFrac) {
+                        drawLine(
+                            color = activeColor.copy(alpha = 0.45f),
+                            start = Offset(endX * aFrac, centerY),
+                            end = Offset(endX * bFrac, centerY),
+                            strokeWidth = trackHeightPx * 1.8f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    aFrac?.let { f ->
+                        val ax = endX * f
+                        drawCircle(color = activeColor, radius = 3.5.dp.toPx(), center = Offset(ax, centerY))
+                    }
+                    bFrac?.let { f ->
+                        val bx = endX * f
+                        drawCircle(color = activeColor, radius = 3.5.dp.toPx(), center = Offset(bx, centerY))
+                    }
+                }
+
+                if (activeX > startX) {
+                    drawLine(
+                        color = effectiveActive,
+                        start = Offset(startX, centerY),
+                        end = Offset(activeX, centerY),
+                        strokeWidth = trackHeightPx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+    )
+}
+
+@Composable
 fun SeekBar(
     position: StateFlow<Long>,
     duration: Long,
     isPlaying: Boolean = true,
     trackKey: String = "default",
+    bufferedMs: Long = 0L,
+    enabled: Boolean = duration > 0L,
     seekStyle: SeekStylePreset? = null,
     onSelectStyle: ((SeekStylePreset) -> Unit)? = null,
     showLabels: Boolean = true,
-    seekBarHeight: Dp = 44.dp,
+    seekBarHeight: Dp = 48.dp,
     abStartFraction: Float? = null,
     abEndFraction: Float? = null,
     onSeek: (Long) -> Unit
 ) {
     val pos by position.collectAsStateWithLifecycle()
-    var drag by remember { mutableStateOf<Float?>(null) }
-    var lastDetent by remember { mutableStateOf<String?>(null) }
+    val canScrub = enabled && duration > 0L
+    var drag by remember(trackKey) { mutableStateOf<Float?>(null) }
+    var lastDetent by remember(trackKey) { mutableStateOf<String?>(null) }
     var localStyle by remember { mutableStateOf(SeekStyle.WAVEFORM) }
     val haptics = LocalHapticFeedback.current
     val currentStyle = seekStyle?.toSeekStyle() ?: localStyle
-    val rawProgress = if (duration > 0) pos / duration.toFloat() else 0f
+
+    LaunchedEffect(canScrub) {
+        if (!canScrub) {
+            drag = null
+            lastDetent = null
+        }
+    }
+
+    val rawProgress = if (duration > 0L) pos / duration.toFloat() else 0f
     val safeProgress = if (rawProgress.isNaN() || rawProgress.isInfinite()) 0f else rawProgress.coerceIn(0f, 1f)
-    val value = drag ?: safeProgress
+    val rawBuffered = if (duration > 0L) bufferedMs / duration.toFloat() else 0f
+    val safeBuffered = if (rawBuffered.isNaN() || rawBuffered.isInfinite()) 0f else rawBuffered.coerceIn(0f, 1f)
+    val value = if (canScrub) (drag ?: safeProgress) else 0f
+    val effectiveHeight = seekBarHeight.coerceAtLeast(48.dp)
+    val displayPosMs = if (duration > 0L) (value * duration).toLong() else 0L
+    val a11yDescription = remember(displayPosMs, duration) {
+        formatSeekAccessibilityDescription(displayPosMs, duration)
+    }
 
     fun handleDragChange(nextFrac: Float) {
+        if (!canScrub) return
         val clamped = nextFrac.coerceIn(0f, 1f)
         drag = clamped
         val detent = when {
@@ -119,75 +369,83 @@ fun SeekBar(
         lastDetent = detent
     }
 
-    Box(Modifier.fillMaxWidth()) {
+    fun handleDragFinished() {
+        val finalFrac = drag
+        drag = null
+        lastDetent = null
+        if (canScrub && finalFrac != null) {
+            onSeek((finalFrac * duration).toLong())
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = a11yDescription }
+    ) {
         Column(Modifier.fillMaxWidth()) {
             when (currentStyle) {
                 SeekStyle.WAVEFORM -> {
                     WaveformSeekBar(
                         value = value,
                         onValueChange = ::handleDragChange,
-                        onValueChangeFinished = {
-                            drag?.let { onSeek((it * duration).toLong()) }
-                            drag = null
-                            lastDetent = null
-                        },
+                        onValueChangeFinished = ::handleDragFinished,
+                        enabled = canScrub,
                         isPlaying = isPlaying,
                         seedKey = trackKey,
+                        bufferedValue = safeBuffered,
                         abStartFraction = abStartFraction,
                         abEndFraction = abEndFraction,
-                        modifier = Modifier.fillMaxWidth().height(seekBarHeight)
+                        height = effectiveHeight,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 SeekStyle.WAVY -> {
                     WavyMusicSlider(
                         value = value,
                         onValueChange = ::handleDragChange,
-                        onValueChangeFinished = {
-                            drag?.let { onSeek((it * duration).toLong()) }
-                            drag = null
-                            lastDetent = null
-                        },
+                        onValueChangeFinished = ::handleDragFinished,
+                        enabled = canScrub,
                         isPlaying = isPlaying,
+                        trackKey = trackKey,
+                        bufferedValue = safeBuffered,
                         abStartFraction = abStartFraction,
                         abEndFraction = abEndFraction,
-                        modifier = Modifier.fillMaxWidth().height(seekBarHeight)
+                        modifier = Modifier.fillMaxWidth().height(effectiveHeight)
                     )
                 }
                 SeekStyle.LINEAR -> {
-                    Slider(
+                    LinearBufferedSeekBar(
                         value = value,
                         onValueChange = ::handleDragChange,
-                        onValueChangeFinished = {
-                            drag?.let { onSeek((it * duration).toLong()) }
-                            drag = null
-                            lastDetent = null
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(seekBarHeight)
+                        onValueChangeFinished = ::handleDragFinished,
+                        enabled = canScrub,
+                        bufferedValue = safeBuffered,
+                        abStartFraction = abStartFraction,
+                        abEndFraction = abEndFraction,
+                        modifier = Modifier.fillMaxWidth().height(effectiveHeight)
                     )
                 }
             }
+
             if (showLabels) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        formatTime(((drag ?: value) * duration).toLong()),
-                        color = if (drag != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (drag != null) FontWeight.Bold else FontWeight.Normal,
+                        text = if (duration > 0L) formatTime(displayPosMs) else "--:--",
+                        color = if (drag != null && canScrub) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (drag != null && canScrub) FontWeight.Bold else FontWeight.Normal,
                         style = MaterialTheme.typography.bodySmall.merge(TabularMono)
                     )
                     Spacer(Modifier.weight(1f))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 val next = when (currentStyle) {
                                     SeekStyle.WAVEFORM -> SeekStyle.WAVY
@@ -197,24 +455,31 @@ fun SeekBar(
                                 localStyle = next
                                 onSelectStyle?.invoke(next.toPreset())
                             }
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .testTag("seek_style_toggle")
+                            .padding(horizontal = 8.dp)
+                            .testTag("seek_style_toggle"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = when (currentStyle) {
-                                SeekStyle.WAVEFORM -> "Waveform"
-                                SeekStyle.WAVY -> "Wavy"
-                                SeekStyle.LINEAR -> "Classic"
-                            },
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = when (currentStyle) {
+                                    SeekStyle.WAVEFORM -> "Waveform"
+                                    SeekStyle.WAVY -> "Wavy"
+                                    SeekStyle.LINEAR -> "Classic"
+                                },
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        formatTime(duration),
+                        text = formatDurationLabel(duration),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall.merge(TabularMono)
                     )
@@ -223,32 +488,13 @@ fun SeekBar(
         }
 
         val activeDrag = drag
-        AnimatedVisibility(
-            visible = activeDrag != null && duration > 0L,
-            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.9f, animationSpec = tween(120)),
-            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f, animationSpec = tween(140)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 0.dp)
-        ) {
-            val targetMs = ((activeDrag ?: safeProgress) * duration).toLong()
-            val deltaMs = targetMs - pos
-            val deltaPrefix = if (deltaMs >= 0L) "+" else "-"
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                tonalElevation = 6.dp
-            ) {
-                Text(
-                    text = "${formatTime(targetMs)}  ($deltaPrefix${formatTime(abs(deltaMs))})",
-                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
-        }
+        FloatingSeekTooltip(
+            visible = activeDrag != null && canScrub,
+            fraction = activeDrag ?: safeProgress,
+            targetMs = ((activeDrag ?: safeProgress) * duration).toLong(),
+            currentMs = pos,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
     }
 }
 
@@ -259,10 +505,16 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = p::toggleShuffle, modifier = Modifier.size(48.dp)) {
+        IconButton(
+            onClick = p::toggleShuffle,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("transport_shuffle_button")
+                .semantics { stateDescription = if (s.shuffle) "Shuffle on" else "Shuffle off" }
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Shuffle,
-                contentDescription = "Shuffle ${if (s.shuffle) "on" else "off"}",
+                contentDescription = "Shuffle",
                 tint = if (s.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -276,7 +528,10 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
         }
         FilledIconButton(
             onClick = p::togglePlay,
-            modifier = Modifier.size(76.dp),
+            modifier = Modifier
+                .size(76.dp)
+                .testTag("transport_play_pause_button")
+                .semantics { stateDescription = if (s.isPlaying) "Playing" else "Paused" },
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -302,7 +557,19 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 modifier = Modifier.size(36.dp)
             )
         }
-        IconButton(onClick = p::cycleRepeat, modifier = Modifier.size(48.dp)) {
+        IconButton(
+            onClick = p::cycleRepeat,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("transport_repeat_button")
+                .semantics {
+                    stateDescription = when (s.repeat) {
+                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                        else -> "Repeat off"
+                    }
+                }
+        ) {
             Icon(
                 imageVector = if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 contentDescription = "Repeat mode",

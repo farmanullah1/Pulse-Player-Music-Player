@@ -33,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +57,7 @@ import com.pulse.player.ui.components.PlaybackErrorBanner
 import com.pulse.player.ui.screens.Screen
 import com.pulse.player.ui.screens.SeekBar
 import com.pulse.player.ui.screens.TransportRow
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlin.math.sin
@@ -72,16 +75,21 @@ fun WaveformPlayerLayout(
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "waveform_anim")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f, // 2 * PI
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val wavePhase by if (s.isPlaying && !reducedMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "waveform_anim")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28318f, // 2 * PI
+            animationSpec = infiniteRepeatable(
+                animation = tween(2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -234,6 +242,8 @@ fun WaveformPlayerLayout(
             duration = s.durationMs,
             isPlaying = s.isPlaying,
             trackKey = s.mediaId ?: "default",
+            bufferedMs = s.bufferedMs,
+            enabled = s.canScrub,
             seekStyle = seekStyle,
             onSelectStyle = vm::setSeekStyle,
             abStartFraction = abStartFrac,

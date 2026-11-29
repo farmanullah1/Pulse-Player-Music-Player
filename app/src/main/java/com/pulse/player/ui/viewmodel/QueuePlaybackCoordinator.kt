@@ -7,16 +7,19 @@ import com.pulse.player.library.FolderTreeBuilder
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.Track
 import com.pulse.player.playback.toTrack
+import com.pulse.player.system.LauncherShortcutAction
 import com.pulse.player.ui.theme.immersive.QueueItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
 class QueuePlaybackCoordinator(
@@ -182,5 +185,51 @@ class QueuePlaybackCoordinator(
             return
         }
         player.playQueue(list.shuffled(Random(System.currentTimeMillis())), 0)
+    }
+
+    fun handleShortcutAction(action: LauncherShortcutAction, onNavigateSearch: () -> Unit) {
+        when (action) {
+            LauncherShortcutAction.OPEN_SEARCH -> onNavigateSearch()
+            LauncherShortcutAction.SHUFFLE_ALL -> scope.launch {
+                val ready = tracks.value.ifEmpty {
+                    withTimeoutOrNull(4_000L) { tracks.first { it.isNotEmpty() } } ?: emptyList()
+                }
+                if (ready.isNotEmpty()) {
+                    player.playQueue(ready.shuffled(Random(System.currentTimeMillis())), 0)
+                    onOpenNowPlaying()
+                } else {
+                    onSnackbar("No songs in library to shuffle")
+                }
+            }
+            LauncherShortcutAction.SHUFFLE_FAVORITES -> scope.launch {
+                val ready = tracks.value.ifEmpty {
+                    withTimeoutOrNull(4_000L) { tracks.first { it.isNotEmpty() } } ?: emptyList()
+                }
+                val favs = ready.filter { it.isFavorite }
+                if (favs.isNotEmpty()) {
+                    player.playQueue(favs.shuffled(Random(System.currentTimeMillis())), 0)
+                    onOpenNowPlaying()
+                } else {
+                    onSnackbar("No favourites yet")
+                }
+            }
+            LauncherShortcutAction.RESUME_QUEUE,
+            LauncherShortcutAction.TILE_TOGGLE_PLAY -> scope.launch {
+                val hasQueue = player.queue.value.isNotEmpty() ||
+                    (withTimeoutOrNull(2_000L) { player.queue.first { it.isNotEmpty() } }?.isNotEmpty() == true)
+                if (hasQueue) {
+                    if (!player.state.value.isPlaying) player.togglePlay()
+                    if (action == LauncherShortcutAction.RESUME_QUEUE) onOpenNowPlaying()
+                } else {
+                    val ready = tracks.value.ifEmpty {
+                        withTimeoutOrNull(3_000L) { tracks.first { it.isNotEmpty() } } ?: emptyList()
+                    }
+                    if (ready.isNotEmpty()) {
+                        player.playQueue(ready.shuffled(Random(System.currentTimeMillis())), 0)
+                        onOpenNowPlaying()
+                    }
+                }
+            }
+        }
     }
 }

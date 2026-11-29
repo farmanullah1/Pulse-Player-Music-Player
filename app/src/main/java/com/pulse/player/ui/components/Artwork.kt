@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.scan.ArtworkLoader
 import com.pulse.player.ui.theme.Pulse
 
@@ -36,10 +37,15 @@ fun Artwork(
     px: Int = 256
 ) {
     val ctx = LocalContext.current
-    val cached = remember(uri, px) { uri?.let { ArtworkLoader.getCached(it, px) } }
-    val knownMissing = remember(uri) { uri == null || ArtworkLoader.hasNoArtwork(uri) }
-    val bmp by produceState<Bitmap?>(cached, uri, px) {
-        if (cached == null && !knownMissing && uri != null) {
+    val epoch by ArtworkLoader.artworkEpoch.collectAsStateWithLifecycle()
+    val cached = remember(uri, px, epoch) { uri?.let { ArtworkLoader.getCached(it, px) } }
+    val knownMissing = remember(uri, epoch) { uri == null || ArtworkLoader.hasNoArtwork(uri) }
+    val bmp by produceState<Bitmap?>(cached, uri, px, epoch) {
+        if (uri == null || knownMissing) {
+            value = null
+        } else if (cached != null) {
+            value = cached
+        } else {
             value = ArtworkLoader.load(ctx, uri, px)
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -44,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -155,8 +158,21 @@ fun MiniPlayer(
         tonalElevation = 2.dp,
         shadowElevation = 2.dp
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            effectiveTint.copy(alpha = 0.14f),
+                            Color.Transparent,
+                            effectiveTint.copy(alpha = 0.08f)
+                        )
+                    )
+                )
+        ) {
             val showInlineQueue = maxWidth >= 372.dp
+            val showInlineFavorite = maxWidth >= 328.dp
             Box(modifier = Modifier.fillMaxSize()) {
                 if (abs(dragDx) > 22f && abs(dragDx) > abs(dragDy)) {
                     Icon(
@@ -172,7 +188,7 @@ fun MiniPlayer(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 10.dp, end = 6.dp),
+                        .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Artwork(
@@ -183,7 +199,7 @@ fun MiniPlayer(
                         px = 128
                     )
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).widthIn(min = 72.dp)) {
                         Text(
                             text = s.title.ifBlank { "Nothing playing" },
                             maxLines = 1,
@@ -220,7 +236,7 @@ fun MiniPlayer(
                         }
                     }
 
-                    if (onToggleFavorite != null && s.mediaId != null) {
+                    if (showInlineFavorite && onToggleFavorite != null && s.mediaId != null) {
                         IconButton(
                             onClick = onToggleFavorite,
                             modifier = Modifier
@@ -285,18 +301,34 @@ fun MiniPlayer(
                     }
                 }
 
-                LinearProgressIndicator(
-                    progress = {
-                        if (s.durationMs > 0) (position / s.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                    },
+                val playProgress = if (s.durationMs > 0L) (position / s.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val bufProgress = s.bufferedFraction
+                val barColor = if (s.trackError != null) MaterialTheme.colorScheme.error else effectiveTint
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 24.dp)
                         .fillMaxWidth()
-                        .height(2.5.dp),
-                    color = if (s.trackError != null) MaterialTheme.colorScheme.error else effectiveTint,
-                    trackColor = effectiveTint.copy(alpha = 0.16f)
-                )
+                        .height(2.5.dp)
+                        .background(effectiveTint.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
+                ) {
+                    if (bufProgress > playProgress && s.durationMs > 0L) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(bufProgress)
+                                .height(2.5.dp)
+                                .background(effectiveTint.copy(alpha = 0.36f), RoundedCornerShape(2.dp))
+                        )
+                    }
+                    if (playProgress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(playProgress)
+                                .height(2.5.dp)
+                                .background(barColor, RoundedCornerShape(2.dp))
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,216 @@
+package com.pulse.player.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pulse.player.data.CrashRecord
+import com.pulse.player.ui.theme.LocalPulseTokens
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CrashRecoveryAlertDialog(
+    crash: CrashRecord,
+    onOpenCrashLogs: () -> Unit,
+    onCopyReport: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val tokens = LocalPulseTokens.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = tokens.error
+            )
+        },
+        title = { Text("Pulse Recovered from an Error", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "A crash was captured and saved so you can inspect or copy the details:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            crash.exceptionClass,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.error
+                        )
+                        Text(
+                            crash.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onOpenCrashLogs) {
+                Text("View Crash Log")
+            }
+        },
+        dismissButton = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                OutlinedButton(onClick = onCopyReport) {
+                    Text("Copy Report")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Dismiss")
+                }
+            }
+        }
+    )
+}
+
+@Composable
+internal fun PulseBottomBar(
+    activeTab: String,
+    showTopDivider: Boolean = true,
+    onSelectTab: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        }
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp
+        ) {
+            val navItems = listOf(
+                Triple("For you", "For you", Icons.Rounded.Home),
+                Triple("Songs", "Songs", Icons.Rounded.LibraryMusic),
+                Triple("Playlists", "Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
+                Triple("Albums", "Albums", Icons.Rounded.Album)
+            )
+            navItems.forEach { (tabKey, label, icon) ->
+                val selected = activeTab.equals(tabKey, ignoreCase = true)
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tabKey) },
+                    icon = { Icon(icon, contentDescription = label) },
+                    label = {
+                        Text(
+                            label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PulseRail(
+    currentScreen: Screen,
+    onNavigate: (Screen) -> Unit
+) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        val railItemColors = NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(16.dp))
+        NavigationRailItem(
+            selected = currentScreen is Screen.Home,
+            onClick = { onNavigate(Screen.Home) },
+            icon = { Icon(Icons.Rounded.Home, "Home") },
+            label = { Text("Home") },
+            colors = railItemColors
+        )
+        NavigationRailItem(
+            selected = currentScreen is Screen.Search,
+            onClick = { onNavigate(Screen.Search) },
+            icon = { Icon(Icons.Rounded.Search, "Search") },
+            label = { Text("Search") },
+            colors = railItemColors
+        )
+        NavigationRailItem(
+            selected = currentScreen is Screen.Equalizer,
+            onClick = { onNavigate(Screen.Equalizer) },
+            icon = { Icon(Icons.Rounded.Equalizer, "Equalizer") },
+            label = { Text("EQ") },
+            colors = railItemColors
+        )
+        NavigationRailItem(
+            selected = currentScreen is Screen.Customize || currentScreen is Screen.PlayerTheme,
+            onClick = { onNavigate(Screen.Customize) },
+            icon = { Icon(Icons.Rounded.DashboardCustomize, "Studio") },
+            label = { Text("Studio") },
+            colors = railItemColors
+        )
+        NavigationRailItem(
+            selected = currentScreen is Screen.Settings,
+            onClick = { onNavigate(Screen.Settings) },
+            icon = { Icon(Icons.Rounded.Settings, "Settings") },
+            label = { Text("Settings") },
+            colors = railItemColors
+        )
+    }
+}

@@ -162,6 +162,8 @@ fun SplitLyricsPlayerLayout(
                     duration = s.durationMs,
                     isPlaying = s.isPlaying,
                     trackKey = s.mediaId ?: "default",
+                    bufferedMs = s.bufferedMs,
+                    enabled = s.canScrub,
                     seekStyle = seekStyle,
                     onSelectStyle = vm::setSeekStyle,
                     abStartFraction = abStartFrac,

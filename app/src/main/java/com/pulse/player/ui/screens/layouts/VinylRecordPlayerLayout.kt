@@ -1,12 +1,10 @@
 package com.pulse.player.ui.screens.layouts
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +57,7 @@ import com.pulse.player.ui.components.PlaybackErrorBanner
 import com.pulse.player.ui.screens.Screen
 import com.pulse.player.ui.screens.SeekBar
 import com.pulse.player.ui.screens.TransportRow
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -74,21 +74,23 @@ fun VinylRecordPlayerLayout(
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "vinyl_spin")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
-    val currentRotation = if (s.isPlaying) rotation else 0f
+    val reducedMotion = LocalReducedMotion.current
+    val vinylRotation = remember { Animatable(0f) }
+    LaunchedEffect(s.isPlaying, reducedMotion) {
+        if (s.isPlaying && !reducedMotion) {
+            while (true) {
+                vinylRotation.animateTo(
+                    targetValue = vinylRotation.value + 360f,
+                    animationSpec = tween(durationMillis = 3500, easing = LinearEasing)
+                )
+            }
+        }
+    }
+    val currentRotation = vinylRotation.value
 
     val tonearmAngle by animateFloatAsState(
         targetValue = if (s.isPlaying) 24f else 0f,
-        animationSpec = tween(500),
+        animationSpec = tween(if (reducedMotion) 0 else 500),
         label = "tonearm_angle"
     )
 
@@ -289,6 +291,8 @@ fun VinylRecordPlayerLayout(
             duration = s.durationMs,
             isPlaying = s.isPlaying,
             trackKey = s.mediaId ?: "default",
+            bufferedMs = s.bufferedMs,
+            enabled = s.canScrub,
             seekStyle = seekStyle,
             onSelectStyle = vm::setSeekStyle,
             abStartFraction = abStartFrac,

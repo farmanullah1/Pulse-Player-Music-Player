@@ -64,7 +64,7 @@ class LibraryScanner(
 
     private val mutex = Mutex()
 
-    suspend fun scanDevice(excluded: Set<String>): ScanState = withContext(Dispatchers.IO) {
+    suspend fun scanDevice(excluded: Set<String>, minDurationMs: Long = 0L): ScanState = withContext(Dispatchers.IO) {
         val lastGood = settings.lastGoodScanAt()
         fun partial(r: PartialReason, details: String? = null) = ScanState.Partial(r, lastGood).also {
             _state.value = it
@@ -103,7 +103,8 @@ class LibraryScanner(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
 
-            val sel = "${MediaStore.Audio.Media.DURATION} > 0 AND ${MediaStore.Audio.Media.SIZE} > 0 AND " +
+            val durFloor = minDurationMs.coerceAtLeast(1L)
+            val sel = "${MediaStore.Audio.Media.DURATION} >= $durFloor AND ${MediaStore.Audio.Media.SIZE} > 0 AND " +
                     "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
                     "${MediaStore.Audio.Media.IS_ALARM} = 0"
 
@@ -205,7 +206,6 @@ class LibraryScanner(
 
                         val volumeName = if (iVol >= 0) c.getString(iVol).orEmpty().ifBlank { "external_primary" } else "external_primary"
                         val trackContentUri = ContentUris.withAppendedId(uri, id)
-                        val rgTags = ReplayGainTagReader.readFromUriOrPath(ctx, trackContentUri, dataPath)
 
                         rows += TrackEntity(
                             id = trackId,
@@ -240,8 +240,8 @@ class LibraryScanner(
                             sampleRate = 0,
                             bitDepth = 0,
                             codec = c.getString(iM)?.let { guessCodecFromMime(it) } ?: "",
-                            replayGainTrackDb = rgTags.trackGainDb,
-                            replayGainAlbumDb = rgTags.albumGainDb,
+                            replayGainTrackDb = 0f,
+                            replayGainAlbumDb = 0f,
                             bpm = 0f,
                             language = "",
                             hasEmbeddedLyrics = false
@@ -297,7 +297,7 @@ class LibraryScanner(
     }
 
     suspend fun scanMediaStore(minDurationMs: Long, excluded: Set<String>): Int {
-        val result = scanDevice(excluded)
+        val result = scanDevice(excluded, minDurationMs)
         return if (result is ScanState.Success) result.total else 0
     }
 
@@ -312,6 +312,7 @@ class LibraryScanner(
             return@withContext 0
         }
         val existingMeta = db.tracks().safScanMeta(treeUri.toString()).associateBy { it.id }
+        val seenIds = HashSet<String>()
         var count = 0
         val batch = ArrayList<TrackEntity>(500)
 
@@ -333,6 +334,7 @@ class LibraryScanner(
                     val docId = DocumentsContract.getDocumentId(file.uri)
                     val id = IdentityModel.safId(treeUri.toString(), docId)
                     val lastModified = file.lastModified()
+                    seenIds.add(id)
                     count++
 
                     val existing = existingMeta[id]
@@ -344,7 +346,6 @@ class LibraryScanner(
                     val title = name.substringBeforeLast('.')
                     val cleanPath = path.ifBlank { "Music" }.trim('/')
                     val dataPath = "/storage/emulated/0/$cleanPath/$name"
-                    val rgTags = ReplayGainTagReader.readFromUriOrPath(ctx, file.uri, null)
 
                     batch += TrackEntity(
                         id = id,
@@ -375,7 +376,7 @@ class LibraryScanner(
                         genre = "", genresRaw = "", albumArtistNorm = "",
                         bitrate = 0, sampleRate = 0, bitDepth = 0,
                         codec = file.type?.let { guessCodecFromMime(it) } ?: "",
-                        replayGainTrackDb = rgTags.trackGainDb, replayGainAlbumDb = rgTags.albumGainDb,
+                        replayGainTrackDb = 0f, replayGainAlbumDb = 0f,
                         bpm = 0f, language = "", hasEmbeddedLyrics = false
                     )
                     if (batch.size >= 500) {
@@ -388,8 +389,10 @@ class LibraryScanner(
         }
 
         scanDir(root, root.name.orEmpty().ifBlank { "Music" })
-        if (batch.isNotEmpty()) {
-            db.withTransaction { db.tracks().upsertAll(batch) }
+        val missingIds = existingMeta.keys.filter { it !in seenIds }
+        db.withTransaction {
+            if (batch.isNotEmpty()) db.tracks().upsertAll(batch)
+            if (missingIds.isNotEmpty()) db.tracks().markUnavailableBatch(missingIds)
         }
         count
     }

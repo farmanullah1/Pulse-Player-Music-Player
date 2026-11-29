@@ -69,12 +69,13 @@ class MusicPlaybackService : MediaLibraryService() {
 
         val monoProcessorA = MonoDownmixAudioProcessor()
         val monoProcessorB = MonoDownmixAudioProcessor()
+        val spectrumProcessor = SpectrumTapAudioProcessor()
         AudioFx.onMonoModeChanged = { enabled ->
             monoProcessorA.monoEnabled = enabled
             monoProcessorB.monoEnabled = enabled
         }
 
-        fun renderersWithMono(processor: MonoDownmixAudioProcessor) = object : DefaultRenderersFactory(this) {
+        fun renderersWithProcessors(vararg processors: androidx.media3.common.audio.AudioProcessor) = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
@@ -82,18 +83,18 @@ class MusicPlaybackService : MediaLibraryService() {
             ): AudioSink = DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(processor))
+                .setAudioProcessors(processors)
                 .build()
         }
 
-        val player = ExoPlayer.Builder(this, renderersWithMono(monoProcessorA))
+        val player = ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorA, spectrumProcessor))
             .setAudioAttributes(audioAttrs, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
         PlaybackEngine.attach(this, db, player) {
-            ExoPlayer.Builder(this, renderersWithMono(monoProcessorB))
+            ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorB))
                 .setAudioAttributes(audioAttrs, /* handleAudioFocus = */ false)
                 .build()
         }
@@ -147,6 +148,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
             override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
                 return serviceScope.future(Dispatchers.IO) {
+                    if (data.isEmpty()) throw IllegalStateException("Empty artwork payload")
                     BitmapFactory.decodeByteArray(data, 0, data.size)
                         ?: throw IllegalStateException("Failed to decode notification artwork")
                 }
@@ -325,7 +327,7 @@ class MusicPlaybackService : MediaLibraryService() {
             }
         }
 
-        val fadingPlayer = PlaybackEngine.fadingPlayer!!
+        val fadingPlayer: Player = PlaybackEngine.fadingPlayer ?: player
         fadingPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 session?.setCustomLayout(buildCustomLayout(fadingPlayer))

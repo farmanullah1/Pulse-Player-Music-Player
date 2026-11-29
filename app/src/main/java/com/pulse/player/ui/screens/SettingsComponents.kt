@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
@@ -185,10 +187,11 @@ fun SettingsActionRow(
     subtitle: String,
     icon: ImageVector,
     badge: String? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -247,7 +250,10 @@ internal fun HomeTabsDialog(
         onDismissRequest = onDismiss,
         title = { Text("Home Tabs Arrangement") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     "Select which tabs appear on the home screen:",
                     style = MaterialTheme.typography.bodySmall,
@@ -258,6 +264,7 @@ internal fun HomeTabsDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 currentSelection = if (isChecked) {
@@ -266,7 +273,7 @@ internal fun HomeTabsDialog(
                                     currentSelection + tabName
                                 }
                             }
-                            .padding(vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
@@ -359,7 +366,10 @@ internal fun ArtistSplitExceptionsDialog(
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Artist Split Exceptions") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     "Names added here stay intact instead of splitting on '&', ',', '/', or 'feat.'. Built-in exceptions (AC/DC, Tyler, The Creator, Earth, Wind & Fire) are always protected.",
                     style = MaterialTheme.typography.bodySmall,
@@ -388,7 +398,9 @@ internal fun ArtistSplitExceptionsDialog(
                             }
                         },
                         enabled = draft.isNotBlank(),
-                        modifier = Modifier.testTag("artist_exception_add_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("artist_exception_add_button")
                     ) {
                         Text("Add")
                     }

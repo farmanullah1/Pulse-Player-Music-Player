@@ -1,5 +1,6 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,14 +25,17 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,18 +74,20 @@ fun AudioControlsSheet(vm: MainViewModel) {
     val ps by vm.player.state.collectAsStateWithLifecycle()
     val pos by vm.player.position.collectAsStateWithLifecycle()
     val sleepFadeSec by vm.sleepFadeSec.collectAsStateWithLifecycle()
+    val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarksFor(ps.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
     var bookmarkLabel by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeAudioControls() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
                 .verticalScroll(rememberScrollState()),
@@ -109,6 +118,55 @@ fun AudioControlsSheet(vm: MainViewModel) {
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            Surface(
+                onClick = {
+                    vm.closeAudioControls()
+                    vm.openOutputRouteSheet()
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("audio_controls_output_route_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Headphones,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Output Route & DSP Profile",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = currentDevice.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "Open output route sheet",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Playback Speed
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -131,10 +189,17 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+                        val isSelected = kotlin.math.abs(ps.speed - spd) < 0.02f
                         FilterChip(
-                            selected = kotlin.math.abs(ps.speed - spd) < 0.02f,
+                            selected = isSelected,
                             onClick = { vm.player.setSpeed(spd) },
-                            label = { Text("${spd}x") }
+                            label = { Text("${spd}x") },
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            )
                         )
                     }
                 }
@@ -229,10 +294,17 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(0 to "Off", 5 to "5s", 10 to "10s", 20 to "20s").forEach { (sec, label) ->
+                        val isSelected = sleepFadeSec == sec
                         FilterChip(
-                            selected = sleepFadeSec == sec,
+                            selected = isSelected,
                             onClick = { vm.setSleepFadeSec(sec) },
-                            label = { Text(label) }
+                            label = { Text(label) },
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            )
                         )
                     }
                 }
@@ -270,6 +342,8 @@ fun AudioControlsSheet(vm: MainViewModel) {
                 }
 
                 val hasActiveTrack = ps.mediaId != null && ps.durationMs > 0L
+                val abStart = ps.abLoopStartMs
+                val abEnd = ps.abLoopEndMs
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -277,22 +351,23 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     OutlinedButton(
                         onClick = { vm.player.setAbLoopA(pos) },
                         enabled = hasActiveTrack,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (ps.abLoopStartMs != null) "A: ${formatTime(ps.abLoopStartMs!!)}" else "Set A")
+                        Text(if (abStart != null) "A: ${formatTime(abStart)}" else "Set A")
                     }
                     OutlinedButton(
                         onClick = { vm.player.setAbLoopB(pos) },
                         enabled = hasActiveTrack,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (ps.abLoopEndMs != null) "B: ${formatTime(ps.abLoopEndMs!!)}" else "Set B")
+                        Text(if (abEnd != null) "B: ${formatTime(abEnd)}" else "Set B")
                     }
                     TextButton(
                         onClick = { vm.player.clearAbLoop() },
-                        enabled = ps.abLoopStartMs != null || ps.abLoopEndMs != null
+                        enabled = ps.abLoopStartMs != null || ps.abLoopEndMs != null,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Clear A-B loop", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -329,6 +404,7 @@ fun AudioControlsSheet(vm: MainViewModel) {
                                 vm.addBookmark(mediaId, pos, bookmarkLabel)
                                 bookmarkLabel = ""
                             },
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,

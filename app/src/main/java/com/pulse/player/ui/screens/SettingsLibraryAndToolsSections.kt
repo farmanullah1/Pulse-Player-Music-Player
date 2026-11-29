@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Group
@@ -177,6 +178,8 @@ internal fun SettingsLibrarySection(
     vm: MainViewModel,
     excludedFolders: Set<String>,
     hiddenFavoritesCount: Int,
+    recycleBinCount: Int,
+    recycleBinBytes: Long,
     splitMultiArtists: Boolean,
     artistSplitExceptionsCount: Int,
     onPickSafFolder: () -> Unit,
@@ -217,6 +220,20 @@ internal fun SettingsLibrarySection(
             badge = excludedBadge
         ) {
             vm.go(Screen.ExcludedFolders)
+        }
+        SettingsRowDivider()
+        SettingsActionRow(
+            title = "Recycle Bin",
+            subtitle = if (recycleBinCount == 0) {
+                "Review, restore, or permanently delete trashed songs"
+            } else {
+                "$recycleBinCount trashed song(s) · ${formatBytesMb(recycleBinBytes)} reclaimable"
+            },
+            icon = Icons.Rounded.DeleteSweep,
+            badge = if (recycleBinCount > 0) "$recycleBinCount" else null,
+            modifier = Modifier.testTag("settings_recycle_bin_row")
+        ) {
+            vm.go(Screen.RecycleBin)
         }
         SettingsRowDivider()
         SettingsActionRow(

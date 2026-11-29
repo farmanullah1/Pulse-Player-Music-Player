@@ -37,6 +37,9 @@ object AudioDeviceMonitor {
     private val _currentDevice = MutableStateFlow(defaultSpeaker)
     val currentDevice: StateFlow<AudioOutputDevice> = _currentDevice.asStateFlow()
 
+    private val _availableDevices = MutableStateFlow(listOf(defaultSpeaker))
+    val availableDevices: StateFlow<List<AudioOutputDevice>> = _availableDevices.asStateFlow()
+
     private val _deviceConnectedEvents = MutableSharedFlow<AudioOutputDevice>(extraBufferCapacity = 4)
     val deviceConnectedEvents: SharedFlow<AudioOutputDevice> = _deviceConnectedEvents.asSharedFlow()
 
@@ -66,6 +69,13 @@ object AudioDeviceMonitor {
         am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper()))
     }
 
+    fun refreshDevices(ctx: Context? = null) {
+        val am = registeredManager
+            ?: (ctx?.applicationContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+            ?: return
+        refreshCurrentDevice(am, emitConnectEvent = false)
+    }
+
     fun stop() {
         val cb = callback ?: return
         runCatching { registeredManager?.unregisterAudioDeviceCallback(cb) }
@@ -75,10 +85,15 @@ object AudioDeviceMonitor {
 
     private fun refreshCurrentDevice(am: AudioManager, emitConnectEvent: Boolean): AudioOutputDevice {
         val outputs = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull().orEmpty()
-        val picked = outputs
+        val eligible = outputs
             .filter { it.isSink && priorityForType(it.type) < Int.MAX_VALUE }
-            .minByOrNull { priorityForType(it.type) }
-        val resolved = picked?.toAudioOutputDevice() ?: defaultSpeaker
+            .sortedBy { priorityForType(it.type) }
+        val resolvedList = eligible
+            .map { it.toAudioOutputDevice() }
+            .distinctBy { it.key }
+            .ifEmpty { listOf(defaultSpeaker) }
+        _availableDevices.value = resolvedList
+        val resolved = resolvedList.firstOrNull() ?: defaultSpeaker
         _currentDevice.value = resolved
         if (emitConnectEvent && resolved.isExternal) {
             _deviceConnectedEvents.tryEmit(resolved)

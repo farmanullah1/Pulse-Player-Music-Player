@@ -50,6 +50,7 @@ object PlaybackEngine {
 
     val errorEvents = MutableStateFlow<ErrorPolicy.TrackError?>(null)
     val appliedReplayGainDb = MutableStateFlow(0f)
+    val sleepEvents = MutableStateFlow(SleepTimerEngine.State())
 
     private var dbRef: PulseDb? = null
     private var secondaryDeckFactory: (() -> ExoPlayer)? = null
@@ -143,6 +144,9 @@ object PlaybackEngine {
         }
         s.launch {
             errors.current.collect { errorEvents.value = it }
+        }
+        s.launch {
+            sleep.state.collect { sleepEvents.value = it }
         }
         val prefs = ctx.getSharedPreferences("pulse_session_tracker", Context.MODE_PRIVATE)
         tracker = SessionTracker(db, prefs)
@@ -351,8 +355,9 @@ object PlaybackEngine {
                     continue
                 }
 
+                val safeNextItem = nextItem ?: continue
                 val remaining = (dur - p.currentPosition).coerceAtLeast(0L)
-                val nextId = nextItem!!.mediaId
+                val nextId = safeNextItem.mediaId
 
                 // Pre-buffer secondary deck shortly before the crossfade window opens
                 if (remaining <= cfMs + 1600L && remaining > 0L) {
@@ -366,7 +371,12 @@ object PlaybackEngine {
                                 factory().apply {
                                     volume = 0f
                                     playbackParameters = p.playbackParameters
-                                    setMediaItem(nextItem)
+                                    addListener(object : Player.Listener {
+                                        override fun onPlayerError(error: PlaybackException) {
+                                            cancelCrossfadeDeck(restoreVolume = true)
+                                        }
+                                    })
+                                    setMediaItem(safeNextItem)
                                     prepare()
                                     playWhenReady = false
                                 }
@@ -396,8 +406,8 @@ object PlaybackEngine {
                     cancelCrossfadeDeck(restoreVolume = true)
                 }
 
-                if (remaining <= cfMs && deckB != null) {
-                    val b = deckB!!
+                val b = deckB
+                if (remaining <= cfMs && b != null) {
                     if (!b.isPlaying && (b.playbackState == Player.STATE_READY || b.playbackState == Player.STATE_BUFFERING)) {
                         b.volume = 0f
                         b.play()
@@ -495,6 +505,6 @@ object PlaybackEngine {
         exo = null
         fadingPlayer = null
         appliedReplayGainDb.value = 0f
+        sleepEvents.value = SleepTimerEngine.State()
     }
 }
-

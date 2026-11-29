@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.pulse.player.data.CrashLogStore
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
@@ -22,7 +23,9 @@ import com.pulse.player.net.NetworkGatewayFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
 open class PulseApp : Application() {
     lateinit var db: PulseDb
@@ -63,12 +66,15 @@ open class PulseApp : Application() {
             )
         }
         db = Room.databaseBuilder(this, PulseDb::class.java, "pulse.db")
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .setQueryExecutor(Executors.newFixedThreadPool(4))
             .addMigrations(
                 PulseDb.MIGRATION_1_2,
                 PulseDb.MIGRATION_2_3,
                 PulseDb.MIGRATION_3_4,
                 PulseDb.MIGRATION_4_5,
-                PulseDb.MIGRATION_5_6
+                PulseDb.MIGRATION_5_6,
+                PulseDb.MIGRATION_6_7
             )
             .build()
         settings = SettingsStore(this)
@@ -83,6 +89,7 @@ open class PulseApp : Application() {
             register()
         }
         appInitScope.launch {
+            delay(350L)
             runCatching { ArtworkLoader.trimDiskCacheOnStartup(this@PulseApp) }
             runCatching { FavoritesRepository.ensureDefaultPulseFolder(this@PulseApp) }
         }

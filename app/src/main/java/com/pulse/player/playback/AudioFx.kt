@@ -291,11 +291,7 @@ object AudioFx {
     val eqSupported: Boolean get() = (dp != null && !dpDisabled) || (!eqDisabled && eq != null)
     val tenBandSupported: Boolean get() = dp != null && !dpDisabled
     val bandCount: Int
-        get() = when {
-            dp != null -> 10
-            eq != null -> eq!!.numberOfBands.toInt()
-            else -> 0
-        }
+        get() = dp?.let { 10 } ?: eq?.numberOfBands?.toInt() ?: 0
     val levelRange: Pair<Int, Int>
         get() = if (dp != null) {
             -1500 to 1500

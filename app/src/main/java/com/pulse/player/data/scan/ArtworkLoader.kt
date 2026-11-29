@@ -11,6 +11,9 @@ import android.util.LruCache
 import android.util.Size
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -28,6 +31,8 @@ object ArtworkLoader {
     private val SAFE_KEY_REGEX = Regex("[^a-zA-Z0-9._-]")
     private val decodeSemaphore = Semaphore(4)
     private val diskWriteCounter = AtomicInteger(0)
+    private val _artworkEpoch = MutableStateFlow(0)
+    val artworkEpoch: StateFlow<Int> = _artworkEpoch.asStateFlow()
 
     fun bucket(px: Int): Int = sizes.firstOrNull { it >= px } ?: sizes.last()
 
@@ -141,15 +146,19 @@ object ArtworkLoader {
         val preferredConfig = if (b <= 384) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
 
         // Check user-attached custom cover art in app filesDir first so custom overrides are instant
-        val safeKey = r.stableKey.replace(SAFE_KEY_REGEX, "_")
-        val customArtFile = File(File(ctx.filesDir, "custom_art"), "$safeKey.jpg")
-        if (customArtFile.exists() && customArtFile.length() > 0) {
-            val customBmp = runCatching {
-                decodeSampledBitmap(customArtFile.absolutePath, b, b, preferredConfig)
-            }.getOrNull()
-            if (customBmp != null) {
-                cache.put(k, customBmp)
-                return@withContext customBmp
+        val customArtDir = File(ctx.filesDir, "custom_art")
+        val candidateKeys = listOf(r.stableKey, r.uri).distinct()
+        for (rawKey in candidateKeys) {
+            val safeKey = rawKey.replace(SAFE_KEY_REGEX, "_")
+            val customArtFile = File(customArtDir, "$safeKey.jpg")
+            if (customArtFile.exists() && customArtFile.length() > 0) {
+                val customBmp = runCatching {
+                    decodeSampledBitmap(customArtFile.absolutePath, b, b, preferredConfig)
+                }.getOrNull()
+                if (customBmp != null) {
+                    cache.put(k, customBmp)
+                    return@withContext customBmp
+                }
             }
         }
 
@@ -260,6 +269,25 @@ object ArtworkLoader {
         }
     }
 
+    fun invalidateArtwork(ctx: Context, trackId: String? = null, trackUri: String? = null) {
+        clearCache()
+        val diskDir = File(ctx.cacheDir, DISK_CACHE_DIR)
+        if (diskDir.exists()) {
+            val refs = buildList {
+                if (!trackUri.isNullOrBlank()) {
+                    add(ArtRef(trackUri, trackUri, 0L))
+                    if (!trackId.isNullOrBlank()) add(ArtRef(trackId, trackUri, 0L))
+                }
+            }
+            refs.forEach { ref ->
+                sizes.forEach { sz ->
+                    runCatching { File(diskDir, diskCacheFileName(key(ref, sz))).delete() }
+                }
+            }
+        }
+        _artworkEpoch.value = _artworkEpoch.value + 1
+    }
+
     fun clearCache() {
         cache.evictAll()
         noArtworkCache.evictAll()
@@ -270,6 +298,7 @@ object ArtworkLoader {
         runCatching {
             File(ctx.cacheDir, DISK_CACHE_DIR).deleteRecursively()
         }
+        _artworkEpoch.value = _artworkEpoch.value + 1
     }
 
     // Compatibility method

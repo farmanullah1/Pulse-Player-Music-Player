@@ -111,43 +111,21 @@ class LibraryBackupCoordinator(
         todayMinutes.value = (todayMs / 60_000L).toInt()
 
         val days = db.stats().playDays()
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val cal = Calendar.getInstance()
-        val today = sdf.format(cal.time)
-        cal.add(Calendar.DAY_OF_YEAR, -1)
-        val yesterday = sdf.format(cal.time)
-
-        val first = days.firstOrNull()
-        var s = 0
-        if (first == today || first == yesterday) {
-            val daySet = days.toSet()
-            val checkCal = Calendar.getInstance()
-            if (first == yesterday) {
-                checkCal.add(Calendar.DAY_OF_YEAR, -1)
-            }
-            while (true) {
-                val dStr = sdf.format(checkCal.time)
-                if (dStr in daySet) {
-                    s++
-                    checkCal.add(Calendar.DAY_OF_YEAR, -1)
-                } else {
-                    break
-                }
-            }
-        }
-        streakDays.value = s
+        streakDays.value = computeConsecutiveStreakDays(days)
 
         val topIds = db.stats().observeTopIds(10).first()
-        if (topIds.isNotEmpty()) {
+        if (topIds.isEmpty()) {
+            topPicks.value = emptyList()
+        } else {
             val entities = db.tracks().byIds(topIds).associateBy { it.id }
             topPicks.value = topIds.mapNotNull { entities[it]?.let { e -> TrackWithFav(e, false).toTrack() } }
         }
 
         val recentIds = db.stats().observeRecentIds(1).first()
-        if (recentIds.isNotEmpty()) {
-            db.tracks().byId(recentIds.first())?.let {
-                resume.value = TrackWithFav(it, false).toTrack()
-            }
+        resume.value = if (recentIds.isEmpty()) {
+            null
+        } else {
+            db.tracks().byId(recentIds.first())?.let { TrackWithFav(it, false).toTrack() }
         }
     }
 
@@ -327,26 +305,18 @@ class LibraryBackupCoordinator(
         )
         if (res.isSuccess) {
             val file = res.getOrNull()
-            archiveOperation.value = BackupOperationState(
-                inProgress = false,
-                completedMessage = "Backup saved successfully (${file?.name ?: "backup"})"
-            )
+            archiveOperation.value = BackupOperationState(inProgress = false, completedMessage = "Backup saved successfully (${file?.name ?: "backup"})")
             refreshLastBackup()
         } else {
             val err = res.exceptionOrNull()?.message ?: "Unknown error"
-            archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = "Export failed: $err")
-            ErrorDispatcher.post(ErrorCategory.BACKUP, "Export Failed", "Could not export backup: $err", res.exceptionOrNull()?.stackTraceToString())
+            postBackupFailure("Export Failed", "Export failed: $err", "Could not export backup: $err", res.exceptionOrNull()?.stackTraceToString())
         }
     }
 
     fun smartInspect(uri: Uri, fileName: String) = scope.launch {
         archiveOperation.value = BackupOperationState(inProgress = true, stage = "Sniffing backup format...")
         when (sniff(app, uri)) {
-            Sniffed.REAL_WAV -> {
-                val msg = "This is a real audio file, not a backup."
-                archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-                ErrorDispatcher.post(ErrorCategory.BACKUP, "Invalid Backup Format", msg, "Sniffed: REAL_WAV")
-            }
+            Sniffed.REAL_WAV -> postBackupFailure("Invalid Backup Format", "This is a real audio file, not a backup.", stack = "Sniffed: REAL_WAV")
             Sniffed.JSON -> {
                 archiveOperation.value = BackupOperationState(inProgress = false)
                 previewFavoritesImport(uri, fileName)
@@ -358,9 +328,7 @@ class LibraryBackupCoordinator(
                     try {
                         val sz = SafeZip(temp)
                         if (!sz.isRecognizedBackup()) {
-                            val msg = "This ZIP is not a recognised backup."
-                            archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-                            ErrorDispatcher.post(ErrorCategory.BACKUP, "Invalid Backup Archive", msg)
+                            postBackupFailure("Invalid Backup Archive", "This ZIP is not a recognised backup.")
                             return@launch
                         }
                         val staged = stage(app, sz)
@@ -372,32 +340,23 @@ class LibraryBackupCoordinator(
                         temp.delete()
                     }
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Failed to read backup archive."
-                    archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-                    ErrorDispatcher.post(ErrorCategory.BACKUP, "Backup Archive Error", msg, e.stackTraceToString())
+                    postBackupFailure("Backup Archive Error", e.message ?: "Failed to read backup archive.", stack = e.stackTraceToString())
                 }
             }
-            Sniffed.OTHER -> {
-                val msg = "This file is not a recognised backup."
-                archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-                ErrorDispatcher.post(ErrorCategory.BACKUP, "Invalid Backup Format", msg)
-            }
+            Sniffed.OTHER -> postBackupFailure("Invalid Backup Format", "This file is not a recognised backup.")
         }
     }
 
     fun inspectSampleReferenceBackup() = scope.launch {
         archiveOperation.value = BackupOperationState(inProgress = true, stage = "Loading reference sample backup...")
         try {
-            val assetStream = app.assets.open("ManualBackup_20261028_172204175.wav")
             val tempFile = File.createTempFile("sample_ref_", ".wav", app.cacheDir)
-            assetStream.use { input ->
+            app.assets.open("ManualBackup_20261028_172204175.wav").use { input ->
                 tempFile.outputStream().use { output -> input.copyTo(output) }
             }
             smartInspect(Uri.fromFile(tempFile), "ManualBackup_20261028_172204175.wav")
         } catch (e: Exception) {
-            val msg = "Could not open reference backup: ${e.message}"
-            archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-            ErrorDispatcher.post(ErrorCategory.BACKUP, "Sample Backup Error", msg, e.stackTraceToString())
+            postBackupFailure("Sample Backup Error", "Could not open reference backup: ${e.message}", stack = e.stackTraceToString())
         }
     }
 
@@ -410,9 +369,7 @@ class LibraryBackupCoordinator(
             compatReport.value = report
             refreshStats()
         } catch (e: Exception) {
-            val msg = "Restore failed: ${e.message}"
-            archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = msg)
-            ErrorDispatcher.post(ErrorCategory.BACKUP, "Restore Failed", msg, e.stackTraceToString())
+            postBackupFailure("Restore Failed", "Restore failed: ${e.message}", stack = e.stackTraceToString())
         }
     }
 
@@ -499,4 +456,27 @@ class LibraryBackupCoordinator(
 
     fun dismissArchivePreview() { archivePreview.value = null }
     fun dismissArchiveReport() { archiveReport.value = null }
+
+    private fun postBackupFailure(title: String, opMessage: String, dispatchMessage: String = opMessage, stack: String? = null) {
+        archiveOperation.value = BackupOperationState(inProgress = false, errorMessage = opMessage)
+        ErrorDispatcher.post(ErrorCategory.BACKUP, title, dispatchMessage, stack)
+    }
+
+    private fun computeConsecutiveStreakDays(days: List<String>): Int {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance()
+        val today = sdf.format(cal.time)
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        val yesterday = sdf.format(cal.time)
+        val first = days.firstOrNull()
+        if (first != today && first != yesterday) return 0
+        val daySet = days.toSet()
+        val checkCal = Calendar.getInstance().apply { if (first == yesterday) add(Calendar.DAY_OF_YEAR, -1) }
+        var streak = 0
+        while (sdf.format(checkCal.time) in daySet) {
+            streak++
+            checkCal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return streak
+    }
 }

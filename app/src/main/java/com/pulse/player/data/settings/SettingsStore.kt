@@ -1,143 +1,15 @@
 package com.pulse.player.data.settings
 
 import android.content.Context
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-val Context.dataStore by preferencesDataStore("pulse_settings")
-
-enum class ThemeMode { SYSTEM, DARK, AMOLED, LIGHT }
-
-/** Controls where the accent/seed color comes from. */
-enum class ColorSource { PULSE_PALETTE, MATERIAL_YOU, ARTWORK_DRIVEN, CUSTOM_SEED }
-
-/** Controls typography display & accent pairing across the app. */
-enum class FontStylePreset(val id: String, val label: String, val subtitle: String) {
-    MODERN("modern", "Modern Sans", "Geometric display headers with crisp UI sans"),
-    EDITORIAL("editorial", "Editorial Serif", "Classic serif titles paired with clean body text"),
-    TECHNICAL("technical", "Studio Mono", "Monospace accents with high-clarity sans")
-}
-
-enum class ReplayGainMode(val label: String) {
-    OFF("Off"),
-    TRACK("Track"),
-    ALBUM("Album")
-}
-
-/** Controls Now Playing progress seekbar visualization. */
-enum class SeekStylePreset(val id: String, val label: String) {
-    WAVEFORM("waveform", "Waveform"),
-    WAVY("wavy", "Wavy"),
-    LINEAR("classic", "Classic")
-}
-
-data class SoundProfile(
-    val id: String,
-    val name: String,
-    val bandLevels: List<Int>,
-    val bassStrength: Int = 0,
-    val virtualizerStrength: Int = 0,
-    val reverbIndex: Int = 0,
-    val speed: Float = 1f,
-    val pitchSemitones: Float = 0f,
-    val isBuiltIn: Boolean = false,
-    val limiterEnabled: Boolean = true,
-    val channelBalance: Float = 0f,
-    val monoMode: Boolean = false
-)
-
-data class DeviceDspRule(
-    val deviceKey: String,
-    val profileId: String? = null,
-    val crossfadeSecOverride: Int? = null,
-    val replayGainModeOverride: ReplayGainMode? = null,
-    val monoModeOverride: Boolean? = null,
-    val channelBalanceOverride: Float? = null
-)
-
 class SettingsStore(private val ctx: Context) {
-    private object K {
-        val theme = stringPreferencesKey("theme_mode")
-        val skin = stringPreferencesKey("skin_id")
-        val player = stringPreferencesKey("player_theme")
-        val playerLayout = stringPreferencesKey("player_layout_mode")
-        val wallpaper = stringPreferencesKey("wallpaper_path")
-        val reduced = booleanPreferencesKey("reduced_motion")
-        val dynamic = booleanPreferencesKey("dynamic_accent")
-        val minDur = intPreferencesKey("min_duration_s")
-        val fade = booleanPreferencesKey("fade_play_pause")
-        val excluded = stringSetPreferencesKey("excluded_folders")
-        val safTrees = stringSetPreferencesKey("saf_trees")
-        val queueIds = stringPreferencesKey("queue_ids")
-        val queueIndex = intPreferencesKey("queue_index")
-        val queuePos = longPreferencesKey("queue_pos")
-        val eqPreset = stringPreferencesKey("eq_preset")
-        val sortRaw = stringPreferencesKey("sort_raw")
-        val songSortKey = stringPreferencesKey("song_sort_key")
-        val songSortOrder = intPreferencesKey("song_sort_order")
-        val deviceId = stringPreferencesKey("install_id")
-        val lastBackup = stringPreferencesKey("last_backup_json")
-        val geminiApiKey = stringPreferencesKey("gemini_api_key")
-        val lastGoodScanAt = longPreferencesKey("last_good_scan_at")
-        val audioAsked = booleanPreferencesKey("audio_permission_asked")
-        // Schema v4 / Phase M2 additions
-        val colorSource = stringPreferencesKey("color_source")
-        val seedColor = intPreferencesKey("seed_color")           // ARGB int for custom seed
-        val cornerRadius = intPreferencesKey("corner_radius_dp")  // 0–32 dp
-        val buttonPreset = stringPreferencesKey("button_preset_id")
-        val onlineFeaturesEnabled = booleanPreferencesKey("online_features_enabled")
-        val offlineOnlyMode = booleanPreferencesKey("offline_only_mode")
-        val animationIntensity = intPreferencesKey("animation_intensity") // 0=off, 1=reduced, 2=full
-        val listDensity = intPreferencesKey("list_density")               // 0=compact, 1=normal, 2=comfortable
-        val albumGridColumns = intPreferencesKey("album_grid_columns")    // 2..4
-        val minFileSizeKb = intPreferencesKey("min_file_size_kb")         // 0 = no filter
-        val crossfadeSecs = intPreferencesKey("crossfade_secs")            // 0..12 seconds
-        val homeTabs = stringPreferencesKey("home_tabs_csv")
-        val fontStyle = stringPreferencesKey("font_style_preset")
-        val seekStyle = stringPreferencesKey("seek_style_preset")
-        val hiddenPlayerElements = stringSetPreferencesKey("hidden_player_elements")
-        val customButtonOrder = stringPreferencesKey("custom_button_order_csv")
-        val forYouOrder = stringPreferencesKey("for_you_order_csv")
-        val hiddenForYouSections = stringSetPreferencesKey("hidden_for_you_sections")
-        val sleepFadeSec = intPreferencesKey("sleep_fade_sec")
-        val splitPlayerUpperRatio = floatPreferencesKey("split_player_upper_ratio")
-        val playerCoverShape = stringPreferencesKey("player_cover_shape")
-        val playerBackdropBlur = floatPreferencesKey("player_backdrop_blur")
-        val playerBackdropDim = floatPreferencesKey("player_backdrop_dim")
-        val playerArtworkGlow = booleanPreferencesKey("player_artwork_glow")
-        val playerSwipeSkip = booleanPreferencesKey("player_swipe_skip")
-        val playerSeekbarHeight = stringPreferencesKey("player_seekbar_height")
-        val recentSearchesJson = stringPreferencesKey("recent_searches_json")
-        val customSoundProfilesJson = stringPreferencesKey("custom_sound_profiles_json")
-        val activeSoundProfileId = stringPreferencesKey("active_sound_profile_id")
-        // Audio upgrades & Device Routing
-        val replayGainMode = stringPreferencesKey("replay_gain_mode")
-        val replayGainPreampDb = floatPreferencesKey("replay_gain_preamp_db")
-        val crossfadeEqualPower = booleanPreferencesKey("crossfade_equal_power")
-        val deviceProfilesJson = stringPreferencesKey("device_profiles_json")
-        val autoResumeOnDeviceConnect = booleanPreferencesKey("auto_resume_device_connect")
-        val smartAlbumGapless = booleanPreferencesKey("smart_album_gapless")
-        val eqChannelBalance = floatPreferencesKey("eq_channel_balance")
-        val eqMonoMode = booleanPreferencesKey("eq_mono_mode")
-        val eqLimiterEnabled = booleanPreferencesKey("eq_limiter_enabled")
-        val drivingKeepScreenOn = booleanPreferencesKey("driving_keep_screen_on")
-        val splitMultiArtists = booleanPreferencesKey("split_multi_artists")
-        val artistSplitExceptionsJson = stringPreferencesKey("artist_split_exceptions_json")
-        val folderViewTreeMode = booleanPreferencesKey("folder_view_tree_mode")
-        val deviceDspRulesJson = stringPreferencesKey("device_dsp_rules_json")
-    }
+    private val K = SettingsKeys
 
     val themeMode: Flow<ThemeMode> = ctx.dataStore.data.map {
         runCatching { ThemeMode.valueOf(it[K.theme] ?: "DARK") }.getOrDefault(ThemeMode.DARK)
@@ -252,28 +124,8 @@ class SettingsStore(private val ctx: Context) {
         ctx.dataStore.edit { it[K.lastBackup] = json }
     }
 
-    suspend fun sortRawOrNull(): Map<String, Any?>? {
-        val raw = ctx.dataStore.data.first()[K.sortRaw] ?: return null
-        return runCatching {
-            val json = JSONObject(raw)
-            val map = mutableMapOf<String, Any?>()
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val sub = json.optJSONObject(k)
-                if (sub != null) {
-                    val subMap = mutableMapOf<String, Any?>()
-                    val subKeys = sub.keys()
-                    while (subKeys.hasNext()) {
-                        val sk = subKeys.next()
-                        subMap[sk] = sub.get(sk)
-                    }
-                    map[k] = subMap
-                }
-            }
-            map
-        }.getOrNull()
-    }
+    suspend fun sortRawOrNull(): Map<String, Any?>? =
+        SettingsJsonCodecs.decodeSortRaw(ctx.dataStore.data.first()[K.sortRaw])
 
     suspend fun saveSortRaw(map: Map<String, Any?>) {
         val json = JSONObject(map).toString()
@@ -288,8 +140,6 @@ class SettingsStore(private val ctx: Context) {
             }
         }
     }
-
-    // ─── Phase M2 new settings flows ─────────────────────────────────────────
 
     val colorSource: Flow<ColorSource> = ctx.dataStore.data.map {
         runCatching { ColorSource.valueOf(it[K.colorSource] ?: "PULSE_PALETTE") }
@@ -404,87 +254,27 @@ class SettingsStore(private val ctx: Context) {
     }
 
     val recentSearches: Flow<List<String>> = ctx.dataStore.data.map { prefs ->
-        val raw = prefs[K.recentSearchesJson] ?: return@map emptyList()
-        runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val s = arr.optString(i).trim()
-                    if (s.isNotBlank()) add(s)
-                }
-            }
-        }.getOrDefault(emptyList())
+        SettingsJsonCodecs.decodeRecentSearches(prefs[K.recentSearchesJson])
     }
 
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim()
         if (clean.length < 2) return
         ctx.dataStore.edit { prefs ->
-            val current = runCatching {
-                val arr = JSONArray(prefs[K.recentSearchesJson] ?: "[]")
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val s = arr.optString(i).trim()
-                        if (s.isNotBlank()) add(s)
-                    }
-                }
-            }.getOrDefault(emptyList())
-            val next = (listOf(clean) + current.filterNot { it.equals(clean, ignoreCase = true) }).take(8)
-            prefs[K.recentSearchesJson] = JSONArray(next).toString()
+            prefs[K.recentSearchesJson] = SettingsJsonCodecs.encodeRecentSearchAdded(prefs[K.recentSearchesJson], clean)
         }
     }
 
     suspend fun removeRecentSearch(query: String) {
         ctx.dataStore.edit { prefs ->
-            val current = runCatching {
-                val arr = JSONArray(prefs[K.recentSearchesJson] ?: "[]")
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val s = arr.optString(i).trim()
-                        if (s.isNotBlank() && !s.equals(query, ignoreCase = true)) add(s)
-                    }
-                }
-            }.getOrDefault(emptyList())
-            prefs[K.recentSearchesJson] = JSONArray(current).toString()
+            prefs[K.recentSearchesJson] = SettingsJsonCodecs.encodeRecentSearchRemoved(prefs[K.recentSearchesJson], query)
         }
     }
 
     suspend fun clearRecentSearches() = ctx.dataStore.edit { it.remove(K.recentSearchesJson) }
 
     val customSoundProfiles: Flow<List<SoundProfile>> = ctx.dataStore.data.map { prefs ->
-        val raw = prefs[K.customSoundProfilesJson] ?: return@map emptyList()
-        runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val bandsArr = o.optJSONArray("bands")
-                    val bands = buildList {
-                        if (bandsArr != null) {
-                            for (b in 0 until bandsArr.length()) {
-                                add(bandsArr.optInt(b, 0))
-                            }
-                        }
-                    }
-                    add(
-                        SoundProfile(
-                            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
-                            name = o.optString("name").ifBlank { "Custom Profile" },
-                            bandLevels = bands,
-                            bassStrength = o.optInt("bass", 0).coerceIn(0, 1000),
-                            virtualizerStrength = o.optInt("virt", 0).coerceIn(0, 1000),
-                            reverbIndex = o.optInt("reverb", 0).coerceIn(0, 6),
-                            speed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
-                            pitchSemitones = o.optDouble("pitch", 0.0).toFloat().coerceIn(-6f, 6f),
-                            isBuiltIn = false,
-                            limiterEnabled = o.optBoolean("limiter", true),
-                            channelBalance = o.optDouble("balance", 0.0).toFloat().coerceIn(-1f, 1f),
-                            monoMode = o.optBoolean("mono", false)
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
+        SettingsJsonCodecs.decodeSoundProfiles(prefs[K.customSoundProfilesJson])
     }
 
     val activeSoundProfileId: Flow<String> = ctx.dataStore.data.map {
@@ -497,42 +287,16 @@ class SettingsStore(private val ctx: Context) {
 
     suspend fun saveCustomSoundProfile(profile: SoundProfile) {
         ctx.dataStore.edit { prefs ->
-            val current = runCatching {
-                val arr = JSONArray(prefs[K.customSoundProfilesJson] ?: "[]")
-                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-            }.getOrDefault(emptyList())
-            val obj = JSONObject().apply {
-                put("id", profile.id)
-                put("name", profile.name)
-                put("bands", JSONArray(profile.bandLevels))
-                put("bass", profile.bassStrength)
-                put("virt", profile.virtualizerStrength)
-                put("reverb", profile.reverbIndex)
-                put("speed", profile.speed.toDouble())
-                put("pitch", profile.pitchSemitones.toDouble())
-                put("limiter", profile.limiterEnabled)
-                put("balance", profile.channelBalance.toDouble())
-                put("mono", profile.monoMode)
-            }
-            val next = JSONArray().apply {
-                put(obj)
-                current.filterNot { it.optString("id") == profile.id }.take(11).forEach { put(it) }
-            }
-            prefs[K.customSoundProfilesJson] = next.toString()
+            prefs[K.customSoundProfilesJson] =
+                SettingsJsonCodecs.encodeSoundProfileSaved(prefs[K.customSoundProfilesJson], profile)
             prefs[K.activeSoundProfileId] = profile.id
         }
     }
 
     suspend fun deleteCustomSoundProfile(id: String) {
         ctx.dataStore.edit { prefs ->
-            val current = runCatching {
-                val arr = JSONArray(prefs[K.customSoundProfilesJson] ?: "[]")
-                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-            }.getOrDefault(emptyList())
-            val next = JSONArray().apply {
-                current.filterNot { it.optString("id") == id }.forEach { put(it) }
-            }
-            prefs[K.customSoundProfilesJson] = next.toString()
+            prefs[K.customSoundProfilesJson] =
+                SettingsJsonCodecs.encodeSoundProfileDeleted(prefs[K.customSoundProfilesJson], id)
             if (prefs[K.activeSoundProfileId] == id) {
                 prefs[K.activeSoundProfileId] = "builtin_flat"
             }
@@ -568,18 +332,7 @@ class SettingsStore(private val ctx: Context) {
         prefs[K.drivingKeepScreenOn] ?: true
     }
     val deviceProfileMap: Flow<Map<String, String>> = ctx.dataStore.data.map { prefs ->
-        val raw = prefs[K.deviceProfilesJson] ?: return@map emptyMap()
-        runCatching {
-            val obj = JSONObject(raw)
-            buildMap {
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val v = obj.optString(k)
-                    if (k.isNotBlank() && v.isNotBlank()) put(k, v)
-                }
-            }
-        }.getOrDefault(emptyMap())
+        SettingsJsonCodecs.decodeStringMap(prefs[K.deviceProfilesJson])
     }
 
     suspend fun setReplayGainMode(mode: ReplayGainMode) = ctx.dataStore.edit {
@@ -613,27 +366,12 @@ class SettingsStore(private val ctx: Context) {
         val cleanKey = deviceKey.trim()
         if (cleanKey.isBlank()) return
         ctx.dataStore.edit { prefs ->
-            val obj = runCatching {
-                JSONObject(prefs[K.deviceProfilesJson] ?: "{}")
-            }.getOrElse { JSONObject() }
-            if (profileId.isNullOrBlank()) {
-                obj.remove(cleanKey)
-            } else {
-                obj.put(cleanKey, profileId)
-            }
-            prefs[K.deviceProfilesJson] = obj.toString()
-
-            val rulesObj = runCatching {
-                JSONObject(prefs[K.deviceDspRulesJson] ?: "{}")
-            }.getOrElse { JSONObject() }
-            val existingRule = rulesObj.optJSONObject(cleanKey) ?: JSONObject()
-            if (profileId.isNullOrBlank()) {
-                existingRule.remove("profileId")
-            } else {
-                existingRule.put("profileId", profileId)
-            }
-            if (existingRule.length() == 0) rulesObj.remove(cleanKey) else rulesObj.put(cleanKey, existingRule)
-            prefs[K.deviceDspRulesJson] = rulesObj.toString()
+            prefs[K.deviceProfilesJson] =
+                SettingsJsonCodecs.encodeLegacyDeviceProfile(prefs[K.deviceProfilesJson], cleanKey, profileId)
+            val existing = DeviceDspRuleCodec.decodeMap(prefs[K.deviceDspRulesJson])[cleanKey]
+                ?: DeviceDspRule(deviceKey = cleanKey)
+            val updated = existing.copy(profileId = profileId?.takeIf { it.isNotBlank() })
+            prefs[K.deviceDspRulesJson] = DeviceDspRuleCodec.applyRule(prefs[K.deviceDspRulesJson], updated)
         }
     }
 
@@ -646,22 +384,12 @@ class SettingsStore(private val ctx: Context) {
     }
 
     val artistSplitExceptions: Flow<Set<String>> = ctx.dataStore.data.map { prefs ->
-        val raw = prefs[K.artistSplitExceptionsJson] ?: return@map emptySet()
-        runCatching {
-            val arr = JSONArray(raw)
-            buildSet {
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i).trim().lowercase()
-                    if (v.isNotBlank()) add(v)
-                }
-            }
-        }.getOrDefault(emptySet())
+        SettingsJsonCodecs.decodeArtistSplitExceptions(prefs[K.artistSplitExceptionsJson])
     }
 
     suspend fun setArtistSplitExceptions(exceptions: Set<String>) {
-        val normalized = exceptions.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
         ctx.dataStore.edit { prefs ->
-            prefs[K.artistSplitExceptionsJson] = JSONArray(normalized.toList()).toString()
+            prefs[K.artistSplitExceptionsJson] = SettingsJsonCodecs.encodeArtistSplitExceptions(exceptions)
         }
     }
 
@@ -669,22 +397,16 @@ class SettingsStore(private val ctx: Context) {
         val clean = name.trim().lowercase()
         if (clean.isBlank()) return
         ctx.dataStore.edit { prefs ->
-            val arr = runCatching { JSONArray(prefs[K.artistSplitExceptionsJson] ?: "[]") }.getOrElse { JSONArray() }
-            val current = buildSet {
-                for (i in 0 until arr.length()) add(arr.optString(i).trim().lowercase())
-            }
-            prefs[K.artistSplitExceptionsJson] = JSONArray((current + clean).filter { it.isNotBlank() }).toString()
+            prefs[K.artistSplitExceptionsJson] =
+                SettingsJsonCodecs.encodeArtistSplitExceptionAdded(prefs[K.artistSplitExceptionsJson], clean)
         }
     }
 
     suspend fun removeArtistSplitException(name: String) {
         val clean = name.trim().lowercase()
         ctx.dataStore.edit { prefs ->
-            val arr = runCatching { JSONArray(prefs[K.artistSplitExceptionsJson] ?: "[]") }.getOrElse { JSONArray() }
-            val current = buildSet {
-                for (i in 0 until arr.length()) add(arr.optString(i).trim().lowercase())
-            }
-            prefs[K.artistSplitExceptionsJson] = JSONArray((current - clean).filter { it.isNotBlank() }).toString()
+            prefs[K.artistSplitExceptionsJson] =
+                SettingsJsonCodecs.encodeArtistSplitExceptionRemoved(prefs[K.artistSplitExceptionsJson], clean)
         }
     }
 
@@ -697,74 +419,37 @@ class SettingsStore(private val ctx: Context) {
     }
 
     val deviceDspRules: Flow<Map<String, DeviceDspRule>> = ctx.dataStore.data.map { prefs ->
-        val raw = prefs[K.deviceDspRulesJson] ?: return@map emptyMap()
-        runCatching {
-            val obj = JSONObject(raw)
-            buildMap {
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val r = obj.optJSONObject(k) ?: continue
-                    val rgName = r.optString("replayGainMode", "")
-                    val rgMode = if (rgName.isNotBlank()) {
-                        runCatching { ReplayGainMode.valueOf(rgName) }.getOrNull()
-                    } else null
-                    put(
-                        k,
-                        DeviceDspRule(
-                            deviceKey = k,
-                            profileId = r.optString("profileId", "").takeIf { it.isNotBlank() },
-                            crossfadeSecOverride = if (r.has("crossfadeSec")) r.optInt("crossfadeSec").coerceIn(0, 12) else null,
-                            replayGainModeOverride = rgMode,
-                            monoModeOverride = if (r.has("monoMode")) r.optBoolean("monoMode") else null,
-                            channelBalanceOverride = if (r.has("channelBalance")) r.optDouble("channelBalance").toFloat().coerceIn(-1f, 1f) else null
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyMap())
+        DeviceDspRuleCodec.decodeMap(prefs[K.deviceDspRulesJson])
     }
 
     suspend fun setDeviceDspRule(rule: DeviceDspRule) {
         val cleanKey = rule.deviceKey.trim()
         if (cleanKey.isBlank()) return
         ctx.dataStore.edit { prefs ->
-            val rulesObj = runCatching {
-                JSONObject(prefs[K.deviceDspRulesJson] ?: "{}")
-            }.getOrElse { JSONObject() }
-            val r = JSONObject().apply {
-                rule.profileId?.takeIf { it.isNotBlank() }?.let { put("profileId", it) }
-                rule.crossfadeSecOverride?.let { put("crossfadeSec", it.coerceIn(0, 12)) }
-                rule.replayGainModeOverride?.let { put("replayGainMode", it.name) }
-                rule.monoModeOverride?.let { put("monoMode", it) }
-                rule.channelBalanceOverride?.let { put("channelBalance", it.coerceIn(-1f, 1f).toDouble()) }
-            }
-            if (r.length() == 0) rulesObj.remove(cleanKey) else rulesObj.put(cleanKey, r)
-            prefs[K.deviceDspRulesJson] = rulesObj.toString()
-
-            val legacyObj = runCatching {
-                JSONObject(prefs[K.deviceProfilesJson] ?: "{}")
-            }.getOrElse { JSONObject() }
-            if (rule.profileId.isNullOrBlank()) legacyObj.remove(cleanKey) else legacyObj.put(cleanKey, rule.profileId)
-            prefs[K.deviceProfilesJson] = legacyObj.toString()
+            prefs[K.deviceDspRulesJson] = DeviceDspRuleCodec.applyRule(prefs[K.deviceDspRulesJson], rule)
+            prefs[K.deviceProfilesJson] =
+                SettingsJsonCodecs.encodeLegacyDeviceProfile(prefs[K.deviceProfilesJson], cleanKey, rule.profileId)
         }
     }
 
-    fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> {
-        val o = raw?.get(screen) as? Map<*, *>
-        val key = o?.get("key") as? String ?: when (screen) {
-            "Album_" -> "album"
-            "Album_Song" -> "sortTrackNumber"
-            "Artist_" -> "artist"
-            "Artist_Song" -> "dateAdded"
-            "Genre_" -> "name"
-            "Genre_Song" -> "dateAdded"
-            else -> "dateAdded"
-        }
-        val order = (o?.get("order") as? Number)?.toInt() ?: when (screen) {
-            "Album_", "Album_Song", "Artist_", "Genre_" -> 1
-            else -> -1
-        }
-        return key to order
+    val onboardingCompleted: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
+        prefs[K.onboardingCompleted] ?: (prefs[K.audioAsked] == true || prefs[K.lastGoodScanAt] != null)
     }
+
+    suspend fun onboardingCompletedNow(): Boolean = onboardingCompleted.first()
+
+    suspend fun setOnboardingCompleted(completed: Boolean) = ctx.dataStore.edit {
+        it[K.onboardingCompleted] = completed
+    }
+
+    val nowPlayingSpectrumEnabled: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
+        prefs[K.nowPlayingSpectrumEnabled] ?: true
+    }
+
+    suspend fun setNowPlayingSpectrumEnabled(enabled: Boolean) = ctx.dataStore.edit {
+        it[K.nowPlayingSpectrumEnabled] = enabled
+    }
+
+    fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> =
+        SettingsJsonCodecs.sortFor(screen, raw)
 }

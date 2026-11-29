@@ -1,12 +1,15 @@
 package com.pulse.player.library
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.playback.Track
 
+@Immutable
 data class FolderBreadcrumb(
     val label: String,
     val path: String
 )
 
+@Immutable
 data class FolderTreeNode(
     val path: String,
     val name: String,
@@ -14,6 +17,7 @@ data class FolderTreeNode(
     val totalCount: Int
 )
 
+@Immutable
 data class FolderTreeState(
     val rootPath: String,
     val currentPath: String,

@@ -1,5 +1,7 @@
 package com.pulse.player.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,17 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.components.AlphaScroller
@@ -62,8 +69,15 @@ fun SongsScreen(vm: MainViewModel) {
     val scanProgress by vm.scanProgress.collectAsStateWithLifecycle(initialValue = 0)
     val selected by vm.selected.collectAsStateWithLifecycle()
     val selectMode by vm.selectMode.collectAsStateWithLifecycle()
+    val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
+    val currentScreen by vm.screen.collectAsStateWithLifecycle()
+    val isSongsTabActive = currentScreen is Screen.Home && activeHomeTab.equals("Songs", ignoreCase = true)
     val listState = vm.lazyListStateFor("songs")
     val bottomPad = LocalBottomOverlayPadding.current
+
+    BackHandler(enabled = selectMode && isSongsTabActive) {
+        vm.clearSelect()
+    }
 
     val displayTracks = if (showMissing) missingTracks else tracks
     val alphabetIndex = if (showMissing) missingAlphabetIndex else songsAlphabetIndex
@@ -87,7 +101,8 @@ fun SongsScreen(vm: MainViewModel) {
                     ) {
                         Text(
                             text = if (showMissing) "$missingCount Missing Songs" else "${tracks.size} Songs",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (scanning) {
@@ -182,17 +197,7 @@ fun SongsScreen(vm: MainViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         PillButton(
-                            text = "Shuffle",
-                            icon = Icons.Rounded.Shuffle,
-                            onClick = {
-                                if (displayTracks.isNotEmpty()) {
-                                    vm.playQueue(displayTracks, Random.nextInt(displayTracks.size), shuffle = true)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PillButton(
-                            text = "Play",
+                            text = "Play All",
                             icon = Icons.Rounded.PlayArrow,
                             onClick = {
                                 if (displayTracks.isNotEmpty()) {
@@ -201,6 +206,24 @@ fun SongsScreen(vm: MainViewModel) {
                             },
                             modifier = Modifier.weight(1f)
                         )
+                        Button(
+                            onClick = {
+                                if (displayTracks.isNotEmpty()) {
+                                    vm.playQueue(displayTracks, Random.nextInt(displayTracks.size), shuffle = true)
+                                }
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Shuffle", fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     if (showMissing && missingCount > 0) {
@@ -261,6 +284,7 @@ fun SongsScreen(vm: MainViewModel) {
                         playing = isPlaying,
                         selected = track.id in selected,
                         selectMode = selectMode,
+                        trailingExtraPadding = if (alphabetIndex.size > 1) 22.dp else 0.dp,
                         onSwipeRightQueue = {
                             vm.playNext(track)
                             vm.snackbarMessage.value = "Queued next: ${track.title}"
@@ -297,6 +321,7 @@ fun SongsScreen(vm: MainViewModel) {
                 onBatchEditTags = { vm.openBatchTagEditor() },
                 onPlayNext = { vm.playSelectedNext() },
                 onFavorite = { vm.favoriteSelected() },
+                onMoveToRecycleBin = { vm.moveSelectedToRecycleBin() },
                 onClose = { vm.clearSelect() },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

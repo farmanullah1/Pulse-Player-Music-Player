@@ -102,7 +102,9 @@ class LimitedStream(inp: InputStream, private val max: Long) : FilterInputStream
 suspend fun copyToTemp(ctx: Context, uri: Uri): File = withContext(Dispatchers.IO) {
     val f = File.createTempFile("restore_", ".zip", ctx.cacheDir)
     try {
-        ctx.contentResolver.openInputStream(uri)!!.use { i ->
+        val input = ctx.contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open backup file.")
+        input.use { i ->
             f.outputStream().use { o ->
                 val buf = ByteArray(64 * 1024)
                 var total = 0L

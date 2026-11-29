@@ -55,7 +55,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
-import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import java.time.LocalDate
@@ -99,8 +98,9 @@ fun BackupScreen(vm: MainViewModel) {
     val saveUnmatchedLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
-        if (uri != null && pendingUnmatchedList != null) {
-            vm.saveUnmatchedReport(uri, pendingUnmatchedList!!)
+        val unmatched = pendingUnmatchedList
+        if (uri != null && unmatched != null) {
+            vm.saveUnmatchedReport(uri, unmatched)
         }
     }
 
@@ -281,19 +281,24 @@ fun BackupScreen(vm: MainViewModel) {
             if (archiveOp.completedMessage != null) {
                 item(key = "op_completed") {
                     Surface(
-                        color = Pulse.Mint.copy(alpha = 0.14f),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, Pulse.Mint.copy(alpha = 0.35f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.CheckCircle, null, tint = Pulse.Mint, modifier = Modifier.size(22.dp))
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = archiveOp.completedMessage.orEmpty(),
-                                color = Pulse.Mint,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyMedium
                             )

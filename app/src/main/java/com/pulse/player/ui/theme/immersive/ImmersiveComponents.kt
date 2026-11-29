@@ -68,8 +68,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.contentDescription
 import com.pulse.player.playback.PlaybackUiState
+import com.pulse.player.ui.components.formatDurationLabel
+import com.pulse.player.ui.components.formatSeekAccessibilityDescription
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.screens.FloatingSeekTooltip
+import com.pulse.player.ui.screens.LinearBufferedSeekBar
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import kotlinx.coroutines.flow.StateFlow
@@ -215,43 +221,78 @@ fun PlaybackSeekBar(
     modifier: Modifier = Modifier
 ) {
     val p by pos.collectAsStateWithLifecycle()
-    var drag by remember { mutableStateOf<Float?>(null) }
     val dur = s.durationMs
-    val frac = drag ?: if (dur > 0) (p.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    val effectiveCanSeek = canSeek && s.canScrub
+    var drag by remember(s.mediaId) { mutableStateOf<Float?>(null) }
 
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        Slider(
-            value = frac,
-            onValueChange = { if (canSeek && dur > 0) drag = it },
-            onValueChangeFinished = {
-                drag?.let { onSeek((it * dur).toLong()) }
-                drag = null
-            },
-            enabled = canSeek && dur > 0,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(0.28f),
-                disabledThumbColor = Color.White.copy(0.5f),
-                disabledActiveTrackColor = Color.White.copy(0.35f)
-            ),
-            modifier = Modifier.semantics {
-                stateDescription = "${fmt(p)} of ${if (dur > 0) fmt(dur) else "unknown length"}"
+    LaunchedEffect(effectiveCanSeek) {
+        if (!effectiveCanSeek) drag = null
+    }
+
+    val safeFrac = if (dur > 0L) (p.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    val frac = if (effectiveCanSeek) (drag ?: safeFrac) else 0f
+    val displayPosMs = if (dur > 0L) (frac * dur).toLong() else 0L
+    val abStartFrac = s.abLoopStartMs?.takeIf { dur > 0L }?.let { (it.toFloat() / dur).coerceIn(0f, 1f) }
+    val abEndFrac = s.abLoopEndMs?.takeIf { dur > 0L }?.let { (it.toFloat() / dur).coerceIn(0f, 1f) }
+    val a11yDescription = remember(displayPosMs, dur) {
+        formatSeekAccessibilityDescription(displayPosMs, dur)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .semantics {
+                contentDescription = a11yDescription
+                stateDescription = "${if (dur > 0L) fmt(displayPosMs) else "--:--"} of ${formatDurationLabel(dur)}"
             }
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                text = fmt(((drag ?: frac) * dur).toLong().takeIf { dur > 0 } ?: p),
-                color = Color.White.copy(0.8f),
-                style = MaterialTheme.typography.labelMedium.merge(TabularMono)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LinearBufferedSeekBar(
+                value = frac,
+                onValueChange = { if (effectiveCanSeek) drag = it.coerceIn(0f, 1f) },
+                onValueChangeFinished = {
+                    val finalFrac = drag
+                    drag = null
+                    if (effectiveCanSeek && finalFrac != null) {
+                        onSeek((finalFrac * dur).toLong())
+                    }
+                },
+                enabled = effectiveCanSeek,
+                bufferedValue = s.bufferedFraction,
+                activeColor = Color.White,
+                bufferedColor = Color.White.copy(alpha = 0.52f),
+                inactiveColor = Color.White.copy(alpha = 0.24f),
+                thumbColor = Color.White,
+                abStartFraction = abStartFrac,
+                abEndFraction = abEndFrac
             )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = if (dur > 0) fmt(dur) else "--:--",
-                color = Color.White.copy(0.8f),
-                style = MaterialTheme.typography.labelMedium.merge(TabularMono)
-            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(
+                    text = if (dur > 0L) fmt(displayPosMs) else "--:--",
+                    color = if (drag != null && effectiveCanSeek) Color.White else Color.White.copy(0.8f),
+                    fontWeight = if (drag != null && effectiveCanSeek) FontWeight.Bold else FontWeight.Normal,
+                    style = MaterialTheme.typography.labelMedium.merge(TabularMono)
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = formatDurationLabel(dur),
+                    color = Color.White.copy(0.8f),
+                    style = MaterialTheme.typography.labelMedium.merge(TabularMono)
+                )
+            }
         }
+
+        FloatingSeekTooltip(
+            visible = drag != null && effectiveCanSeek,
+            fraction = frac,
+            targetMs = displayPosMs,
+            currentMs = p,
+            containerColor = Color(0xFF1C1C24),
+            contentColor = Color.White,
+            borderColor = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.align(Alignment.TopStart)
+        )
     }
 }
 

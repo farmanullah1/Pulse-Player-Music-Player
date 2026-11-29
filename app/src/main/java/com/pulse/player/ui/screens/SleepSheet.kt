@@ -1,14 +1,17 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,18 +52,19 @@ fun SleepSheet(vm: MainViewModel) {
     ModalBottomSheet(
         onDismissRequest = { vm.closeSleepSheet() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Sleep Timer", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text("Sleep Timer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             if (ps.sleepRemainingMs > 0) {
                 Text(
                     text = "Timer active: ${formatTime(ps.sleepRemainingMs)} remaining",
@@ -72,7 +76,12 @@ fun SleepSheet(vm: MainViewModel) {
                 Text("Will stop at the end of this track", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(15, 30, 45, 60).forEach { min ->
                     FilterChip(
                         selected = false,
@@ -81,7 +90,12 @@ fun SleepSheet(vm: MainViewModel) {
                             vm.closeSleepSheet()
                         },
                         label = { Text("${min}m") },
-                        colors = chipColors
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        )
                     )
                 }
             }
@@ -97,11 +111,18 @@ fun SleepSheet(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(0 to "Off", 5 to "5s", 10 to "10s", 20 to "20s").forEach { (sec, label) ->
+                        val isSelected = sleepFadeSec == sec
                         FilterChip(
-                            selected = sleepFadeSec == sec,
+                            selected = isSelected,
                             onClick = { vm.setSleepFadeSec(sec) },
                             label = { Text(label) },
-                            colors = chipColors
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            )
                         )
                     }
                 }
@@ -120,7 +141,7 @@ fun SleepSheet(vm: MainViewModel) {
                         vm.player.startSleep(customMin.toInt())
                         vm.closeSleepSheet()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
@@ -133,11 +154,12 @@ fun SleepSheet(vm: MainViewModel) {
                     vm.player.sleepAtEndOfTrack()
                     vm.closeSleepSheet()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)
             ) {
-                Text("Stop after this track")
+                Text("Stop after this track", fontWeight = FontWeight.SemiBold)
             }
 
             if (ps.sleepRemainingMs > 0 || ps.sleepEndOfTrack) {
@@ -146,14 +168,14 @@ fun SleepSheet(vm: MainViewModel) {
                         vm.player.cancelSleep()
                         vm.closeSleepSheet()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     )
                 ) {
-                    Text("Cancel Timer")
+                    Text("Cancel Timer", fontWeight = FontWeight.Bold)
                 }
             }
         }

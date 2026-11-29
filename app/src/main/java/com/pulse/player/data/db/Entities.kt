@@ -117,6 +117,50 @@ data class FavoriteEntity(
     val addedAtMs: Long
 )
 
+@Entity(tableName = "recycle_bin")
+data class RecycleBinEntity(
+    @PrimaryKey val trackId: String,
+    val trashedAtMs: Long
+)
+
+data class RecycledTrackRow(
+    @Embedded val track: TrackEntity,
+    val isFavorite: Boolean,
+    val trashedAtMs: Long
+)
+
+data class TrackSummaryWithFav(
+    val id: String,
+    val uri: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val folderPath: String,
+    val dateAddedMs: Long,
+    val mimeType: String?,
+    val normTitle: String,
+    val normArtist: String,
+    val normAlbum: String,
+    val genre: String,
+    val year: Int,
+    val codec: String,
+    val dataPath: String?,
+    val replayGainTrackDb: Float,
+    val replayGainAlbumDb: Float,
+    val available: Boolean,
+    val isFavorite: Boolean
+)
+
+data class RecycledTrackSummaryRow(
+    @Embedded val summary: TrackSummaryWithFav,
+    val sizeBytes: Long,
+    val sourceType: String,
+    val bitrate: Int,
+    val sampleRate: Int,
+    val trashedAtMs: Long
+)
+
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

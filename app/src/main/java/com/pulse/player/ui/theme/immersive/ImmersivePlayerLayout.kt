@@ -107,7 +107,11 @@ fun LyricsContent(
                 state = st,
                 contentPadding = PaddingValues(vertical = 80.dp)
             ) {
-                itemsIndexed(lines) { i, l ->
+                itemsIndexed(
+                    items = lines,
+                    key = { i, l -> "${i}_${l.timeMs}" },
+                    contentType = { _, _ -> "immersive_lrc_line" }
+                ) { i, l ->
                     Text(
                         text = l.text.ifBlank { "♪" },
                         modifier = Modifier
@@ -330,7 +334,7 @@ fun ImmersivePlayerLayout(
     val queue by vm.queueItems.collectAsStateWithLifecycle()
     val fav by vm.isFavorite(s.mediaId).collectAsStateWithLifecycle(false)
     val lyrics by vm.lyrics(s.mediaId).collectAsStateWithLifecycle(null)
-    val canSeek = s.canSeek && s.durationMs > 0
+    val canSeek = s.canScrub
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -457,9 +461,10 @@ fun ImmersivePlayerLayout(
                 )
             }
 
-            if (s.trackError != null) {
+            val trackError = s.trackError
+            if (trackError != null) {
                 PlaybackErrorBanner(
-                    error = s.trackError!!,
+                    error = trackError,
                     onRetry = vm::retry,
                     onSkip = vm::skip,
                     modifier = Modifier.align(Alignment.Center)

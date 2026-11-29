@@ -54,6 +54,20 @@ object WidgetStateStore {
         }
     }
 
+    fun refreshCurrentArtwork(ctx: Context, scope: CoroutineScope) {
+        val uri = lastArtworkUri ?: return
+        lastFingerprint = null
+        scope.launch(Dispatchers.IO) {
+            val artPath = File(ctx.cacheDir, "widget_art.png")
+            ArtworkLoader.load(ctx, uri, 160)?.let { b ->
+                runCatching {
+                    artPath.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                }
+            }
+            runCatching { PlayerWidget().updateAll(ctx) }
+        }
+    }
+
     fun write(ctx: Context, p: Player, scope: CoroutineScope) {
         val md = p.mediaMetadata
         val mediaId = p.currentMediaItem?.mediaId

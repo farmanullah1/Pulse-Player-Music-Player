@@ -5,6 +5,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,13 +13,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
@@ -42,13 +47,19 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +70,10 @@ import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.PlaybackErrorBanner
 import com.pulse.player.ui.components.WavyMusicSlider
+import com.pulse.player.ui.components.formatDurationLabel
+import com.pulse.player.ui.components.formatSeekAccessibilityDescription
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.screens.FloatingSeekTooltip
 import com.pulse.player.ui.theme.LocalDarkTheme
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
@@ -77,10 +91,19 @@ fun PixelPlayerLayout(
 ) {
     val fav by vm.isFavorite(s.mediaId).collectAsStateWithLifecycle(false)
     val pos by vm.player.position.collectAsStateWithLifecycle()
-    val canSeek = s.canSeek && s.durationMs > 0
+    val canSeek = s.canScrub
     val isDark = LocalDarkTheme.current
 
-    val frac = if (s.durationMs > 0) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+    var dragFrac by remember(s.mediaId) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(canSeek) {
+        if (!canSeek) dragFrac = null
+    }
+    val frac = if (s.durationMs > 0L) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+    val displayFrac = if (canSeek) (dragFrac ?: frac) else 0f
+    val displayPosMs = if (s.durationMs > 0L) (displayFrac * s.durationMs).toLong() else 0L
+    val a11yDesc = remember(displayPosMs, s.durationMs) {
+        formatSeekAccessibilityDescription(displayPosMs, s.durationMs)
+    }
     val bgColors = if (isDark) {
         listOf(Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF020617))
     } else {
@@ -95,16 +118,23 @@ fun PixelPlayerLayout(
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val audioEffectsActive = s.speed != 1f || s.pitchSemitones != 0f || s.abLoopStartMs != null || s.abLoopEndMs != null
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(bgColors))
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
+        val compactHeight = maxHeight < 640.dp
+        val artFraction = when {
+            maxHeight < 560.dp -> 0.46f
+            maxHeight < 680.dp -> 0.65f
+            else -> 0.82f
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .let { if (compactHeight) it.verticalScroll(rememberScrollState()) else it }
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -128,12 +158,13 @@ fun PixelPlayerLayout(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compactHeight) 6.dp else 12.dp))
 
             // Album Artwork with Material 3 Expressive Card Shape
             Card(
                 modifier = Modifier
-                    .fillMaxWidth(0.82f)
+                    .fillMaxWidth(artFraction)
+                    .widthIn(max = 320.dp)
                     .aspectRatio(1f)
                     .shadow(24.dp, RoundedCornerShape(32.dp)),
                 shape = RoundedCornerShape(32.dp),
@@ -144,7 +175,7 @@ fun PixelPlayerLayout(
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(if (compactHeight) 16.dp else 28.dp))
 
             // Song Title & Artist
             Row(
@@ -190,37 +221,61 @@ fun PixelPlayerLayout(
 
             Spacer(Modifier.height(16.dp))
 
-            // Expressive Wavy Slider
-            WavyMusicSlider(
-                value = frac,
-                onValueChange = { targetFrac ->
-                    if (canSeek) {
-                        vm.player.seekTo((targetFrac * s.durationMs).toLong())
-                    }
-                },
-                enabled = canSeek,
-                isPlaying = s.isPlaying,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
-                thumbColor = MaterialTheme.colorScheme.primary,
-                abStartFraction = abStartFrac,
-                abEndFraction = abEndFrac
-            )
-
-            // Duration timestamps
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Expressive Wavy Slider with floating tooltip & buffered progress
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = a11yDesc }
             ) {
-                Text(
-                    text = formatTime(pos),
-                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = if (s.durationMs > 0) formatTime(s.durationMs) else "--:--",
-                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    WavyMusicSlider(
+                        value = displayFrac,
+                        onValueChange = { targetFrac ->
+                            if (canSeek) dragFrac = targetFrac.coerceIn(0f, 1f)
+                        },
+                        onValueChangeFinished = {
+                            val target = dragFrac
+                            dragFrac = null
+                            if (canSeek && target != null) {
+                                vm.player.seekTo((target * s.durationMs).toLong())
+                            }
+                        },
+                        enabled = canSeek,
+                        isPlaying = s.isPlaying,
+                        trackKey = s.mediaId ?: "default",
+                        bufferedValue = s.bufferedFraction,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        bufferedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        abStartFraction = abStartFrac,
+                        abEndFraction = abEndFrac
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (s.durationMs > 0L) formatTime(displayPosMs) else "--:--",
+                            style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                            fontWeight = if (dragFrac != null && canSeek) FontWeight.Bold else FontWeight.Normal,
+                            color = if (dragFrac != null && canSeek) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formatDurationLabel(s.durationMs),
+                            style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                FloatingSeekTooltip(
+                    visible = dragFrac != null && canSeek,
+                    fraction = displayFrac,
+                    targetMs = displayPosMs,
+                    currentMs = pos,
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
             }
 
@@ -272,7 +327,11 @@ fun PixelPlayerLayout(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            if (compactHeight) {
+                Spacer(Modifier.height(16.dp))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
 
             // Bottom Queue & Audio/Loop Quick Triggers
             Row(
@@ -282,10 +341,12 @@ fun PixelPlayerLayout(
             ) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                         .clickable { vm.openQueue() }
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -295,13 +356,15 @@ fun PixelPlayerLayout(
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(
                             if (audioEffectsActive) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                         )
                         .clickable { vm.openAudioControls() }
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(

@@ -10,14 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -44,7 +51,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +78,7 @@ fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
     ModalBottomSheet(
         onDismissRequest = { vm.closeAddToPlaylist() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             Modifier
@@ -82,30 +91,31 @@ fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Add to Playlist", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text("Add to Playlist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 TextButton(onClick = {
                     vm.closeAddToPlaylist()
                     vm.createPlaylistOpen.value = true
                 }) {
-                    Text("+ New", color = MaterialTheme.colorScheme.primary)
+                    Text("+ New", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(12.dp))
             if (playlists.isEmpty()) {
                 Text("No playlists yet. Create one to start organizing.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
             } else {
-                LazyColumn {
-                    items(playlists.size) { i ->
-                        val p = playlists[i]
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(playlists, key = { it.id }) { p ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     vm.addTrackToPlaylist(p.id, track.id)
                                     vm.snackbarMessage.value = "Added to ${p.name}"
                                     vm.closeAddToPlaylist()
                                 }
-                                .padding(vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, tint = MaterialTheme.colorScheme.primary)
@@ -128,7 +138,7 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
     ModalBottomSheet(
         onDismissRequest = { vm.closeBatchAddToPlaylist() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             Modifier
@@ -144,13 +154,14 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
                 Text(
                     "Add ${trackIds.size} songs to Playlist",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 TextButton(onClick = {
                     vm.closeBatchAddToPlaylist()
                     vm.createPlaylistOpen.value = true
                 }) {
-                    Text("+ New", color = MaterialTheme.colorScheme.primary)
+                    Text("+ New", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -161,14 +172,15 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
             } else {
-                LazyColumn {
-                    items(playlists.size) { i ->
-                        val p = playlists[i]
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(playlists, key = { it.id }) { p ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { vm.addSelectedToPlaylist(p.id, trackIds) }
-                                .padding(vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, tint = MaterialTheme.colorScheme.primary)
@@ -191,12 +203,13 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
     ModalBottomSheet(
         onDismissRequest = { vm.closeTrackMenu() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,28 +223,42 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
             Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            data class TrackActionItem(
+                val label: String,
+                val icon: androidx.compose.ui.graphics.vector.ImageVector,
+                val tag: String? = null,
+                val destructive: Boolean = false,
+                val action: () -> Unit
+            )
+
             val items = listOf(
-                Triple("Play next", Icons.AutoMirrored.Rounded.QueueMusic) {
+                TrackActionItem("Play next", Icons.AutoMirrored.Rounded.QueueMusic) {
                     vm.playNext(track)
                     vm.snackbarMessage.value = "Playing next: ${track.title}"
                 },
-                Triple("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic) {
+                TrackActionItem("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic) {
                     vm.addToQueue(track)
                     vm.snackbarMessage.value = "Added to queue: ${track.title}"
                 },
-                Triple("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) {
+                TrackActionItem("Start similar radio", Icons.Rounded.AutoAwesome, "track_menu_similar_radio") {
+                    vm.playSimilarMix(track)
+                },
+                TrackActionItem("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) {
                     vm.openAddToPlaylist(track)
                 },
-                Triple(if (track.isFavorite) "Remove from favourites" else "Add to favourites", if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder) {
+                TrackActionItem(
+                    if (track.isFavorite) "Remove from favourites" else "Add to favourites",
+                    if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
+                ) {
                     vm.toggleFavorite(track.id)
                 },
-                Triple("Song details", Icons.Rounded.Info) {
+                TrackActionItem("Song details", Icons.Rounded.Info) {
                     vm.songDetailsTrack.value = track
                 },
-                Triple("Edit tags & cover art", Icons.Rounded.Edit) {
+                TrackActionItem("Edit tags & cover art", Icons.Rounded.Edit) {
                     vm.openTagEditor(track)
                 },
-                Triple("Set as ringtone", Icons.Rounded.Notifications) {
+                TrackActionItem("Set as ringtone", Icons.Rounded.Notifications) {
                     runCatching {
                         RingtoneHelper.setRingtone(ctx, Uri.parse(track.uri), RingtoneManager.TYPE_RINGTONE)
                     }.onSuccess { ok ->
@@ -241,7 +268,7 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                         vm.snackbarMessage.value = "Could not set ringtone"
                     }
                 },
-                Triple("Share file", Icons.Rounded.Share) {
+                TrackActionItem("Share file", Icons.Rounded.Share) {
                     runCatching {
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "audio/*"
@@ -253,23 +280,40 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                         ErrorDispatcher.post(ErrorCategory.STORAGE, "Share Failed", err.message ?: "Unable to share track", err.stackTraceToString())
                         vm.snackbarMessage.value = "No app available to share this audio file"
                     }
+                },
+                TrackActionItem(
+                    label = "Move to Recycle Bin",
+                    icon = Icons.Rounded.DeleteOutline,
+                    tag = "track_menu_recycle_bin",
+                    destructive = true
+                ) {
+                    vm.moveToRecycleBin(track)
                 }
             )
 
-            items.forEach { (label, icon, action) ->
+            items.forEach { item ->
+                val tint = if (item.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                val baseModifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        item.action()
+                        vm.closeTrackMenu()
+                    }
+                    .padding(horizontal = 6.dp, vertical = 12.dp)
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            action()
-                            vm.closeTrackMenu()
-                        }
-                        .padding(vertical = 12.dp),
+                    modifier = if (item.tag != null) baseModifier.testTag(item.tag) else baseModifier,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                    Icon(item.icon, null, tint = tint, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (item.destructive) FontWeight.SemiBold else FontWeight.Normal,
+                        color = tint
+                    )
                 }
             }
         }
@@ -299,6 +343,7 @@ fun CreatePlaylistDialog(vm: MainViewModel) {
                     vm.createPlaylist(name)
                     vm.createPlaylistOpen.value = false
                 },
+                enabled = name.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Create")

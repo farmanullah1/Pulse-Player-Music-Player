@@ -1,10 +1,18 @@
 package com.pulse.player.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -25,23 +34,49 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.theme.LocalListDensity
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.TabularMono
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+@Immutable
+data class SwipeActionConfig(
+    val icon: ImageVector,
+    val label: String,
+    val tint: Color,
+    val accessibilityLabel: String = label,
+    val onSwipe: () -> Unit
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -54,20 +89,47 @@ fun TrackRow(
     selectMode: Boolean = false,
     onSwipeRightQueue: (() -> Unit)? = null,
     onSwipeLeftFavorite: (() -> Unit)? = null,
+    rightSwipeConfig: SwipeActionConfig? = null,
+    leftSwipeConfig: SwipeActionConfig? = null,
+    trailingExtraPadding: Dp = 0.dp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMore: () -> Unit
 ) {
-    val swipeEnabled = !selectMode && (onSwipeRightQueue != null || onSwipeLeftFavorite != null)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val effectiveRight = rightSwipeConfig ?: onSwipeRightQueue?.let {
+        SwipeActionConfig(
+            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+            label = "Play next",
+            tint = primaryColor,
+            accessibilityLabel = "Play next",
+            onSwipe = it
+        )
+    }
+    val effectiveLeft = leftSwipeConfig ?: onSwipeLeftFavorite?.let {
+        val favLabel = if (t.isFavorite) "Remove from favourites" else "Add to favourites"
+        SwipeActionConfig(
+            icon = Icons.Rounded.Favorite,
+            label = if (t.isFavorite) "Unfavourite" else "Favourite",
+            tint = errorColor,
+            accessibilityLabel = favLabel,
+            onSwipe = it
+        )
+    }
+
+    val swipeEnabled = !selectMode && (effectiveRight != null || effectiveLeft != null)
     var dragOffsetX by remember(t.id) { mutableFloatStateOf(0f) }
     val settleAnim = remember(t.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val effectiveOffset = if (dragOffsetX != 0f) dragOffsetX else settleAnim.value
     val swipeDirection = when {
-        effectiveOffset > 20f -> 1
-        effectiveOffset < -20f -> -1
+        effectiveOffset > 16f && effectiveRight != null -> 1
+        effectiveOffset < -16f && effectiveLeft != null -> -1
         else -> 0
     }
+    val pastThreshold = abs(effectiveOffset) >= 135f
+    val badgeScale by animateFloatAsState(if (pastThreshold) 1.08f else 0.96f, label = "swipe_badge")
 
     val density = LocalListDensity.current
     val vPad = when (density) {
@@ -82,82 +144,125 @@ fun TrackRow(
     }
     val subtitle = remember(t.artist, t.album) { "${t.artist} · ${t.album}" }
     val formattedDate = remember(t.dateAddedMs) { if (t.dateAddedMs > 0) formatDate(t.dateAddedMs) else null }
+    val accessibilityState = remember(current, playing, selected, t.isFavorite) {
+        buildList {
+            if (selected) add("Selected")
+            if (current) add(if (playing) "Currently playing" else "Paused")
+            if (t.isFavorite) add("Favourite")
+        }.joinToString(", ")
+    }
+
+    val rowBg = when {
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+        else -> Color.Transparent
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .background(rowBg)
     ) {
-        // Swipe background hints
         if (swipeEnabled && swipeDirection != 0) {
-            if (swipeDirection > 0) {
+            val activeConfig = if (swipeDirection > 0) effectiveRight else effectiveLeft
+            if (activeConfig != null) {
+                val bgAlpha = if (pastThreshold) 0.28f else 0.15f
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                        .padding(start = 24.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .background(activeConfig.tint.copy(alpha = bgAlpha))
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = if (swipeDirection > 0) Alignment.CenterStart else Alignment.CenterEnd
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Queue next",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
-                        .padding(end = 24.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Icon(
-                        Icons.Rounded.Favorite,
-                        contentDescription = "Favorite",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .scale(badgeScale)
+                            .clip(CircleShape)
+                            .background(activeConfig.tint.copy(alpha = if (pastThreshold) 0.92f else 0.2f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val onBadgeTint = if (activeConfig.tint.luminance() > 0.52f) Color(0xFF0A0D12) else Color.White
+                        val contentTint = if (pastThreshold) onBadgeTint else activeConfig.tint
+                        if (swipeDirection > 0) {
+                            Icon(activeConfig.icon, contentDescription = activeConfig.accessibilityLabel, tint = contentTint, modifier = Modifier.size(18.dp))
+                            Text(activeConfig.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = contentTint)
+                        } else {
+                            Text(activeConfig.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = contentTint)
+                            Icon(activeConfig.icon, contentDescription = activeConfig.accessibilityLabel, tint = contentTint, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
         }
 
+        val currentRight by rememberUpdatedState(effectiveRight)
+        val currentLeft by rememberUpdatedState(effectiveLeft)
+        val haptics = LocalHapticFeedback.current
+        val reducedMotion = LocalReducedMotion.current
         val rowModifier = if (swipeEnabled) {
             Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(effectiveOffset.roundToInt(), 0) }
-                .pointerInput(t.id, onSwipeRightQueue != null, onSwipeLeftFavorite != null) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val cur = dragOffsetX
-                            dragOffsetX = 0f
-                            if (cur > 140f && onSwipeRightQueue != null) {
-                                onSwipeRightQueue()
-                            } else if (cur < -140f && onSwipeLeftFavorite != null) {
-                                onSwipeLeftFavorite()
+                .pointerInput(t.id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var touchSlopValid = false
+                        val overSlop = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                            val dx = over.x
+                            val dy = over.y
+                            if (abs(dx) > abs(dy) * 1.25f && (
+                                (dx > 0f && currentRight != null) ||
+                                    (dx < 0f && currentLeft != null)
+                                )
+                            ) {
+                                touchSlopValid = true
+                                change.consume()
+                            } else {
+                                touchSlopValid = false
                             }
-                            if (cur != 0f) {
-                                scope.launch {
-                                    settleAnim.snapTo(cur)
-                                    settleAnim.animateTo(0f)
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            val cur = dragOffsetX
-                            dragOffsetX = 0f
-                            if (cur != 0f) {
-                                scope.launch {
-                                    settleAnim.snapTo(cur)
-                                    settleAnim.animateTo(0f)
-                                }
-                            }
-                        },
-                        onHorizontalDrag = { _, dragAmount ->
-                            dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-200f, 200f)
                         }
-                    )
+                        if (!touchSlopValid || overSlop == null) return@awaitEachGesture
+
+                        val minOff = if (currentLeft != null) -220f else 0f
+                        val maxOff = if (currentRight != null) 220f else 0f
+                        var triggeredHaptic = false
+                        val completed = drag(overSlop.id) { change ->
+                            val deltaX = change.positionChange().x
+                            val next = (dragOffsetX + deltaX).coerceIn(minOff, maxOff)
+                            dragOffsetX = next
+                            val armed = abs(next) >= 135f
+                            if (armed && !triggeredHaptic) {
+                                triggeredHaptic = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (!armed) {
+                                triggeredHaptic = false
+                            }
+                            change.consume()
+                        }
+                        val cur = dragOffsetX
+                        dragOffsetX = 0f
+                        if (completed) {
+                            val rightCfg = currentRight
+                            val leftCfg = currentLeft
+                            if (cur > 135f && rightCfg != null) {
+                                rightCfg.onSwipe()
+                            } else if (cur < -135f && leftCfg != null) {
+                                leftCfg.onSwipe()
+                            }
+                        }
+                        if (cur != 0f) {
+                            scope.launch {
+                                if (reducedMotion) {
+                                    settleAnim.snapTo(0f)
+                                } else {
+                                    settleAnim.snapTo(cur)
+                                    settleAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                }
+                            }
+                        }
+                    }
                 }
         } else {
             Modifier.fillMaxWidth()
@@ -166,14 +271,35 @@ fun TrackRow(
         Row(
             modifier = rowModifier
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .semantics(mergeDescendants = true) {
+                    if (accessibilityState.isNotEmpty()) {
+                        stateDescription = accessibilityState
+                    }
+                    if (!selectMode) {
+                        val actions = buildList {
+                            effectiveRight?.let { cfg ->
+                                add(CustomAccessibilityAction(cfg.accessibilityLabel) { cfg.onSwipe(); true })
+                            }
+                            effectiveLeft?.let { cfg ->
+                                add(CustomAccessibilityAction(cfg.accessibilityLabel) { cfg.onSwipe(); true })
+                            }
+                            add(CustomAccessibilityAction("Track options") { onMore(); true })
+                        }
+                        customActions = actions
+                    }
+                }
                 .background(
                     if (swipeDirection != 0) MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                     else Color.Transparent
                 )
-                .padding(horizontal = 16.dp, vertical = vPad),
+                .padding(start = 16.dp, end = 16.dp + trailingExtraPadding, top = vPad, bottom = vPad),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box {
+            Box(
+                modifier = if (current) {
+                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                } else Modifier
+            ) {
                 Artwork(t.uri, artSize, radius = 10.dp, px = 128)
                 if (current) {
                     Box(
@@ -193,6 +319,7 @@ fun TrackRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 Text(

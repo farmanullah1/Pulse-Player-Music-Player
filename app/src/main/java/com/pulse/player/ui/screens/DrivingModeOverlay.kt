@@ -4,13 +4,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,15 +40,19 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,7 +61,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import com.pulse.player.ui.components.Artwork
+import com.pulse.player.ui.components.formatDurationLabel
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
@@ -61,7 +74,16 @@ import com.pulse.player.ui.viewmodel.MainViewModel
 
 @Composable
 fun DrivingModeOverlay(vm: MainViewModel) {
-    BackHandler { vm.closeDrivingMode() }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler { progressFlow ->
+        try {
+            progressFlow.collect { backProgress = it.progress }
+            backProgress = 0f
+            vm.closeDrivingMode()
+        } catch (_: CancellationException) {
+            backProgress = 0f
+        }
+    }
 
     val ps by vm.player.state.collectAsStateWithLifecycle()
     val position by vm.player.position.collectAsStateWithLifecycle()
@@ -92,6 +114,13 @@ fun DrivingModeOverlay(vm: MainViewModel) {
     Surface(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val scale = 1f - backProgress * 0.08f
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - backProgress * 0.16f
+            }
+            .clip(RoundedCornerShape((backProgress * 28f).dp))
             .testTag("driving_mode_overlay"),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground
@@ -104,9 +133,12 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         ) {
             val isWide = maxWidth >= 600.dp
+            val isCompactHeight = maxHeight < 640.dp
 
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it },
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // Top Bar
@@ -233,31 +265,57 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                     }
                 }
 
-                // High-contrast progress bar + timestamps
+                // High-contrast progress bar (active + buffered) + timestamps
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    val primaryCol = MaterialTheme.colorScheme.primary
+                    val bufferedCol = primaryCol.copy(alpha = 0.35f)
+                    val trackCol = MaterialTheme.colorScheme.surfaceContainerHighest
+                    val bufferedFrac = ps.bufferedFraction
+                    Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
+                            .height(10.dp)
+                    ) {
+                        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                        drawRoundRect(
+                            color = trackCol,
+                            size = size,
+                            cornerRadius = radius
+                        )
+                        val bufW = (size.width * maxOf(progress, bufferedFrac)).coerceIn(0f, size.width)
+                        if (bufW > 0f && ps.durationMs > 0L) {
+                            drawRoundRect(
+                                color = bufferedCol,
+                                topLeft = Offset.Zero,
+                                size = Size(bufW, size.height),
+                                cornerRadius = radius
+                            )
+                        }
+                        val actW = (size.width * progress).coerceIn(0f, size.width)
+                        if (actW > 0f) {
+                            drawRoundRect(
+                                color = primaryCol,
+                                topLeft = Offset.Zero,
+                                size = Size(actW, size.height),
+                                cornerRadius = radius
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = formatTime(position),
+                            text = if (ps.durationMs > 0L) formatTime(position) else "--:--",
                             style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = formatTime(ps.durationMs),
+                            text = formatDurationLabel(ps.durationMs),
                             style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
