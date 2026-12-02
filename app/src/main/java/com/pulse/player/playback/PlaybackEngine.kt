@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.pulse.player.data.db.PulseDb
+import com.pulse.player.data.db.TrackAudioProfileEntity
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,11 @@ object PlaybackEngine {
     val errorEvents = MutableStateFlow<ErrorPolicy.TrackError?>(null)
     val appliedReplayGainDb = MutableStateFlow(0f)
     val sleepEvents = MutableStateFlow(SleepTimerEngine.State())
+    val activeTrackAudioProfile = MutableStateFlow<TrackAudioProfileEntity?>(null)
+    val trackPlaybackParamSync = MutableStateFlow<TrackPlaybackParamSync?>(null)
+
+    @Volatile var isTrackProfileOverrideActive: Boolean = false
+        private set
 
     private var dbRef: PulseDb? = null
     private var secondaryDeckFactory: (() -> ExoPlayer)? = null
@@ -61,6 +67,10 @@ object PlaybackEngine {
     private var isCrossfadeHandoff: Boolean = false
     private var trackerTickerJob: Job? = null
     private var replayGainJob: Job? = null
+    private var trackProfileJob: Job? = null
+    private var baselineAudio: GlobalAudioBaseline = GlobalAudioBaseline()
+    @Volatile private var currentTrackGainDb: Float = 0f
+    private var paramSyncSeq: Long = 0L
 
     private val gainCache = object : LinkedHashMap<String, Pair<Float, Float>>(128, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Float, Float>>?): Boolean =
@@ -98,6 +108,23 @@ object PlaybackEngine {
         }
         if (trackId == null || trackId == exo?.currentMediaItem?.mediaId) {
             applyReplayGainForTrack(exo?.currentMediaItem?.mediaId)
+        }
+    }
+
+    fun updateGlobalBaselinePlaybackParameters(speed: Float, pitchLocked: Boolean, pitchSemitones: Float) {
+        if (!isTrackProfileOverrideActive) {
+            baselineAudio = baselineAudio.copy(
+                speed = speed.coerceIn(0.5f, 2.0f),
+                pitchLocked = pitchLocked,
+                pitchSemitones = pitchSemitones.coerceIn(-6f, 6f)
+            )
+        }
+    }
+
+    fun refreshTrackAudioProfile(trackId: String? = exo?.currentMediaItem?.mediaId) {
+        val currentId = exo?.currentMediaItem?.mediaId
+        if (trackId == null || trackId == currentId) {
+            applyTrackAudioProfileForTrack(currentId)
         }
     }
 
@@ -158,7 +185,16 @@ object PlaybackEngine {
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(id: Int) {
                 if (id > 0) AudioFx.attach(id)
-                applyReplayGainForTrack(player.currentMediaItem?.mediaId)
+                val curId = player.currentMediaItem?.mediaId
+                val prof = activeTrackAudioProfile.value
+                if (curId != null && prof != null && prof.trackId == curId) {
+                    val eqBands = TrackAudioProfileCodec.decodeEqBands(prof.eqJson)
+                    if (eqBands.isNotEmpty() && AudioFx.bandCount > 0) {
+                        AudioFx.setEnabled(true)
+                        AudioFx.applyBandLevels(eqBands)
+                    }
+                }
+                applyReplayGainForTrack(curId)
             }
 
             override fun onPlayWhenReadyChanged(pwr: Boolean, reason: Int) {
@@ -190,7 +226,7 @@ object PlaybackEngine {
                 if (!isCrossfadeHandoff) {
                     cancelCrossfadeDeck(restoreVolume = true)
                 }
-                applyReplayGainForTrack(id)
+                applyTrackAudioProfileForTrack(id)
                 if (id != null) {
                     tracker.onTrackStarted(id, dur, player.isPlaying, speed)
                     if (!isCrossfadeHandoff && crossfadeMs > 0 && player.isPlaying) {
@@ -264,16 +300,92 @@ object PlaybackEngine {
         if (player.audioSessionId > 0) {
             AudioFx.attach(player.audioSessionId)
         }
-        applyReplayGainForTrack(player.currentMediaItem?.mediaId)
+        applyTrackAudioProfileForTrack(player.currentMediaItem?.mediaId)
+    }
+
+    private fun applyTrackAudioProfileForTrack(trackId: String?) {
+        trackProfileJob?.cancel()
+        if (trackId.isNullOrBlank()) {
+            restoreBaselineIfOverridden(nextTrackId = null)
+            applyReplayGainForTrack(null)
+            return
+        }
+        val db = dbRef
+        if (db == null) {
+            applyReplayGainForTrack(trackId)
+            return
+        }
+        trackProfileJob = scope?.launch {
+            val profile = withContext(Dispatchers.IO) {
+                runCatching { db.trackAudioProfiles().byId(trackId) }.getOrNull()
+            }
+            if (exo?.currentMediaItem?.mediaId != trackId) return@launch
+            if (profile != null) {
+                if (!isTrackProfileOverrideActive) {
+                    val eqNow = if (AudioFx.bandCount > 0) AudioFx.currentBandLevels() else AudioFx.saved?.bands ?: emptyList()
+                    baselineAudio = baselineAudio.copy(eqBands = eqNow)
+                    isTrackProfileOverrideActive = true
+                }
+                activeTrackAudioProfile.value = profile
+                currentTrackGainDb = profile.gainDb.coerceIn(-6f, 6f)
+                val targetSpeed = profile.speed.coerceIn(0.5f, 2.0f)
+                val targetSemi = profile.pitchSemitones.coerceIn(-6f, 6f)
+                val targetPitch = TrackAudioProfileCodec.computePitchFactor(targetSpeed, true, targetSemi)
+                exo?.playbackParameters = PlaybackParameters(targetSpeed, targetPitch)
+                trackPlaybackParamSync.value = TrackPlaybackParamSync(
+                    version = ++paramSyncSeq,
+                    trackId = trackId,
+                    speed = targetSpeed,
+                    pitchLocked = true,
+                    pitchSemitones = targetSemi
+                )
+                val eqBands = TrackAudioProfileCodec.decodeEqBands(profile.eqJson)
+                if (eqBands.isNotEmpty() && AudioFx.bandCount > 0) {
+                    AudioFx.setEnabled(true)
+                    AudioFx.applyBandLevels(eqBands)
+                }
+            } else {
+                restoreBaselineIfOverridden(nextTrackId = trackId)
+            }
+            applyReplayGainForTrack(trackId)
+        }
+    }
+
+    private fun restoreBaselineIfOverridden(nextTrackId: String?) {
+        activeTrackAudioProfile.value = null
+        currentTrackGainDb = 0f
+        if (!isTrackProfileOverrideActive) return
+        val restore = baselineAudio
+        isTrackProfileOverrideActive = false
+        val targetPitch = TrackAudioProfileCodec.computePitchFactor(
+            restore.speed,
+            restore.pitchLocked,
+            restore.pitchSemitones
+        )
+        exo?.playbackParameters = PlaybackParameters(restore.speed, targetPitch)
+        trackPlaybackParamSync.value = TrackPlaybackParamSync(
+            version = ++paramSyncSeq,
+            trackId = nextTrackId,
+            speed = restore.speed,
+            pitchLocked = restore.pitchLocked,
+            pitchSemitones = restore.pitchSemitones
+        )
+        if (restore.eqBands.isNotEmpty() && AudioFx.bandCount > 0) {
+            AudioFx.applyBandLevels(restore.eqBands)
+        }
     }
 
     private fun applyReplayGainForTrack(trackId: String?) {
         replayGainJob?.cancel()
         if (!::transitions.isInitialized) return
-        if (trackId.isNullOrBlank() || replayGainMode == ReplayGainMode.OFF) {
+        if (trackId.isNullOrBlank() || (replayGainMode == ReplayGainMode.OFF && kotlin.math.abs(currentTrackGainDb) < 0.05f)) {
             transitions.setReplayGainScale(1f)
             AudioFx.setReplayGainBoostMb(0)
             appliedReplayGainDb.value = 0f
+            return
+        }
+        if (replayGainMode == ReplayGainMode.OFF) {
+            applyComputedReplayGain(0f, 0f)
             return
         }
         val cached = synchronized(gainCache) { gainCache[trackId] }
@@ -296,7 +408,8 @@ object PlaybackEngine {
             mode = replayGainMode,
             trackGainDb = trackDb,
             albumGainDb = albumDb,
-            preampDb = replayGainPreampDb
+            preampDb = replayGainPreampDb,
+            trackTrimDb = currentTrackGainDb
         )
         transitions.setReplayGainScale(adj.volumeScale)
         AudioFx.setReplayGainBoostMb(adj.loudnessBoostMb)
@@ -436,7 +549,7 @@ object PlaybackEngine {
                                 p.seekTo(targetIndex, handoffPos)
                             }
                             transitions.snapTo(1f)
-                            applyReplayGainForTrack(p.currentMediaItem?.mediaId)
+                            applyTrackAudioProfileForTrack(p.currentMediaItem?.mediaId)
                         } finally {
                             isCrossfadeHandoff = false
                         }
@@ -487,6 +600,8 @@ object PlaybackEngine {
         crossfadeJob = null
         replayGainJob?.cancel()
         replayGainJob = null
+        trackProfileJob?.cancel()
+        trackProfileJob = null
         cancelCrossfadeDeck(restoreVolume = false)
         trackerTickerJob?.cancel()
         trackerTickerJob = null
@@ -505,6 +620,11 @@ object PlaybackEngine {
         exo = null
         fadingPlayer = null
         appliedReplayGainDb.value = 0f
+        activeTrackAudioProfile.value = null
+        trackPlaybackParamSync.value = null
+        isTrackProfileOverrideActive = false
+        currentTrackGainDb = 0f
+        baselineAudio = GlobalAudioBaseline()
         sleepEvents.value = SleepTimerEngine.State()
     }
 }

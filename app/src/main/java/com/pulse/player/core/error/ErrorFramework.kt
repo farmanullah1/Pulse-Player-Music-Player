@@ -52,10 +52,40 @@ object UiEvents {
     }
 }
 
-/** Converts technical failures into safe, user-readable events. */
+/** Converts technical failures into safe, user-readable events and persists them in the Error Log. */
 object ErrorReporter {
     fun report(error: AppError) {
         UiEvents.emit(UiEvent.Error(error))
+        when (error) {
+            is AppError.Storage -> com.pulse.player.data.ErrorDispatcher.post(
+                category = com.pulse.player.data.ErrorCategory.STORAGE,
+                title = "Storage Error",
+                message = error.message,
+                technicalDetails = error.cause?.stackTraceToString()
+            )
+            is AppError.Permission -> com.pulse.player.data.ErrorDispatcher.post(
+                category = com.pulse.player.data.ErrorCategory.STORAGE,
+                title = "Permission Required",
+                message = error.message,
+                technicalDetails = "Permission missing or revoked"
+            )
+            is AppError.Playback -> com.pulse.player.data.ErrorDispatcher.post(
+                category = com.pulse.player.data.ErrorCategory.PLAYBACK,
+                title = "Playback Error",
+                message = error.message
+            )
+            is AppError.Backup -> com.pulse.player.data.ErrorDispatcher.post(
+                category = com.pulse.player.data.ErrorCategory.BACKUP,
+                title = "Backup Error",
+                message = error.message,
+                technicalDetails = error.cause?.stackTraceToString()
+            )
+            is AppError.Unsupported -> com.pulse.player.data.ErrorDispatcher.post(
+                category = com.pulse.player.data.ErrorCategory.AUDIO_FX,
+                title = "Unsupported Operation",
+                message = error.message
+            )
+        }
     }
 
     fun reportStorage(message: String, cause: Throwable? = null) {

@@ -537,9 +537,16 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
+            val reducedMotion = LocalReducedMotion.current
             AnimatedContent(
                 targetState = s.isPlaying,
-                transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (scaleIn(tween(160)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(140)))
+                    }
+                },
                 label = "main_play"
             ) { playing ->
                 Icon(

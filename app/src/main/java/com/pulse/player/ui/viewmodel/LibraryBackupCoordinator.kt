@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
+import com.pulse.player.data.errorlog.BreadcrumbRecorder
 import com.pulse.player.data.backup.ArchiveBackupService
 import com.pulse.player.data.backup.ArchiveRestoreService
 import com.pulse.player.data.backup.BackupCategory
@@ -399,6 +400,7 @@ class LibraryBackupCoordinator(
     }
 
     fun createArchiveBackup(uri: Uri) = scope.launch {
+        BreadcrumbRecorder.record("Started library archive backup")
         archiveOperation.value = BackupOperationState(inProgress = true, stage = "Starting archive backup...")
         val res = archiveBackup.createArchive(
             targetUri = uri,

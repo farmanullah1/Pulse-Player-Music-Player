@@ -74,21 +74,37 @@ class Capabilities(ctx: Context) {
         else CapabilityState.Available
     }.getOrDefault(CapabilityState.Unsupported("Audio effect query failed"))
 
-    /** Equalizer availability. */
-    val equalizerAvailable: CapabilityState = checkAudioFx(AudioEffect.EFFECT_TYPE_EQUALIZER)
+    /** Equalizer availability (DynamicsProcessing on API 28+ or legacy Equalizer). */
+    val equalizerAvailable: CapabilityState = checkAudioFx(
+        effectType = AudioEffect.EFFECT_TYPE_EQUALIZER,
+        alternateType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) DYNAMICS_PROCESSING_UUID else null,
+        label = "Hardware equalizer"
+    )
 
     /** Bass boost availability. */
-    val bassBoostAvailable: CapabilityState = checkAudioFx(AudioEffect.EFFECT_TYPE_BASS_BOOST)
+    val bassBoostAvailable: CapabilityState = checkAudioFx(
+        effectType = AudioEffect.EFFECT_TYPE_BASS_BOOST,
+        label = "Bass boost"
+    )
 
     /** Virtualizer / surround availability. */
-    val virtualizerAvailable: CapabilityState = checkAudioFx(AudioEffect.EFFECT_TYPE_VIRTUALIZER)
+    val virtualizerAvailable: CapabilityState = checkAudioFx(
+        effectType = AudioEffect.EFFECT_TYPE_VIRTUALIZER,
+        label = "Virtualizer"
+    )
 
     /** Reverb availability. */
-    val reverbAvailable: CapabilityState = checkAudioFx(AudioEffect.EFFECT_TYPE_ENV_REVERB)
+    val reverbAvailable: CapabilityState = checkAudioFx(
+        effectType = AudioEffect.EFFECT_TYPE_PRESET_REVERB,
+        alternateType = AudioEffect.EFFECT_TYPE_ENV_REVERB,
+        label = "Reverb"
+    )
 
-    /** Loudness enhancer (API 19+, always available since minSdk is 26). */
-    val loudnessEnhancerAvailable: CapabilityState =
-        checkAudioFx(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER)
+    /** Loudness enhancer availability. */
+    val loudnessEnhancerAvailable: CapabilityState = checkAudioFx(
+        effectType = AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER,
+        label = "Loudness enhancer"
+    )
 
     /** Material You dynamic colors (API 31+). */
     val materialYouAvailable: CapabilityState =
@@ -147,14 +163,40 @@ class Capabilities(ctx: Context) {
         CapabilityState.NotInBuild("offline")
     }
 
-    private fun checkAudioFx(effectType: java.util.UUID): CapabilityState {
-        return runCatching {
-            val effects = AudioEffect.queryEffects() ?: return@runCatching CapabilityState.Unsupported("No audio effects available")
-            if (effects.any { it.type == effectType }) {
+    private fun checkAudioFx(
+        effectType: java.util.UUID,
+        alternateType: java.util.UUID? = null,
+        label: String
+    ): CapabilityState {
+        val types = runCatching {
+            AudioEffect.queryEffects()?.mapNotNull { it.type }?.toSet()
+        }.getOrNull()
+        return evaluateAudioFx(types, effectType, alternateType, label)
+    }
+
+    companion object {
+        // Android standard AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING UUID
+        internal val DYNAMICS_PROCESSING_UUID: java.util.UUID =
+            java.util.UUID.fromString("7261676f-6d75-7369-6364-28e2fd3ac39e")
+
+        fun evaluateAudioFx(
+            availableTypes: Set<java.util.UUID>?,
+            targetType: java.util.UUID,
+            alternateType: java.util.UUID? = null,
+            label: String = "Audio effect"
+        ): CapabilityState {
+            if (availableTypes == null) {
+                return CapabilityState.Unsupported("$label query unavailable on this device")
+            }
+            if (availableTypes.isEmpty()) {
+                return CapabilityState.Unsupported("No hardware audio effects reported by audio HAL")
+            }
+            val supported = targetType in availableTypes || (alternateType != null && alternateType in availableTypes)
+            return if (supported) {
                 CapabilityState.Available
             } else {
-                CapabilityState.Available // Platform will fail gracefully at creation time
+                CapabilityState.Unsupported("$label is not supported by this device's audio HAL")
             }
-        }.getOrDefault(CapabilityState.Unsupported("Audio effect unavailable on this device"))
+        }
     }
 }

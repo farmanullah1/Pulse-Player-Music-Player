@@ -232,4 +232,25 @@ interface StatsDao {
 
     @Query("SELECT * FROM play_events WHERE playedAtMs BETWEEN :from AND :to AND counted = 1 ORDER BY playedAtMs ASC")
     suspend fun eventsBetween(from: Long, to: Long): List<PlayEventEntity>
+
+    @Query(
+        "SELECT * FROM play_events WHERE " +
+        "(:originFilter IS NULL OR " +
+        "(:originFilter = 'IMPORTED' AND origin LIKE 'IMPORT_%') OR " +
+        "origin = :originFilter) " +
+        "ORDER BY playedAtMs DESC LIMIT :limit"
+    )
+    fun observeRecentEvents(originFilter: String?, limit: Int = 300): Flow<List<PlayEventEntity>>
+
+    @Query("SELECT COUNT(*) FROM play_events")
+    fun observeTotalCount(): Flow<Int>
+
+    @Query("DELETE FROM play_events WHERE id = :eventId")
+    suspend fun deleteEventById(eventId: Long)
+
+    @Query("DELETE FROM play_events WHERE origin LIKE 'IMPORT_%'")
+    suspend fun deleteAllImportedEvents()
+
+    @Query("DELETE FROM play_events WHERE origin = :origin")
+    suspend fun deleteEventsByOrigin(origin: String)
 }

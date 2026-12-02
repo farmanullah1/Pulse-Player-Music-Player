@@ -115,7 +115,9 @@ object SafScanner {
         ctx: Context,
         db: PulseDb,
         treeUri: Uri,
-        state: MutableStateFlow<ScanState>? = null
+        state: MutableStateFlow<ScanState>? = null,
+        minDurationMs: Long = 0L,
+        minSizeBytes: Long = 0L
     ): ScanState = withContext(Dispatchers.IO) {
         val persisted = ctx.contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
         if (!persisted) {
@@ -124,6 +126,7 @@ object SafScanner {
             return@withContext partial
         }
 
+        val effectiveMinBytes = minSizeBytes.coerceAtLeast(1L)
         val existingMeta = db.tracks().safScanMeta(treeUri.toString()).associateBy { it.id }
         val seen = HashSet<String>()
         val seenEntities = ArrayList<ScanSeenEntity>()
@@ -150,16 +153,23 @@ object SafScanner {
                         continue
                     }
                     if (!isAudio(name, mime)) continue
+                    val size = c.getLong(3)
+                    if (size < effectiveMinBytes) continue
                     val tid = IdentityModel.safId(treeUri.toString(), id)
-                    seen += tid
-                    seenEntities += ScanSeenEntity(tid)
 
                     val existing = existingMeta[tid]
-                    if (existing != null && existing.sizeBytes == c.getLong(3) && existing.dateModifiedMs == c.getLong(4)) {
-                        // Unchanged: skip metadata re-read
+                    if (existing != null && existing.sizeBytes == size && existing.dateModifiedMs == c.getLong(4)) {
+                        seen += tid
+                        seenEntities += ScanSeenEntity(tid)
                     } else {
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                        readMetadata(ctx, docUri, tid, id, display, c, treeUri)?.let { rows += it }
+                        val entity = readMetadata(ctx, docUri, tid, id, display, c, treeUri) ?: continue
+                        if (minDurationMs > 0L && entity.durationMs in 1L until minDurationMs) {
+                            continue
+                        }
+                        seen += tid
+                        seenEntities += ScanSeenEntity(tid)
+                        rows += entity
                     }
                 }
             } ?: throw IOException("Folder unreadable")

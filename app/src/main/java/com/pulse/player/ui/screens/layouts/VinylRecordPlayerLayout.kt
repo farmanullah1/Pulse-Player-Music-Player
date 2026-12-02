@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -38,12 +41,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,29 +89,34 @@ fun VinylRecordPlayerLayout(
             }
         }
     }
-    val currentRotation = vinylRotation.value
-
     val tonearmAngle by animateFloatAsState(
         targetValue = if (s.isPlaying) 24f else 0f,
         animationSpec = tween(if (reducedMotion) 0 else 500),
         label = "tonearm_angle"
     )
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Turntable Deck Stage
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 600.dp
+        val platterSize = if (isCompactHeight) 248.dp else 310.dp
+        val discSize = if (isCompactHeight) 208.dp else 260.dp
+
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it },
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
+            // Turntable Deck Stage
+            Box(
                 modifier = Modifier
-                    .size(310.dp)
+                    .then(if (isCompactHeight) Modifier.height(platterSize + 16.dp) else Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .size(platterSize)
                     .pointerInput(s.mediaId) {
                         detectTapGestures(
                             onTap = { vm.player.togglePlay() },
@@ -138,11 +146,11 @@ fun VinylRecordPlayerLayout(
                     // Spinning Vinyl Record
                     Box(
                         modifier = Modifier
-                            .size(260.dp)
+                            .size(discSize)
                             .shadow(16.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF0D0B10))
-                            .rotate(currentRotation),
+                            .graphicsLayer { rotationZ = vinylRotation.value },
                         contentAlignment = Alignment.Center
                     ) {
                         // Vinyl Grooves & Reflection
@@ -204,7 +212,7 @@ fun VinylRecordPlayerLayout(
                             .align(Alignment.TopEnd)
                             .padding(top = 18.dp, end = 20.dp)
                             .size(width = 60.dp, height = 150.dp)
-                            .rotate(tonearmAngle),
+                            .graphicsLayer { rotationZ = tonearmAngle },
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -325,5 +333,6 @@ fun VinylRecordPlayerLayout(
                 Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
             }
         }
+    }
     }
 }

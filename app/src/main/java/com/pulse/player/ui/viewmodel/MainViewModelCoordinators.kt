@@ -14,7 +14,7 @@ internal class MainViewModelCoordinators(
         currentPlayingTrack = { queue.currentPlayingTrack() },
         allTrackIds = { playlist.tracks.value.map { it.id } }
     )
-    val fx: PlaybackFxCoordinator = PlaybackFxCoordinator(app.settings, app.player, scope) { snackbarMessage.value = it }
+    val fx: PlaybackFxCoordinator = PlaybackFxCoordinator(app.db, app.settings, app.player, scope) { snackbarMessage.value = it }
     val lyrics: LyricsBookmarkCoordinator = LyricsBookmarkCoordinator(app, app.db, scope) { snackbarMessage.value = it }
     val importExport: LibraryImportExportCoordinator = LibraryImportExportCoordinator(app, app.db, app.player, scope) { snackbarMessage.value = it }
     val backup: LibraryBackupCoordinator = LibraryBackupCoordinator(
@@ -47,7 +47,8 @@ internal class MainViewModelCoordinators(
         settings = app.settings,
         player = app.player,
         crossfadeEqualPower = fx.crossfadeEqualPower,
-        scope = scope
+        scope = scope,
+        onLibraryFiltersChanged = { playlist.scan() }
     )
     val browser: LibraryBrowserCoordinator = LibraryBrowserCoordinator(
         db = app.db,
@@ -71,6 +72,7 @@ internal class MainViewModelCoordinators(
     val queue: QueuePlaybackCoordinator = QueuePlaybackCoordinator(
         db = app.db,
         player = app.player,
+        waveformRepository = app.waveforms,
         tracks = playlist.tracks,
         neverPlayed = playlist.neverPlayed,
         selected = nav.selected,
@@ -96,4 +98,13 @@ internal class MainViewModelCoordinators(
         scope = scope
     )
     val aiLab: AiLabCoordinator = AiLabCoordinator(app, app.db, app.settings, app.networkGateway, scope)
+    val errorLog: ErrorLogCoordinator = ErrorLogCoordinator(app, scope) { snackbarMessage.value = it }
+    val history: HistoryCoordinator = HistoryCoordinator(
+        app = app,
+        db = app.db,
+        tracks = playlist.tracks,
+        onStatsDirty = { backup.refreshStats() },
+        scope = scope,
+        onSnackbar = { snackbarMessage.value = it }
+    )
 }

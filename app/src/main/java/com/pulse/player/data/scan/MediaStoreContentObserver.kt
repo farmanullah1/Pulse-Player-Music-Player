@@ -12,6 +12,7 @@ import com.pulse.player.data.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -63,7 +64,9 @@ class MediaStoreContentObserver(
         debounceJob = scope.launch {
             delay(1500L)
             val excluded = runCatching { settings.excludedFoldersNow() }.getOrDefault(emptySet())
-            scanner.scanDevice(excluded)
+            val minDurMs = runCatching { settings.minDurationSec.first().coerceAtLeast(0) * 1000L }.getOrDefault(0L)
+            val minSizeBytes = runCatching { settings.minFileSizeKb.first().coerceAtLeast(0) * 1024L }.getOrDefault(0L)
+            scanner.scanDevice(excluded, minDurationMs = minDurMs, minSizeBytes = minSizeBytes)
         }
     }
 }

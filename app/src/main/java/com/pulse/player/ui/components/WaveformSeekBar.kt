@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +39,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pulse.player.data.waveform.WaveformExtractor
 import com.pulse.player.ui.theme.LocalReducedMotion
 import kotlin.math.abs
 import kotlin.math.sin
+
+val LocalTrackWaveformPeaks = compositionLocalOf<Pair<String, FloatArray>?> { null }
 
 /**
  * Interactive Audio Waveform Seekbar with unified touch scrubbing, buffered progress layer,
@@ -63,10 +67,13 @@ fun WaveformSeekBar(
     barSpacing: Dp = 3.dp,
     height: Dp = 48.dp,
     abStartFraction: Float? = null,
-    abEndFraction: Float? = null
+    abEndFraction: Float? = null,
+    waveformPeaks: FloatArray? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
+    val localWaveform = LocalTrackWaveformPeaks.current
+    val resolvedPeaks = waveformPeaks ?: localWaveform?.takeIf { it.first == seedKey }?.second
     var isDragging by remember(seedKey) { mutableStateOf(false) }
     var dragFraction by remember(seedKey) { mutableFloatStateOf(0f) }
 
@@ -80,7 +87,7 @@ fun WaveformSeekBar(
     val safeBuffered = if (bufferedValue.isNaN() || bufferedValue.isInfinite()) 0f else bufferedValue.coerceIn(0f, 1f)
     val currentFraction = if (isDragging && enabled) dragFraction else safeValue
 
-    val waveBars = remember(seedKey, barCount) {
+    val seededBars = remember(seedKey, barCount) {
         val hash = seedKey.hashCode().toLong()
         FloatArray(barCount) { i ->
             val angle = i * 0.28f + (hash and 0xFF) * 0.05f
@@ -88,6 +95,16 @@ fun WaveformSeekBar(
             base.coerceIn(0.12f, 1.0f)
         }
     }
+
+    val realBars = remember(resolvedPeaks, barCount) {
+        resolvedPeaks?.takeIf { it.isNotEmpty() }?.let { WaveformExtractor.resamplePeaks(it, barCount) }
+    }
+
+    val realMorph by animateFloatAsState(
+        targetValue = if (realBars != null) 1f else 0f,
+        animationSpec = tween(if (reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
+        label = "waveform_real_morph"
+    )
 
     val energyPhase by if (isPlaying && enabled && !reducedMotion) {
         rememberInfiniteTransition(label = "waveform_pulse").animateFloat(
@@ -184,7 +201,9 @@ fun WaveformSeekBar(
                 val isPlayed = enabled && barCenter <= playheadX
                 val isBuffered = enabled && !isPlayed && barCenter <= bufferedX
 
-                val rawHeightFraction = waveBars[i]
+                val seededHeight = seededBars[i]
+                val realHeight = realBars?.getOrNull(i) ?: seededHeight
+                val rawHeightFraction = seededHeight + (realHeight - seededHeight) * realMorph
                 val modulation = if (isPlaying && isPlayed && !reducedMotion) {
                     0.85f + 0.15f * sin(energyPhase + i * 0.5f)
                 } else 1.0f

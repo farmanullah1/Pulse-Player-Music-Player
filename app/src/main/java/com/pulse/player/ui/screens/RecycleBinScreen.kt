@@ -333,7 +333,7 @@ fun RecycleBinScreen(vm: MainViewModel) {
                         )
                     }
 
-                    items(items, key = { it.track.id }) { item ->
+                    items(items, key = { it.track.id }, contentType = { "recycled_track" }) { item ->
                         val isSelected = item.track.id in activeSelectedIds
                         val isCurrent = item.track.id == currentMediaId
                         RecycledTrackCard(

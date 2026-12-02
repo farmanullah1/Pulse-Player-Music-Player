@@ -31,14 +31,23 @@ class FullNetworkGateway(
             .build()
     }
 
+    companion object {
+        private const val MAX_INLINE_AUDIO_BYTES = 20L * 1024L * 1024L
+        private val KEY_QUERY_REGEX = Regex("""([?&]key=)[^&\s]+""", RegexOption.IGNORE_CASE)
+    }
+
     override suspend fun transcribeAudio(
         audioFile: File,
         apiKey: String,
         customPrompt: String?
     ): Result<TranscriptionResult> = withContext(Dispatchers.IO) {
-        gated { 
+        gated {
             require(apiKey.isNotBlank()) { "Gemini API key is missing. Configure it in Pulse Settings." }
-            require(audioFile.exists() && audioFile.length() > 0) { "The selected audio file is empty or unavailable." }
+            val fileBytes = audioFile.length()
+            require(audioFile.exists() && fileBytes > 0L) { "The selected audio file is empty or unavailable." }
+            require(fileBytes <= MAX_INLINE_AUDIO_BYTES) {
+                "Selected audio file (${fileBytes / (1024 * 1024)} MB) exceeds the 20 MB inline transcription limit."
+            }
             val mimeType = when (audioFile.extension.lowercase()) {
                 "m4a", "mp4" -> "audio/mp4"
                 "mp3" -> "audio/mp3"
@@ -46,12 +55,13 @@ class FullNetworkGateway(
                 "ogg" -> "audio/ogg"
                 else -> "audio/mp4"
             }
+            val encodedAudio = Base64.encodeToString(audioFile.readBytes(), Base64.NO_WRAP)
             val requestJson = JSONObject().apply {
                 put("contents", JSONArray().put(JSONObject().apply {
                     put("parts", JSONArray()
                         .put(JSONObject().put("inlineData", JSONObject()
                             .put("mimeType", mimeType)
-                            .put("data", Base64.encodeToString(audioFile.readBytes(), Base64.NO_WRAP))))
+                            .put("data", encodedAudio)))
                         .put(JSONObject().put("text", customPrompt?.ifBlank { null }
                             ?: "Transcribe this audio accurately with punctuation and line breaks.")))
                 }))
@@ -113,7 +123,13 @@ class FullNetworkGateway(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            Result.failure(failure)
+            val safeMsg = failure.message?.let { KEY_QUERY_REGEX.replace(it, "$1[REDACTED]") }
+            val sanitized = if (safeMsg != null && safeMsg != failure.message) {
+                IllegalStateException(safeMsg, failure.cause)
+            } else {
+                failure
+            }
+            Result.failure(sanitized)
         }
     }
 
@@ -122,7 +138,8 @@ class FullNetworkGateway(
 
     private fun executeRequest(model: String, jsonBody: String, apiKey: String): String {
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", apiKey)
             .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->

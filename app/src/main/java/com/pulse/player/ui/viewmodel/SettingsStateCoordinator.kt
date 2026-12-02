@@ -35,7 +35,8 @@ class SettingsStateCoordinator(
     private val settings: SettingsStore,
     private val player: PlayerController,
     private val crossfadeEqualPower: StateFlow<Boolean>,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val onLibraryFiltersChanged: () -> Unit = {}
 ) {
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.stateIn(scope, SharingStarted.Eagerly, ThemeMode.DARK)
     val skinId: StateFlow<String> = settings.skinId.stateIn(scope, SharingStarted.Eagerly, "studio_amber")
@@ -54,6 +55,7 @@ class SettingsStateCoordinator(
     val animationIntensity: StateFlow<Int> = settings.animationIntensity.stateIn(scope, SharingStarted.Eagerly, 2)
     val listDensity: StateFlow<Int> = settings.listDensity.stateIn(scope, SharingStarted.Eagerly, 1)
     val albumGridColumns: StateFlow<Int> = settings.albumGridColumns.stateIn(scope, SharingStarted.Eagerly, 2)
+    val minDurationSec: StateFlow<Int> = settings.minDurationSec.stateIn(scope, SharingStarted.Eagerly, 30)
     val minFileSizeKb: StateFlow<Int> = settings.minFileSizeKb.stateIn(scope, SharingStarted.Eagerly, 0)
     val crossfadeSeconds: StateFlow<Int> = settings.crossfadeSeconds.stateIn(scope, SharingStarted.Eagerly, 0)
     val homeTabsList: StateFlow<List<String>> = settings.homeTabsList.stateIn(
@@ -117,7 +119,14 @@ class SettingsStateCoordinator(
     fun setAnimationIntensity(v: Int) = scope.launch { settings.setAnimationIntensity(v) }
     fun setListDensity(v: Int) = scope.launch { settings.setListDensity(v) }
     fun setAlbumGridColumns(v: Int) = scope.launch { settings.setAlbumGridColumns(v) }
-    fun setMinFileSizeKb(v: Int) = scope.launch { settings.setMinFileSizeKb(v) }
+    fun setMinDurationSec(sec: Int) = scope.launch {
+        settings.setMinDuration(sec.coerceAtLeast(0))
+        onLibraryFiltersChanged()
+    }
+    fun setMinFileSizeKb(v: Int) = scope.launch {
+        settings.setMinFileSizeKb(v.coerceAtLeast(0))
+        onLibraryFiltersChanged()
+    }
     fun setCrossfadeSeconds(sec: Int) = scope.launch {
         val s = sec.coerceIn(0, 12)
         settings.setCrossfadeSeconds(s)

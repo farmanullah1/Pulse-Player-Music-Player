@@ -3,6 +3,7 @@ package com.pulse.player.ui.viewmodel
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import com.pulse.player.data.db.SmartPlaylistEntity
+import com.pulse.player.data.errorlog.BreadcrumbRecorder
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.screens.Screen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,10 +62,31 @@ class NavigationStateCoordinator(
         smartPlaylistBuilderTarget.value = null
     }
 
+    private fun screenBreadcrumbLabel(s: Screen): String = when (s) {
+        Screen.Home -> "Home"
+        Screen.Settings -> "Settings"
+        Screen.Equalizer -> "Equalizer"
+        Screen.Recap -> "Recap"
+        Screen.SkinTheme -> "Skin Theme"
+        Screen.PlayerTheme -> "Player Theme"
+        Screen.Backup -> "Backup"
+        Screen.Search -> "Search"
+        Screen.Duplicates -> "Duplicates"
+        Screen.Transcribe -> "Transcribe"
+        Screen.GenerateMusic -> "Music Studio"
+        Screen.Customize -> "Custom Player Studio"
+        Screen.ExcludedFolders -> "Excluded Folders"
+        Screen.RecycleBin -> "Recycle Bin"
+        Screen.ErrorLog -> "Error Log"
+        Screen.ListeningHistory -> "Listening History"
+        is Screen.Detail -> "Detail (${s.kind})"
+    }
+
     fun selectHomeTab(name: String) {
         activeHomeTab.value = name
         _nowPlayingOpen.value = false
         closeOverlays()
+        BreadcrumbRecorder.record("Selected tab: $name")
         if (_screen.value !is Screen.Home) {
             _navForward.value = true
             backStack.clear()
@@ -77,6 +99,7 @@ class NavigationStateCoordinator(
         _nowPlayingOpen.value = false
         closeOverlays()
         _navForward.value = true
+        BreadcrumbRecorder.recordScreen(screenBreadcrumbLabel(s))
         if (s is Screen.Home) {
             backStack.clear()
             backStack.push(Screen.Home)
@@ -92,13 +115,18 @@ class NavigationStateCoordinator(
         if (backStack.size > 1) {
             _navForward.value = false
             backStack.pop()
-            _screen.value = backStack.peek() ?: Screen.Home
+            val target = backStack.peek() ?: Screen.Home
+            _screen.value = target
+            BreadcrumbRecorder.recordScreen(screenBreadcrumbLabel(target))
             return true
         }
         return false
     }
 
-    fun openNowPlaying() { _nowPlayingOpen.value = true }
+    fun openNowPlaying() {
+        _nowPlayingOpen.value = true
+        BreadcrumbRecorder.recordScreen("Now Playing")
+    }
     fun closeNowPlaying() { _nowPlayingOpen.value = false }
 
     val drivingModeOpen = MutableStateFlow(false)
@@ -106,6 +134,7 @@ class NavigationStateCoordinator(
         _nowPlayingOpen.value = false
         closeOverlays()
         drivingModeOpen.value = true
+        BreadcrumbRecorder.record("Opened Driving Mode")
     }
     fun closeDrivingMode() { drivingModeOpen.value = false }
 
@@ -154,13 +183,22 @@ class NavigationStateCoordinator(
     val batchAddToPlaylistOpen = MutableStateFlow<List<String>?>(null)
     val outputRouteSheetOpen = MutableStateFlow(false)
 
-    fun openDiagnostics() { diagnosticsOpen.value = true }
+    fun openDiagnostics() {
+        diagnosticsOpen.value = true
+        BreadcrumbRecorder.record("Opened System Diagnostics")
+    }
     fun closeDiagnostics() { diagnosticsOpen.value = false }
-    fun openQueue() { queueOpen.value = true }
+    fun openQueue() {
+        queueOpen.value = true
+        BreadcrumbRecorder.record("Opened Play Queue")
+    }
     fun closeQueue() { queueOpen.value = false }
     fun openSleepSheet() { sleepOpen.value = true }
     fun closeSleepSheet() { sleepOpen.value = false }
-    fun openAudioControls() { audioControlsOpen.value = true }
+    fun openAudioControls() {
+        audioControlsOpen.value = true
+        BreadcrumbRecorder.record("Opened Audio Controls")
+    }
     fun closeAudioControls() { audioControlsOpen.value = false }
     fun openSortFilterSheet() { sortFilterSheetOpen.value = true }
     fun closeSortFilterSheet() { sortFilterSheetOpen.value = false }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.pulse.player.BuildConfig
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.LogSanitizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -57,8 +59,10 @@ object CrashLogStore {
     fun install(context: Context) {
         synchronized(lock) {
             appFilesDir = context.applicationContext.filesDir
+            ErrorLogStore.install(context)
             loadCrashesLocked()
             loadPersistedErrorsLocked()
+            ErrorLogStore.hydrateLegacyIfNeeded(_crashes.value, ErrorDispatcher.recentErrors.value)
             if (installed) return
             installed = true
 
@@ -87,10 +91,13 @@ object CrashLogStore {
     ): CrashRecord {
         val sw = StringWriter()
         throwable.printStackTrace(PrintWriter(sw))
-        val stack = sw.toString().take(24_000)
+        val stack = LogSanitizer.sanitizeText(sw.toString(), 24_000)
         val record = buildCrashRecord(
             exceptionClass = throwable::class.java.name,
-            message = throwable.message ?: throwable.localizedMessage ?: "Uncaught exception",
+            message = LogSanitizer.sanitizeSingleLine(
+                throwable.message ?: throwable.localizedMessage ?: "Uncaught exception",
+                500
+            ),
             threadName = threadName,
             stackTrace = stack,
             nowMs = nowMs
@@ -105,6 +112,7 @@ object CrashLogStore {
                 writeCrashesToFile(File(targetDir, CRASH_FILE), merged)
             }
         }
+        runCatching { ErrorLogStore.recordFatalCrash(record) }
         return record
     }
 

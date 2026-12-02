@@ -1,5 +1,8 @@
 package com.pulse.player.ui.viewmodel
 
+import com.pulse.player.data.db.PulseDb
+import com.pulse.player.data.db.TrackAudioProfileEntity
+import com.pulse.player.data.errorlog.BreadcrumbRecorder
 import com.pulse.player.data.settings.DeviceDspRule
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.data.settings.SettingsStore
@@ -9,15 +12,20 @@ import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.AudioOutputDevice
 import com.pulse.player.playback.PlaybackEngine
 import com.pulse.player.playback.PlayerController
+import com.pulse.player.playback.TrackAudioProfileCodec
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ResolvedDeviceDspAction(
     val profileToApply: SoundProfile? = null,
@@ -65,6 +73,7 @@ data class ResolvedDeviceDspPlan(
 )
 
 class PlaybackFxCoordinator(
+    private val db: PulseDb,
     private val settings: SettingsStore,
     private val player: PlayerController,
     private val scope: CoroutineScope,
@@ -198,6 +207,7 @@ class PlaybackFxCoordinator(
     }
 
     fun applySoundProfile(profile: SoundProfile) = scope.launch {
+        BreadcrumbRecorder.record("Applied sound profile")
         applySoundProfileInternal(profile, silent = false)
     }
 
@@ -313,6 +323,43 @@ class PlaybackFxCoordinator(
 
     fun setAutoResumeOnDeviceConnect(enabled: Boolean) = scope.launch {
         settings.setAutoResumeOnDeviceConnect(enabled)
+    }
+
+    fun observeTrackAudioProfile(trackId: String?): Flow<TrackAudioProfileEntity?> =
+        if (trackId.isNullOrBlank()) flowOf(null) else db.trackAudioProfiles().observe(trackId)
+
+    fun saveTrackAudioProfile(trackId: String, gainDb: Float, includeCurrentEq: Boolean) = scope.launch {
+        if (trackId.isBlank()) return@launch
+        val ps = player.state.value
+        val speed = ps.speed.coerceIn(0.5f, 2.0f)
+        val pitchSemi = ps.pitchSemitones.coerceIn(-6f, 6f)
+        val safeGain = gainDb.coerceIn(-6f, 6f)
+        val eqBands = if (includeCurrentEq) AudioFx.currentBandLevels() else emptyList()
+        val presetId = if (includeCurrentEq && eqBands.any { it != 0 }) activeSoundProfileId.value else ""
+        if (!TrackAudioProfileCodec.hasCustomSettings(speed, pitchSemi, safeGain, eqBands, presetId)) {
+            withContext(Dispatchers.IO) { db.trackAudioProfiles().remove(trackId) }
+            PlaybackEngine.refreshTrackAudioProfile(trackId)
+            onSnackbar("Reset track audio profile to default")
+            return@launch
+        }
+        val entity = TrackAudioProfileEntity(
+            trackId = trackId,
+            speed = speed,
+            pitchSemitones = pitchSemi,
+            gainDb = safeGain,
+            eqJson = TrackAudioProfileCodec.encodeEqBands(eqBands),
+            presetId = presetId
+        )
+        withContext(Dispatchers.IO) { db.trackAudioProfiles().upsert(entity) }
+        PlaybackEngine.refreshTrackAudioProfile(trackId)
+        onSnackbar("Saved sound profile for this track (${TrackAudioProfileCodec.formatSummary(entity)})")
+    }
+
+    fun clearTrackAudioProfile(trackId: String) = scope.launch {
+        if (trackId.isBlank()) return@launch
+        withContext(Dispatchers.IO) { db.trackAudioProfiles().remove(trackId) }
+        PlaybackEngine.refreshTrackAudioProfile(trackId)
+        onSnackbar("Cleared track audio profile")
     }
 
     companion object {

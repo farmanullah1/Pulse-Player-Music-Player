@@ -134,7 +134,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(genres, key = { it.genre }) { g ->
+                                items(genres, key = { it.genre }, contentType = { "genre_chip" }) { g ->
                                     AssistChip(
                                         onClick = { vm.go(Screen.Detail("genre", g.genre)) },
                                         label = { Text("${g.genre} · ${g.trackCount}", maxLines = 1) },
@@ -156,7 +156,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(decades, key = { it.decade }) { d ->
+                                items(decades, key = { it.decade }, contentType = { "decade_chip" }) { d ->
                                     AssistChip(
                                         onClick = { vm.go(Screen.Detail("decade", d.decade.toString())) },
                                         label = { Text("${d.label} · ${d.trackCount}", maxLines = 1) },

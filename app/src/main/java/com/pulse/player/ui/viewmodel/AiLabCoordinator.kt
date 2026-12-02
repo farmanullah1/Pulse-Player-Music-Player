@@ -40,6 +40,11 @@ class AiLabCoordinator(
     fun transcribeTrack(track: Track, customPrompt: String? = null) = scope.launch {
         transcriptionState.value = TranscriptionState.Transcribing("Transcribing '${track.title}'...")
         val apiKey = settings.effectiveGeminiApiKey()
+        runCatching {
+            app.cacheDir.listFiles { f -> f.name.startsWith("track_transcribe_") }?.forEach { old ->
+                if (System.currentTimeMillis() - old.lastModified() > 30 * 60_000L) old.delete()
+            }
+        }
         val tempFile = File(app.cacheDir, "track_transcribe_${System.currentTimeMillis()}.mp3")
         val copied = runCatching {
             app.contentResolver.openInputStream(Uri.parse(track.uri))?.use { input ->
@@ -48,6 +53,7 @@ class AiLabCoordinator(
             tempFile.exists() && tempFile.length() > 0
         }.getOrDefault(false)
         if (!copied) {
+            runCatching { tempFile.delete() }
             val msg = "Unable to read audio file for ${track.title}."
             transcriptionState.value = TranscriptionState.Error(msg)
             ErrorDispatcher.post(ErrorCategory.STORAGE, "Audio Read Failed", msg)
@@ -57,6 +63,7 @@ class AiLabCoordinator(
         if (res.isSuccess) {
             transcriptionState.value = TranscriptionState.Success(res.getOrThrow(), tempFile)
         } else {
+            runCatching { tempFile.delete() }
             val ex = res.exceptionOrNull()
             val msg = ex?.message ?: "Transcription failed"
             transcriptionState.value = TranscriptionState.Error(msg)

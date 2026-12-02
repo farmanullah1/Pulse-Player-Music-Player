@@ -65,12 +65,18 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.formatDurationLabel
+import com.pulse.player.ui.components.formatSeekAccessibilityDescription
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun DrivingModeOverlay(vm: MainViewModel) {
@@ -86,9 +92,9 @@ fun DrivingModeOverlay(vm: MainViewModel) {
     }
 
     val ps by vm.player.state.collectAsStateWithLifecycle()
-    val position by vm.player.position.collectAsStateWithLifecycle()
     val isFavorite by vm.isCurrentFavorite.collectAsStateWithLifecycle()
     val keepScreenOn by vm.drivingKeepScreenOn.collectAsStateWithLifecycle()
+    val reducedMotion = LocalReducedMotion.current
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
@@ -103,12 +109,6 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
-    }
-
-    val progress = if (ps.durationMs > 0L) {
-        (position.toFloat() / ps.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
     }
 
     Surface(
@@ -139,7 +139,7 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it },
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = if (isCompactHeight) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween
             ) {
                 // Top Bar
                 Row(
@@ -207,7 +207,7 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.basicMarquee()
+                                modifier = if (reducedMotion) Modifier else Modifier.basicMarquee()
                             )
                             Text(
                                 text = ps.artist.ifBlank { "Unknown artist" },
@@ -266,62 +266,10 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                 }
 
                 // High-contrast progress bar (active + buffered) + timestamps
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val primaryCol = MaterialTheme.colorScheme.primary
-                    val bufferedCol = primaryCol.copy(alpha = 0.35f)
-                    val trackCol = MaterialTheme.colorScheme.surfaceContainerHighest
-                    val bufferedFrac = ps.bufferedFraction
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                    ) {
-                        val radius = CornerRadius(size.height / 2f, size.height / 2f)
-                        drawRoundRect(
-                            color = trackCol,
-                            size = size,
-                            cornerRadius = radius
-                        )
-                        val bufW = (size.width * maxOf(progress, bufferedFrac)).coerceIn(0f, size.width)
-                        if (bufW > 0f && ps.durationMs > 0L) {
-                            drawRoundRect(
-                                color = bufferedCol,
-                                topLeft = Offset.Zero,
-                                size = Size(bufW, size.height),
-                                cornerRadius = radius
-                            )
-                        }
-                        val actW = (size.width * progress).coerceIn(0f, size.width)
-                        if (actW > 0f) {
-                            drawRoundRect(
-                                color = primaryCol,
-                                topLeft = Offset.Zero,
-                                size = Size(actW, size.height),
-                                cornerRadius = radius
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (ps.durationMs > 0L) formatTime(position) else "--:--",
-                            style = MaterialTheme.typography.titleMedium.merge(TabularMono),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = formatDurationLabel(ps.durationMs),
-                            style = MaterialTheme.typography.titleMedium.merge(TabularMono),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                DrivingModeProgressSection(
+                    ps = ps,
+                    posFlow = vm.player.position
+                )
 
                 // Oversized high-contrast controls (>= 72.dp targets)
                 Row(
@@ -457,6 +405,80 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DrivingModeProgressSection(
+    ps: PlaybackUiState,
+    posFlow: StateFlow<Long>
+) {
+    val position by posFlow.collectAsStateWithLifecycle()
+    val progress = if (ps.durationMs > 0L) {
+        (position.toFloat() / ps.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val a11yDescription = remember(position, ps.durationMs) {
+        formatSeekAccessibilityDescription(position, ps.durationMs)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { contentDescription = a11yDescription },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val primaryCol = MaterialTheme.colorScheme.primary
+        val bufferedCol = primaryCol.copy(alpha = 0.35f)
+        val trackCol = MaterialTheme.colorScheme.surfaceContainerHighest
+        val bufferedFrac = ps.bufferedFraction
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+        ) {
+            val radius = CornerRadius(size.height / 2f, size.height / 2f)
+            drawRoundRect(
+                color = trackCol,
+                size = size,
+                cornerRadius = radius
+            )
+            val bufW = (size.width * maxOf(progress, bufferedFrac)).coerceIn(0f, size.width)
+            if (bufW > 0f && ps.durationMs > 0L) {
+                drawRoundRect(
+                    color = bufferedCol,
+                    topLeft = Offset.Zero,
+                    size = Size(bufW, size.height),
+                    cornerRadius = radius
+                )
+            }
+            val actW = (size.width * progress).coerceIn(0f, size.width)
+            if (actW > 0f) {
+                drawRoundRect(
+                    color = primaryCol,
+                    topLeft = Offset.Zero,
+                    size = Size(actW, size.height),
+                    cornerRadius = radius
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (ps.durationMs > 0L) formatTime(position) else "--:--",
+                style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = formatDurationLabel(ps.durationMs),
+                style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -20,6 +20,10 @@ import com.pulse.player.data.backup.ArchiveBackupService
 import com.pulse.player.data.backup.ArchiveRestoreService
 import com.pulse.player.net.NetworkGateway
 import com.pulse.player.net.NetworkGatewayFactory
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
+import com.pulse.player.data.waveform.WaveformRepository
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,11 +48,26 @@ open class PulseApp : Application() {
         private set
     lateinit var networkGateway: NetworkGateway
         private set
+    lateinit var waveforms: WaveformRepository
+        private set
 
     lateinit var mediaStoreObserver: MediaStoreContentObserver
         private set
 
-    private val appInitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val backgroundExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("PulseApp", "Uncaught background coroutine exception", throwable)
+        runCatching {
+            ErrorLogStore.recordThrowable(
+                category = ErrorCategory.GENERAL,
+                title = "Uncaught Background Error",
+                message = throwable.message ?: throwable::class.java.simpleName,
+                throwable = throwable,
+                severity = ErrorSeverity.ERROR
+            )
+        }
+    }
+
+    private val appInitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundExceptionHandler)
 
     override fun onCreate() {
         super.onCreate()
@@ -79,6 +98,7 @@ open class PulseApp : Application() {
             .build()
         settings = SettingsStore(this)
         networkGateway = NetworkGatewayFactory.create(this, settings)
+        waveforms = WaveformRepository(this, db.waveforms())
         scanner = LibraryScanner(this, db, settings)
         player = PlayerController(this)
         favoritesRepo = com.pulse.player.data.favorites.FavoritesRepository(this, db)
@@ -99,6 +119,7 @@ open class PulseApp : Application() {
         super.onTrimMemory(level)
         ArtworkLoader.trim(level)
         com.pulse.player.ui.theme.immersive.BlurCache.clear()
+        if (::waveforms.isInitialized) waveforms.clearMemoryCache()
     }
 }
 

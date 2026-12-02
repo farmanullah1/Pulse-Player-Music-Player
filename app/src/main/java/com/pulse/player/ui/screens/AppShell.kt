@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -56,6 +58,7 @@ import com.pulse.player.ui.components.AudioControlsSheet
 import com.pulse.player.ui.components.BatchTagEditorSheet
 import com.pulse.player.ui.components.DiagnosticsDialog
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
+import com.pulse.player.ui.components.LocalTrackWaveformPeaks
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.components.OutputRouteSheet
 import com.pulse.player.ui.components.PlayerLayoutBottomSheet
@@ -88,9 +91,17 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val diagnosticsOpen by vm.diagnosticsOpen.collectAsStateWithLifecycle()
+    val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
+    val trackWaveform by vm.currentTrackWaveform.collectAsStateWithLifecycle()
     val crashRecords by vm.crashRecords.collectAsStateWithLifecycle()
     val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
     val pendingRecoveryCrash by vm.pendingRecoveryCrash.collectAsStateWithLifecycle()
+    val unresolvedErrorCount = remember(errorLogEntries) {
+        errorLogEntries.count { it.status.isUnresolved }
+    }
+    val fatalErrorCount = remember(errorLogEntries) {
+        errorLogEntries.count { it.isFatal && it.status.isUnresolved }
+    }
     val navForward by vm.navForward.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
     val clipboard = LocalClipboardManager.current
@@ -157,6 +168,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     AppBackground(themeMode, wallpaperPath = wallpaperPath) {
+        CompositionLocalProvider(LocalTrackWaveformPeaks provides trackWaveform) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val dockNowPlaying = dock && ps.mediaId != null && (screen !is Screen.Detail || maxWidth >= 1120.dp)
             val hasMiniPlayer = ps.mediaId != null && !dockNowPlaying
@@ -180,8 +192,8 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         excludedFolderCount = excludedFolders.size,
                                         hiddenFavoriteCount = hiddenFavorites.size,
                                         recycleBinCount = recycleBinCount,
-                                        crashCount = crashRecords.size,
-                                        errorCount = recentErrors.size,
+                                        crashCount = fatalErrorCount,
+                                        errorCount = unresolvedErrorCount,
                                         onThemeMode = vm::setThemeMode,
                                         onSelectHomeTab = { tab ->
                                             vm.selectHomeTab(tab)
@@ -227,6 +239,8 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         Screen.Duplicates -> DuplicatesScreen(vm)
                                         Screen.ExcludedFolders -> ExcludedFoldersScreen(vm)
                                         Screen.RecycleBin -> RecycleBinScreen(vm)
+                                        Screen.ErrorLog -> ErrorLogScreen(vm)
+                                        Screen.ListeningHistory -> ListeningHistoryScreen(vm)
                                         Screen.Transcribe -> TranscribeScreen(vm)
                                         Screen.GenerateMusic -> GenerateMusicScreen(vm)
                                         Screen.Customize -> PlayerCustomizeScreen(vm)
@@ -275,7 +289,11 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                         }
                     }
 
-                    if (hasMiniPlayer) {
+                    AnimatedVisibility(
+                        visible = hasMiniPlayer,
+                        enter = if (reducedMotion) fadeIn(tween(100)) else expandVertically(tween(220)) + fadeIn(tween(180)),
+                        exit = if (reducedMotion) fadeOut(tween(100)) else shrinkVertically(tween(200)) + fadeOut(tween(160))
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxWidth()
@@ -410,6 +428,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         }
         if (onboardingCompleted == false) {
             OnboardingOverlay(vm)
+        }
         }
     }
 }

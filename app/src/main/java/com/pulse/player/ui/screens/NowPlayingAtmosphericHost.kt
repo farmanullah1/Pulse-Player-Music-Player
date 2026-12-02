@@ -1,7 +1,9 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Equalizer
@@ -34,11 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.HeartButton
+import com.pulse.player.ui.components.PlaybackErrorBanner
 import com.pulse.player.ui.components.formatDurationLabel
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.screens.layouts.AtmosphericQueuePlayerLayout
 import com.pulse.player.ui.screens.layouts.AtmosphericQueueUiState
 import com.pulse.player.ui.screens.layouts.Track as QueueTrack
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
 
 @Composable
@@ -180,48 +186,83 @@ fun NowPlayingPanel(vm: MainViewModel, modifier: Modifier = Modifier) {
     val fav by vm.isCurrentFavorite.collectAsStateWithLifecycle()
     val artworkAccent by vm.artworkAccent.collectAsStateWithLifecycle()
     val seekStyle by vm.seekStyle.collectAsStateWithLifecycle()
+    val reducedMotion = LocalReducedMotion.current
     val audioEffectsActive = s.speed != 1f || s.pitchSemitones != 0f || s.abLoopStartMs != null || s.abLoopEndMs != null
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Now Playing", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(24.dp))
-            Box(Modifier.weight(1f), Alignment.Center) { PlayerThemeHost(vm, s, artworkAccent) }
-            Spacer(Modifier.height(16.dp))
-            Text(s.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(s.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(16.dp))
-            SeekBar(
-                position = vm.player.position,
-                duration = s.durationMs,
-                isPlaying = s.isPlaying,
-                trackKey = s.mediaId ?: "default",
-                bufferedMs = s.bufferedMs,
-                enabled = s.canScrub,
-                seekStyle = seekStyle,
-                onSelectStyle = vm::setSeekStyle,
-                abStartFraction = abStartFrac,
-                abEndFraction = abEndFrac,
-                onSeek = vm.player::seekTo
-            )
-            Spacer(Modifier.height(8.dp))
-            TransportRow(s, vm.player)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                HeartButton(fav, { vm.toggleFavoriteCurrent() })
-                IconButton(onClick = { vm.openQueue() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = MaterialTheme.colorScheme.onSurface)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompactHeight = maxHeight < 580.dp
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it }
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Now Playing", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(20.dp))
+                Box(
+                    Modifier
+                        .then(if (isCompactHeight) Modifier.height(180.dp) else Modifier.weight(1f))
+                        .fillMaxWidth(),
+                    Alignment.Center
+                ) { PlayerThemeHost(vm, s, artworkAccent) }
+                s.trackError?.let { err ->
+                    Spacer(Modifier.height(10.dp))
+                    PlaybackErrorBanner(
+                        error = err,
+                        onRetry = vm.player::retry,
+                        onSkip = vm.player::skip
+                    )
                 }
-                IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                }
-                IconButton(onClick = { vm.go(Screen.Equalizer) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = s.title.ifBlank { "No track selected" },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (reducedMotion) Modifier else Modifier.basicMarquee()
+                )
+                Text(
+                    text = s.artist.ifBlank { "Unknown artist" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(16.dp))
+                SeekBar(
+                    position = vm.player.position,
+                    duration = s.durationMs,
+                    isPlaying = s.isPlaying,
+                    trackKey = s.mediaId ?: "default",
+                    bufferedMs = s.bufferedMs,
+                    enabled = s.canScrub,
+                    seekStyle = seekStyle,
+                    onSelectStyle = vm::setSeekStyle,
+                    abStartFraction = abStartFrac,
+                    abEndFraction = abEndFrac,
+                    onSeek = vm.player::seekTo
+                )
+                Spacer(Modifier.height(8.dp))
+                TransportRow(s, vm.player)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    HeartButton(fav, { vm.toggleFavoriteCurrent() })
+                    IconButton(onClick = { vm.openQueue() }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    IconButton(onClick = { vm.go(Screen.Equalizer) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         }

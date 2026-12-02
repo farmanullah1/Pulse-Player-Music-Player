@@ -75,10 +75,13 @@ fun SettingsScreen(vm: MainViewModel) {
     val drivingKeepScreenOn by vm.drivingKeepScreenOn.collectAsStateWithLifecycle()
     val crashRecords by vm.crashRecords.collectAsStateWithLifecycle()
     val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
+    val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
     val splitMultiArtists by vm.splitMultiArtists.collectAsStateWithLifecycle()
     val artistSplitExceptions by vm.artistSplitExceptions.collectAsStateWithLifecycle()
     val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
     val recycleBinBytes by vm.recycleBinBytes.collectAsStateWithLifecycle()
+    val minDurationSec by vm.minDurationSec.collectAsStateWithLifecycle()
+    val minFileSizeKb by vm.minFileSizeKb.collectAsStateWithLifecycle()
 
     var inputKey by remember { mutableStateOf("") }
     val searchQuery by vm.settingsSearchQuery.collectAsStateWithLifecycle()
@@ -123,7 +126,8 @@ fun SettingsScreen(vm: MainViewModel) {
         SettingsCategory.LIBRARY,
         "library", "rescan", "scan", "folder", "music folder", "sd card",
         "excluded folders", "duplicate", "duplicates", "artist", "split", "exceptions",
-        "recycle", "recycle bin", "trash", "bin", "delete", "restore", "cleanup"
+        "recycle", "recycle bin", "trash", "bin", "delete", "restore", "cleanup",
+        "duration", "minimum duration", "short clips", "file size", "minimum size", "filter"
     )
     val showPlayback = matchesSection(
         SettingsCategory.PLAYBACK,
@@ -132,7 +136,11 @@ fun SettingsScreen(vm: MainViewModel) {
         "stop after current track", "skip silence", "replaygain", "loudness", "preamp", "analyze",
         "bluetooth", "headset", "device profile", "auto-resume", "bookmarks", "limiter", "mono", "balance"
     )
-    val showRecap = matchesSection(SettingsCategory.TOOLS, "history", "statistics", "stats", "recap", "listening time", "top tracks")
+    val showRecap = matchesSection(
+        SettingsCategory.TOOLS,
+        "history", "statistics", "stats", "recap", "listening time", "top tracks",
+        "import", "spotify", "last.fm", "listenbrainz", "youtube", "scrobble", "edit history", "manual"
+    )
     val showBackup = matchesSection(SettingsCategory.TOOLS, "backup", "transfer", "restore", "favourites", "favorites", "export", "import")
     val showWidgets = matchesSection(SettingsCategory.TOOLS, "widget", "widgets", "home screen widget")
     val showStudio = matchesSection(SettingsCategory.TOOLS, "voice", "lyrics", "transcribe", "music studio", "api key", "gemini")
@@ -286,6 +294,9 @@ fun SettingsScreen(vm: MainViewModel) {
                             recycleBinBytes = recycleBinBytes,
                             splitMultiArtists = splitMultiArtists,
                             artistSplitExceptionsCount = artistSplitExceptions.size,
+                            minDurationSec = minDurationSec,
+                            minFileSizeKb = minFileSizeKb,
+                            chipColors = chipColors,
                             onPickSafFolder = { safLauncher.launch(null) },
                             onOpenExceptionsDialog = { showExceptionsDialog = true }
                         )
@@ -328,6 +339,7 @@ fun SettingsScreen(vm: MainViewModel) {
                             onInputKeyChange = { inputKey = it },
                             crashRecords = crashRecords,
                             recentErrors = recentErrors,
+                            errorLogEntries = errorLogEntries,
                             missingCount = missingCount,
                             onOpenCleanDialog = { showCleanConfirmDialog = true }
                         )

@@ -80,8 +80,13 @@ fun ForYouScreen(vm: MainViewModel) {
     val sectionOrder by vm.forYouSectionOrder.collectAsStateWithLifecycle()
     val hiddenSections by vm.hiddenForYouSections.collectAsStateWithLifecycle()
     val missingCount by vm.missingCount.collectAsStateWithLifecycle()
-    val crashRecords by vm.crashRecords.collectAsStateWithLifecycle()
-    val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
+    val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
+    val unresolvedErrorCount = remember(errorLogEntries) {
+        errorLogEntries.count { !it.isFatal && it.status.isUnresolved }
+    }
+    val unresolvedFatalCount = remember(errorLogEntries) {
+        errorLogEntries.count { it.isFatal && it.status.isUnresolved }
+    }
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
@@ -175,13 +180,13 @@ fun ForYouScreen(vm: MainViewModel) {
                     favoriteCount = favCount,
                     todayMinutes = today,
                     streakDays = streak,
-                    crashCount = crashRecords.size,
-                    errorCount = recentErrors.size,
+                    crashCount = unresolvedFatalCount,
+                    errorCount = unresolvedErrorCount,
                     missingCount = missingCount,
                     excludedCount = excludedFolders.size,
                     hiddenFavCount = hiddenFavorites.size,
                     onOpenCrashLogs = { vm.openCrashLogs() },
-                    onOpenDiagnostics = { vm.openDiagnostics() },
+                    onOpenDiagnostics = { vm.openErrorLog() },
                     onOpenMissing = {
                         vm.showMissing.value = true
                         vm.selectHomeTab("Songs")
@@ -326,7 +331,7 @@ fun ForYouScreen(vm: MainViewModel) {
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(recent, key = { it.id }) { t ->
+                            items(recent, key = { it.id }, contentType = { "recent_track" }) { t ->
                                 SquareCard(t, 132.dp) {
                                     vm.playQueue(recent, recent.indexOf(t))
                                 }
@@ -345,7 +350,7 @@ fun ForYouScreen(vm: MainViewModel) {
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            items(top, key = { it.id }) { t ->
+                            items(top, key = { it.id }, contentType = { "top_pick_track" }) { t ->
                                 SquareCard(t, 168.dp) {
                                     vm.playQueue(top, top.indexOf(t))
                                 }

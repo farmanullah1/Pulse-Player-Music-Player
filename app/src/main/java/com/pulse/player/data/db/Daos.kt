@@ -51,14 +51,22 @@ interface TrackDao {
             "AND m.sizeBytes = t.sizeBytes AND m.normTitle = t.normTitle AND ABS(m.durationMs - t.durationMs) < 2000))"
     }
 
-    @Query("SELECT (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM favorites) + (SELECT COUNT(*) FROM recycle_bin)")
-    fun observeTracksFavRecycleTick(): Flow<Int>
+    @Query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || ':' || (SELECT COALESCE(MAX(dateModifiedMs), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites) || '#' || " +
+        "(SELECT COUNT(*) FROM recycle_bin) || ':' || (SELECT COALESCE(MAX(trashedAtMs), 0) FROM recycle_bin)"
+    )
+    fun observeTracksFavRecycleTick(): Flow<String>
 
     @Query(
-        "SELECT (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM favorites) + " +
-        "(SELECT COUNT(*) FROM recycle_bin) + (SELECT COUNT(*) FROM play_events)"
+        "SELECT " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites) || '#' || " +
+        "(SELECT COUNT(*) FROM recycle_bin) || ':' || (SELECT COALESCE(MAX(trashedAtMs), 0) FROM recycle_bin) || '#' || " +
+        "(SELECT COUNT(*) FROM play_events) || ':' || (SELECT COALESCE(MAX(playedAtMs), 0) FROM play_events)"
     )
-    fun observeTracksStatsTick(): Flow<Int>
+    fun observeTracksStatsTick(): Flow<String>
 
     @Query(
         "SELECT $SUMMARY_COLS, (f.trackId IS NOT NULL) AS isFavorite " +
@@ -441,8 +449,13 @@ interface ScanDao {
 
 @Dao
 interface FavoriteDao {
-    @Query("SELECT (SELECT COUNT(*) FROM favorites) + (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM recycle_bin)")
-    fun observeFavoritesTick(): Flow<Int>
+    @Query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites) || '#' || " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM recycle_bin) || ':' || (SELECT COALESCE(MAX(trashedAtMs), 0) FROM recycle_bin)"
+    )
+    fun observeFavoritesTick(): Flow<String>
 
     @Query("SELECT f.trackId FROM favorites f WHERE NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = f.trackId)")
     fun observeIds(): Flow<List<String>>
@@ -512,8 +525,13 @@ interface FavoriteDao {
 
 @Dao
 interface RecycleBinDao {
-    @Query("SELECT (SELECT COUNT(*) FROM recycle_bin) + (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM favorites)")
-    fun observeRecycleTick(): Flow<Int>
+    @Query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM recycle_bin) || ':' || (SELECT COALESCE(MAX(trashedAtMs), 0) FROM recycle_bin) || '#' || " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites)"
+    )
+    fun observeRecycleTick(): Flow<String>
 
     @Query(
         "SELECT ${TrackDao.SUMMARY_COLS}, (f.trackId IS NOT NULL) AS isFavorite, " +

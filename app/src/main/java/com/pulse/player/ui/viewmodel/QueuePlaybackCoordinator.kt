@@ -3,6 +3,8 @@ package com.pulse.player.ui.viewmodel
 import android.net.Uri
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackWithFav
+import com.pulse.player.data.errorlog.BreadcrumbRecorder
+import com.pulse.player.data.waveform.WaveformRepository
 import com.pulse.player.library.FolderTreeBuilder
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.Track
@@ -11,12 +13,16 @@ import com.pulse.player.system.LauncherShortcutAction
 import com.pulse.player.ui.theme.immersive.QueueItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -25,6 +31,7 @@ import kotlin.random.Random
 class QueuePlaybackCoordinator(
     private val db: PulseDb,
     private val player: PlayerController,
+    private val waveformRepository: WaveformRepository,
     private val tracks: StateFlow<List<Track>>,
     private val neverPlayed: StateFlow<List<Track>>,
     private val selected: StateFlow<Set<String>>,
@@ -37,6 +44,30 @@ class QueuePlaybackCoordinator(
     private val onSnackbarAction: (SnackbarActionEvent) -> Unit,
     private val onOpenNowPlaying: () -> Unit
 ) {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val currentTrackWaveform: StateFlow<Pair<String, FloatArray>?> = combine(
+        player.state.map { it.mediaId to it.artworkUri }.distinctUntilChanged(),
+        player.queue,
+        tracks
+    ) { (mediaId, artUri), queueList, allTracks ->
+        val id = mediaId ?: return@combine null
+        val uri = allTracks.firstOrNull { it.id == id }?.uri
+            ?: queueList.firstOrNull { it.id == id }?.uri
+            ?: artUri
+            ?: return@combine null
+        id to uri
+    }.distinctUntilChanged()
+        .transformLatest { target ->
+            emit(null)
+            if (target != null) {
+                val peaks = waveformRepository.getOrExtract(target.first, target.second)
+                if (peaks != null) {
+                    emit(target.first to peaks)
+                }
+            }
+        }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
     val queueItems: StateFlow<List<QueueItem>> = player.queue.map { list ->
         list.map {
             QueueItem(
@@ -58,6 +89,7 @@ class QueuePlaybackCoordinator(
     fun skip() = player.skip()
 
     fun playQueue(list: List<Track>, startIndex: Int, shuffle: Boolean = false) {
+        BreadcrumbRecorder.record(if (shuffle) "Started shuffled queue playback" else "Started queue playback")
         player.playQueue(list, startIndex, shuffle)
     }
 
@@ -65,6 +97,7 @@ class QueuePlaybackCoordinator(
     fun addToQueue(t: Track) { player.addToQueue(t) }
 
     fun playExternal(uri: Uri) {
+        BreadcrumbRecorder.record("Opened external audio item")
         player.playExternal(uri)
         onOpenNowPlaying()
     }

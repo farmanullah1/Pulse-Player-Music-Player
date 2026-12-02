@@ -38,8 +38,13 @@ interface TrackMetaDao {
     @Query("SELECT * FROM track_meta")
     suspend fun allOnce(): List<TrackMetaEntity>
 
-    @Query("SELECT (SELECT COUNT(*) FROM track_meta) + (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM favorites)")
-    fun observeRatedTick(): Flow<Int>
+    @Query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM track_meta) || ':' || (SELECT COALESCE(SUM(rating), 0) FROM track_meta) || '#' || " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites)"
+    )
+    fun observeRatedTick(): Flow<String>
 
     @Query(
         "SELECT ${TrackDao.SUMMARY_COLS}, (f.trackId IS NOT NULL) AS isFavorite " +
@@ -79,8 +84,13 @@ interface TrackTagDao {
     @Query("DELETE FROM track_tags WHERE trackId = :id")
     suspend fun removeAll(id: String)
 
-    @Query("SELECT (SELECT COUNT(*) FROM track_tags WHERE tag = :tag) + (SELECT COUNT(*) FROM tracks) + (SELECT COUNT(*) FROM favorites)")
-    fun observeTagTracksTick(tag: String): Flow<Int>
+    @Query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM track_tags WHERE tag = :tag) || ':' || (SELECT COUNT(*) FROM track_tags) || '#' || " +
+        "(SELECT COUNT(*) FROM tracks) || ':' || (SELECT COALESCE(SUM(available), 0) FROM tracks) || '#' || " +
+        "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites)"
+    )
+    fun observeTagTracksTick(tag: String): Flow<String>
 
     @Query(
         "SELECT ${TrackDao.SUMMARY_COLS}, (f.trackId IS NOT NULL) AS isFavorite " +
@@ -230,4 +240,22 @@ interface BookmarkDao {
 
     @Query("DELETE FROM bookmarks WHERE trackId = :trackId")
     suspend fun removeAll(trackId: String)
+}
+
+@Dao
+interface TrackAudioProfileDao {
+    @Query("SELECT * FROM track_audio_profile WHERE trackId = :trackId")
+    fun observe(trackId: String): Flow<TrackAudioProfileEntity?>
+
+    @Query("SELECT * FROM track_audio_profile WHERE trackId = :trackId")
+    suspend fun byId(trackId: String): TrackAudioProfileEntity?
+
+    @Query("SELECT * FROM track_audio_profile")
+    suspend fun allOnce(): List<TrackAudioProfileEntity>
+
+    @Upsert
+    suspend fun upsert(profile: TrackAudioProfileEntity)
+
+    @Query("DELETE FROM track_audio_profile WHERE trackId = :trackId")
+    suspend fun remove(trackId: String)
 }

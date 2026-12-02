@@ -1,5 +1,7 @@
 package com.pulse.player.data
 
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.LogSanitizer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -37,14 +39,20 @@ object ErrorDispatcher {
     val events = _events.asSharedFlow()
 
     fun post(error: AppError) {
+        val sanitized = error.copy(
+            title = LogSanitizer.sanitizeSingleLine(error.title, 180),
+            message = LogSanitizer.sanitizeSingleLine(error.message, 800),
+            technicalDetails = error.technicalDetails?.let { LogSanitizer.sanitizeText(it, 24_000) }
+        )
         val current = _recentErrors.value.toMutableList()
-        current.add(0, error)
+        current.add(0, sanitized)
         if (current.size > MAX_LOG_SIZE) {
             current.removeAt(current.size - 1)
         }
         _recentErrors.value = current
-        _events.tryEmit(error)
+        _events.tryEmit(sanitized)
         CrashLogStore.persistErrors(current)
+        runCatching { ErrorLogStore.recordAppError(sanitized) }
     }
 
     fun post(

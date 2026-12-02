@@ -29,6 +29,27 @@
 - Verified both product flavors (`testOfflineDebugUnitTest` and `testFullDebugUnitTest`) pass with 0 failures.
 - Clean build succeeded via `compile_applet`.
 
+## Phase M15 — Stability, Seekbar Smoothness, Capabilities Hardening & Parity Wiring — 2026-12-01
+- **Phase 1 (Seekbar & Smoothness Audit)**: Enforced two-way seekbar binding with local drag lock (`SeekBarControls.kt`, `WaveformSeekBar.kt`), 500ms background-paused polling in `PlayerController`, `SeekPolicy` end clamping (`duration - 1ms`) & idempotency, floating tooltip + scaled thumb + haptic tick, adaptive `WindowSizeClass` / `NavSuite` sizing, `BackHandler` coverage, and `OverscrollEffect` / smooth motion adherence.
+- **Phase 2 (Runtime Hardening & Core Parity)**:
+  - Fixed `Capabilities.checkAudioFx()` HAL UUID verification (`SEC-03`) and wired live/standby capability checks into `DiagnosticsDialog`.
+  - Replaced additive integer `COUNT(*) + ...` Room invalidation ticks in `Daos.kt` and `MetadataAndFeatureDaos.kt` with non-cancelling composite `String` signatures.
+  - Wired `minDurationSec` and `minFileSizeKb` (`LIB-04`) end-to-end through `LibraryScanner`, `SafScanner`, `MediaStoreContentObserver`, `StorageReceiver`, `PlaylistAndScanCoordinator`, `SettingsStateCoordinator`, and `SettingsLibrarySection`.
+  - Implemented per-track sound profiles (`META-12`, `AUD-09`) via `TrackAudioProfileDao`, `TrackAudioProfileCodec`, baseline-restoring `PlaybackEngine`, `ReplayGainCalculator` trim composition, `PlaybackFxCoordinator`, and `AudioControlsSheet`.
+  - Added JVM unit tests (`CapabilitiesTest`, `TrackAudioProfileTest`) and verified `:app:compileDebugKotlin :app:testDebugUnitTest`.
+
+## Phase M16 — Error Log Diagnostics & Real PCM Waveform Pipeline (`VIS-07`) — 2026-12-01
+- **Offline Privacy-First Error Log**: Added `data/errorlog/` (`ErrorLogModels`, `LogSanitizer`, `CauseClassifier`, `BreadcrumbRecorder`, `ErrorLogStore`, `LogExporter`), `ErrorLogCoordinator`, `ErrorLogScreen`, and `ErrorLogDetailAndExportSheets`. Automatically captures fatal crashes (`CrashLogStore`), non-fatal runtime errors (`ErrorDispatcher`, `core.error.ErrorReporter`), and uncaught `PulseApp` background coroutine exceptions with PII/secret/path scrubbing, offline cause & severity classification, editable triage status/repro notes, and encrypted-free offline sharing/SAF export/clipboard copy. Wired into `DiagnosticsDialog` quick preview, Navigation Drawer, Settings, and `ForYouScreen` health summary.
+- **Real PCM Waveform Peaks Pipeline (`VIS-07`)**: Added `data/waveform/WaveformExtractor` (sparse-window `MediaExtractor` + `MediaCodec` PCM peak decoder, normalization, resampling, 68-byte binary blob format) and `WaveformRepository` (memory LRU, atomic `.tmp`+rename storage, Room `WaveformDao` index, `onTrimMemory` cleanup). Provided `LocalTrackWaveformPeaks` across `AppShell` so `WaveformSeekBar` smoothly morphs from deterministic placeholder bars to true track amplitude envelopes across all player layouts, with cache inspection/clearing in `DiagnosticsDialog`.
+- **Network & Cleanup Hardening**: Updated `FullNetworkGateway` to send API keys via `x-goog-api-key` header (instead of query parameters), enforce a `20 MB` inline transcription guard before reading bytes, and scrub key patterns from exception messages; `AiLabCoordinator` cleans up failed/stale transcription temp files.
+- **Verified Tests**: Added `LogSanitizerTest`, `CauseClassifierTest`, `ErrorLogStoreAndExporterTest`, and `WaveformExtractorAndRepositoryTest`.
+
+## Phase M9 — Listening History Manager & External Scrobble Importer (`HIST-01`, `HIST-13`, `NET-15`) — 2026-12-02
+- **Play Event Inspection & Editing (`HIST-01`)**: Extended `StatsDao` with origin-filtered history observation and individual/imported/full history deletion; added `HistoryCoordinator`, `ListeningHistoryScreen`, and `ManualPlayDialog` so users can inspect every play with origin pills (`LIVE`, `SPOTIFY`, `LAST.FM`, `LISTENBRAINZ`, `YOUTUBE`, `MANUAL`), log manual plays, or remove individual/bulk entries.
+- **Offline External Scrobble Importer (`HIST-13`, `NET-15`)**: Added `ExternalHistoryParser` supporting Spotify Classic (`StreamingHistory*.json`) & Extended (`endsong*.json`), Last.fm (RFC-4180 CSV & JSON), ListenBrainz (JSON & JSONL), and YouTube Music Takeout (`watch-history.json`) via zero-permission SAF `OpenDocument` selection with pre-import preview (`HistoryImportPreviewDialog`) and strict `HistoryWriter` (`C5`) writes.
+- **Live Recap & Navigation Integration**: Wired `Screen.ListeningHistory` into `AppShell`, `PulseDrawer`, `SettingsScreen` (`History & Statistics`), and `RecapScreen` (with `historyRefreshNonce` automatic recalculation).
+- **Verified Tests**: Added `ExternalHistoryParserTest` covering all 4 external formats, normalization, micro-skip filtering, and error cases.
+
 ## 1. Done
 - [x] Phase 0: Setup Spec Index & Temp Code
   - Created `docs/spec/SPEC_INDEX.md` mapping all 9 phases (Phase 0–8) to required files

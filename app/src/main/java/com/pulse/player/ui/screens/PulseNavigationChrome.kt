@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -257,6 +259,7 @@ fun PulseDrawer(
                     add(DrawerItemData("Custom Player Studio", Icons.Rounded.DashboardCustomize, Screen.Customize))
                     add(DrawerItemData("Skin Theme", Icons.Rounded.Palette, Screen.SkinTheme))
                     add(DrawerItemData("Monthly Recap", Icons.Rounded.History, Screen.Recap))
+                    add(DrawerItemData("Listening History", Icons.Rounded.UploadFile, Screen.ListeningHistory))
                     add(DrawerItemData("Backup & Transfer", Icons.Rounded.Backup, Screen.Backup))
                     if (BuildConfig.NETWORK_FEATURES_INCLUDED) {
                         add(DrawerItemData("Voice & Lyrics", Icons.Rounded.Mic, Screen.Transcribe))
@@ -271,7 +274,8 @@ fun PulseDrawer(
                 }
                 add(
                     "SYSTEM" to listOf(
-                        DrawerItemData("Diagnostics & Log", Icons.Rounded.Build, null, badge = diagnosticsBadge) { onDiagnostics() },
+                        DrawerItemData("Error Log", Icons.Rounded.BugReport, Screen.ErrorLog, badge = diagnosticsBadge),
+                        DrawerItemData("System Diagnostics", Icons.Rounded.Build, null) { onDiagnostics() },
                         DrawerItemData("Settings", Icons.Rounded.Settings, Screen.Settings)
                     )
                 )

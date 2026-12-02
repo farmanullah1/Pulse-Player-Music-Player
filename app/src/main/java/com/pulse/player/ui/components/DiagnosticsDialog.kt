@@ -1,26 +1,30 @@
 package com.pulse.player.ui.components
 
 import android.content.pm.PackageManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -33,7 +37,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +45,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,15 +58,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.BuildConfig
-import com.pulse.player.data.ErrorCategory
+import com.pulse.player.core.flags.Capabilities
+import com.pulse.player.core.flags.isUsable
+import com.pulse.player.data.errorlog.ErrorLogEntry
+import com.pulse.player.data.errorlog.ErrorSeverity
+import com.pulse.player.data.errorlog.ExportFormat
 import com.pulse.player.data.scan.audioPermission
 import com.pulse.player.ui.theme.LocalPulseTokens
+import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,16 +82,21 @@ fun DiagnosticsDialog(
     onDismiss: () -> Unit
 ) {
     val fxStatus by vm.fxStatus.collectAsStateWithLifecycle()
-    val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
-    val crashRecords by vm.crashRecords.collectAsStateWithLifecycle()
+    val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
     val missingCount by vm.missingCount.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val tokens = LocalPulseTokens.current
-    var selectedCategory by remember { mutableStateOf<ErrorCategory?>(null) }
+    val capabilities = remember(ctx) { Capabilities(ctx) }
 
-    val filteredErrors = remember(recentErrors, selectedCategory) {
-        if (selectedCategory == null) recentErrors else recentErrors.filter { it.category == selectedCategory }
+    val previewEntries = remember(errorLogEntries) { errorLogEntries.take(3) }
+    val unresolvedCount = remember(errorLogEntries) { errorLogEntries.count { it.status.isUnresolved } }
+    val fatalCount = remember(errorLogEntries) {
+        errorLogEntries.count { it.severity == ErrorSeverity.FATAL && it.status.isUnresolved }
+    }
+    var waveformCacheCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        waveformCacheCount = vm.waveformCacheCount()
     }
 
     val hasAudioPermission = ContextCompat.checkSelfPermission(
@@ -91,10 +104,7 @@ fun DiagnosticsDialog(
         audioPermission()
     ) == PackageManager.PERMISSION_GRANTED
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    DialogCompatWrapper(onDismiss = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -139,7 +149,7 @@ fun DiagnosticsDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Hardware status & error events",
+                                "Hardware status & error log preview",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -157,74 +167,77 @@ fun DiagnosticsDialog(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // 0. Crash Reports (Persistent uncaught crash log)
+                    // 0. Quick Error Log Preview (links directly to full ErrorLogScreen)
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.BugReport,
-                                    contentDescription = null,
-                                    tint = if (crashRecords.isNotEmpty()) tokens.error else tokens.success,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Crash Reports (${crashRecords.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            if (crashRecords.isNotEmpty()) {
-                                TextButton(onClick = vm::clearCrashLogs) {
-                                    Text("Clear Crashes", color = tokens.error, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-
-                    if (crashRecords.isEmpty()) {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.CheckCircle, null, tint = tokens.success, modifier = Modifier.size(22.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            if (unresolvedCount > 0) Icons.Rounded.BugReport else Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = if (fatalCount > 0 || unresolvedCount > 0) tokens.error else tokens.success,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
-                                            "No crashes recorded",
+                                            "Error Log Preview",
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        Text(
-                                            "Unexpected uncaught exceptions will be captured automatically here.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    }
+                                    BadgePill(
+                                        text = if (unresolvedCount > 0) "$unresolvedCount OPEN" else "HEALTHY",
+                                        color = if (unresolvedCount > 0) tokens.error else tokens.success
+                                    )
+                                }
+
+                                if (previewEntries.isEmpty()) {
+                                    Text(
+                                        "No crashes or runtime errors recorded. All logs are sanitized and kept strictly offline.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        previewEntries.forEach { entry ->
+                                            DiagnosticsPreviewRow(
+                                                entry = entry,
+                                                onClick = {
+                                                    onDismiss()
+                                                    vm.openErrorLogEntry(entry.id)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        }
-                    } else {
-                        items(crashRecords, key = { "crash_${it.signature}" }) { crash ->
-                            CrashRecordCard(
-                                crash = crash,
-                                onCopy = {
-                                    clipboard.setText(AnnotatedString(vm.formatCrashReport(crash)))
-                                    vm.snackbarMessage.value = "Crash report copied"
+
+                                OutlinedButton(
+                                    onClick = {
+                                        onDismiss()
+                                        vm.openErrorLog()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("diagnostics_open_error_log_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (errorLogEntries.isEmpty()) "Open Error Log"
+                                        else "Open Full Error Log (${errorLogEntries.size})"
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
 
@@ -241,16 +254,31 @@ fun DiagnosticsDialog(
                                     Text("Audio Hardware & DSP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 }
 
-                                HardwareStatusRow("Audio Session", if (fxStatus.sessionId > 0) "Session #${fxStatus.sessionId}" else "Idle / Standby", isOk = fxStatus.sessionId > 0)
-                                HardwareStatusRow("Hardware Equalizer", if (fxStatus.eqSupported) "Supported / Ready" else "Unsupported by audio HAL", isOk = fxStatus.eqSupported)
-                                HardwareStatusRow("Bass Boost Effect", if (fxStatus.bassSupported) "Supported / Ready" else "Unsupported", isOk = fxStatus.bassSupported)
-                                HardwareStatusRow("Virtualizer Effect", if (fxStatus.virtSupported) "Supported / Ready" else "Unsupported", isOk = fxStatus.virtSupported)
-                                HardwareStatusRow("Preset Reverb Effect", if (fxStatus.reverbSupported) "Supported / Ready" else "Unsupported", isOk = fxStatus.reverbSupported)
+                                val attached = fxStatus.sessionId > 0
+                                val eqOk = if (attached) fxStatus.eqSupported else capabilities.equalizerAvailable.isUsable
+                                val bassOk = if (attached) fxStatus.bassSupported else capabilities.bassBoostAvailable.isUsable
+                                val virtOk = if (attached) fxStatus.virtSupported else capabilities.virtualizerAvailable.isUsable
+                                val reverbOk = if (attached) fxStatus.reverbSupported else capabilities.reverbAvailable.isUsable
+
+                                HardwareStatusRow("Audio Session", if (attached) "Session #${fxStatus.sessionId}" else "Idle / Standby", isOk = attached)
+                                HardwareStatusRow(
+                                    "Hardware Equalizer",
+                                    when {
+                                        fxStatus.tenBandSupported -> "10-Band Ready"
+                                        attached && eqOk -> "Supported / Ready"
+                                        !attached && eqOk -> "Hardware ready (standby)"
+                                        else -> "Unsupported by audio HAL"
+                                    },
+                                    isOk = eqOk
+                                )
+                                HardwareStatusRow("Bass Boost Effect", if (attached && bassOk) "Supported / Ready" else if (bassOk) "Hardware ready (standby)" else "Unsupported by audio HAL", isOk = bassOk)
+                                HardwareStatusRow("Virtualizer Effect", if (attached && virtOk) "Supported / Ready" else if (virtOk) "Hardware ready (standby)" else "Unsupported by audio HAL", isOk = virtOk)
+                                HardwareStatusRow("Preset Reverb Effect", if (attached && reverbOk) "Supported / Ready" else if (reverbOk) "Hardware ready (standby)" else "Unsupported by audio HAL", isOk = reverbOk)
                             }
                         }
                     }
 
-                    // 2. Storage & Scanner
+                    // 2. Storage & Privacy
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -265,90 +293,26 @@ fun DiagnosticsDialog(
 
                                 HardwareStatusRow("Audio Permission", if (hasAudioPermission) "Granted" else "Missing", isOk = hasAudioPermission)
                                 HardwareStatusRow("Missing Tracks", if (missingCount == 0) "0 (Clean)" else "$missingCount unreachable", isOk = missingCount == 0)
-                                HardwareStatusRow("Network Policy", "100% Offline (Local library)", isOk = true)
-                            }
-                        }
-                    }
-
-                    // 3. Error Log
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Live Error Log (${filteredErrors.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                HardwareStatusRow(
+                                    "Waveform Cache",
+                                    if (waveformCacheCount == 0) "0 tracks · On-demand PCM" else "$waveformCacheCount tracks cached",
+                                    isOk = true
                                 )
-                                if (recentErrors.isNotEmpty()) {
-                                    TextButton(onClick = vm::clearErrorLog) {
-                                        Text("Clear Log", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                                HardwareStatusRow("Telemetry Policy", "Offline · PII Scrubbed", isOk = true)
+                                if (waveformCacheCount > 0) {
+                                    TextButton(
+                                        onClick = {
+                                            vm.clearWaveformCache { waveformCacheCount = 0 }
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.End)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("diagnostics_clear_waveform_cache")
+                                    ) {
+                                        Text("Clear Waveform Cache")
                                     }
                                 }
                             }
-                            if (recentErrors.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    FilterChip(
-                                        selected = selectedCategory == null,
-                                        onClick = { selectedCategory = null },
-                                        label = { Text("All (${recentErrors.size})") }
-                                    )
-                                    ErrorCategory.entries.forEach { cat ->
-                                        val count = recentErrors.count { it.category == cat }
-                                        if (count > 0) {
-                                            FilterChip(
-                                                selected = selectedCategory == cat,
-                                                onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                                                label = { Text("${cat.name} ($count)") }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (filteredErrors.isEmpty()) {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.CheckCircle, null, tint = tokens.success, modifier = Modifier.size(24.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            if (recentErrors.isEmpty()) "No errors recorded" else "No errors in this category",
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            if (recentErrors.isEmpty()) "All audio pipelines and database queries are healthy." else "Select All to inspect other recorded events.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        items(filteredErrors, key = { it.id }) { err ->
-                            ErrorItemCard(err)
                         }
                     }
                 }
@@ -361,30 +325,19 @@ fun DiagnosticsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (recentErrors.isNotEmpty() || crashRecords.isNotEmpty()) {
+                    if (errorLogEntries.isNotEmpty()) {
                         OutlinedButton(
                             onClick = {
-                                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                                 val report = buildString {
-                                    appendLine("Pulse Music Player v${BuildConfig.VERSION_NAME} Diagnostics Report")
+                                    appendLine("Pulse Music Player v${BuildConfig.VERSION_NAME} Diagnostics Summary")
                                     appendLine("Audio Permission: $hasAudioPermission | Missing Tracks: $missingCount | Session: ${fxStatus.sessionId}")
-                                    if (crashRecords.isNotEmpty()) {
-                                        appendLine("--- CRASH REPORTS (${crashRecords.size}) ---")
-                                        crashRecords.forEach { c ->
-                                            appendLine(vm.formatCrashReport(c))
-                                            appendLine()
-                                        }
-                                    }
-                                    appendLine("--- ERROR LOG (${filteredErrors.size}) ---")
-                                    filteredErrors.forEach { e ->
-                                        appendLine("[${fmt.format(Date(e.timestampMs))}] [${e.category.name}] ${e.title}: ${e.message}")
-                                        e.technicalDetails?.let { appendLine("  Details: ${it.take(300)}") }
-                                    }
+                                    appendLine()
+                                    appendLine(vm.formatErrorLogExport(errorLogEntries, ExportFormat.TXT, strictRedaction = true))
                                 }
                                 clipboard.setText(AnnotatedString(report))
-                                vm.snackbarMessage.value = "Diagnostics report copied"
+                                vm.snackbarMessage.value = "Sanitized diagnostics report copied"
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -394,7 +347,7 @@ fun DiagnosticsDialog(
                     if (missingCount > 0) {
                         OutlinedButton(
                             onClick = { vm.cleanMissingTracks() },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -403,7 +356,7 @@ fun DiagnosticsDialog(
                     }
                     Button(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -413,6 +366,83 @@ fun DiagnosticsDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DialogCompatWrapper(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        content = content
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DiagnosticsPreviewRow(
+    entry: ErrorLogEntry,
+    onClick: () -> Unit
+) {
+    val sevColor = errorSeverityColor(entry.severity)
+    val statColor = errorStatusColor(entry.status)
+    val timeStr = remember(entry.lastSeenMs) {
+        SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()).format(Date(entry.lastSeenMs))
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    BadgePill(entry.severity.label.uppercase(), sevColor)
+                    BadgePill(entry.likelyCause.label.uppercase(), MaterialTheme.colorScheme.secondary)
+                    BadgePill(entry.status.label.uppercase(), statColor)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = timeStr,
+                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = entry.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

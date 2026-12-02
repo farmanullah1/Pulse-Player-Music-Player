@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.playback.TrackAudioProfileCodec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlin.math.roundToInt
@@ -76,7 +79,12 @@ fun AudioControlsSheet(vm: MainViewModel) {
     val sleepFadeSec by vm.sleepFadeSec.collectAsStateWithLifecycle()
     val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarksFor(ps.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val trackProfile by vm.observeTrackAudioProfile(ps.mediaId).collectAsStateWithLifecycle(initialValue = null)
     var bookmarkLabel by remember { mutableStateOf("") }
+    var draftGainDb by remember(ps.mediaId, trackProfile) { mutableFloatStateOf(trackProfile?.gainDb ?: 0f) }
+    var includeCurrentEq by remember(ps.mediaId, trackProfile) {
+        mutableStateOf(trackProfile?.eqJson?.isNotBlank() ?: true)
+    }
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeAudioControls() },
@@ -265,6 +273,176 @@ fun AudioControlsSheet(vm: MainViewModel) {
                         checked = ps.pitchLocked,
                         onCheckedChange = { vm.player.setPitchLocked(it) }
                     )
+                }
+            }
+
+            ps.mediaId?.let { activeMediaId ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (trackProfile != null) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "Per-Track Sound Profile",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = trackProfile?.let(TrackAudioProfileCodec::formatSummary)
+                                            ?: "Save speed, pitch, gain & EQ for this track only",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (trackProfile != null) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (trackProfile != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "Active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Track Gain Trim",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (kotlin.math.abs(draftGainDb) < 0.05f) "0.0 dB" else "%+.1f dB".format(draftGainDb),
+                                style = MaterialTheme.typography.titleSmall.merge(TabularMono),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Slider(
+                            value = draftGainDb,
+                            onValueChange = { raw ->
+                                draftGainDb = ((raw * 2f).roundToInt() / 2f).coerceIn(-6f, 6f)
+                            },
+                            valueRange = -6f..6f,
+                            steps = 23,
+                            modifier = Modifier.testTag("track_profile_gain_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Include Active EQ Bands",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Restores global EQ automatically on next track",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = includeCurrentEq,
+                                onCheckedChange = { includeCurrentEq = it },
+                                modifier = Modifier.testTag("track_profile_include_eq_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { vm.saveTrackAudioProfile(activeMediaId, draftGainDb, includeCurrentEq) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("save_track_profile_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
+                                Text("Save to Track", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    draftGainDb = 0f
+                                    vm.clearTrackAudioProfile(activeMediaId)
+                                },
+                                enabled = trackProfile != null,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reset_track_profile_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Reset")
+                            }
+                        }
+                    }
                 }
             }
 

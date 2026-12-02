@@ -19,7 +19,9 @@ class StorageReceiver : BroadcastReceiver() {
             val app = context.app
             CoroutineScope(Dispatchers.IO).launch {
                 val excluded = app.settings.excludedFolders.first()
-                app.scanner.scanDevice(excluded)
+                val minDurMs = runCatching { app.settings.minDurationSec.first().coerceAtLeast(0) * 1000L }.getOrDefault(0L)
+                val minSizeBytes = runCatching { app.settings.minFileSizeKb.first().coerceAtLeast(0) * 1024L }.getOrDefault(0L)
+                app.scanner.scanDevice(excluded, minDurationMs = minDurMs, minSizeBytes = minSizeBytes)
             }
         }
     }

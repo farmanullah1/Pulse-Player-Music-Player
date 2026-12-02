@@ -53,6 +53,7 @@ abstract class PulseDb : RoomDatabase() {
     abstract fun waveforms(): WaveformDao
     abstract fun bookmarks(): BookmarkDao
     abstract fun recycleBin(): RecycleBinDao
+    abstract fun trackAudioProfiles(): TrackAudioProfileDao
 
     companion object {
 

@@ -73,7 +73,7 @@ import com.pulse.player.ui.viewmodel.MainViewModel
 @Composable
 fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeAddToPlaylist() },
@@ -92,10 +92,13 @@ fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Add to Playlist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                TextButton(onClick = {
-                    vm.closeAddToPlaylist()
-                    vm.createPlaylistOpen.value = true
-                }) {
+                TextButton(
+                    onClick = {
+                        vm.closeAddToPlaylist()
+                        vm.createPlaylistOpen.value = true
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("+ New", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -104,7 +107,7 @@ fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
                 Text("No playlists yet. Create one to start organizing.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(playlists, key = { it.id }) { p ->
+                    items(playlists, key = { it.id }, contentType = { "playlist_pick" }) { p ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -133,7 +136,7 @@ fun AddToPlaylistSheet(vm: MainViewModel, track: Track) {
 @Composable
 fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeBatchAddToPlaylist() },
@@ -157,10 +160,13 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = {
-                    vm.closeBatchAddToPlaylist()
-                    vm.createPlaylistOpen.value = true
-                }) {
+                TextButton(
+                    onClick = {
+                        vm.closeBatchAddToPlaylist()
+                        vm.createPlaylistOpen.value = true
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("+ New", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -173,7 +179,7 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
                 )
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(playlists, key = { it.id }) { p ->
+                    items(playlists, key = { it.id }, contentType = { "playlist_pick" }) { p ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -198,7 +204,7 @@ fun BatchAddToPlaylistSheet(vm: MainViewModel, trackIds: List<String>) {
 @Composable
 fun TrackMenuSheet(vm: MainViewModel, track: Track) {
     val ctx = LocalContext.current
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeTrackMenu() },
@@ -371,16 +377,28 @@ fun ImportPreviewDialog(vm: MainViewModel, preview: FavoritesRepository.Preview)
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Import Favourites", color = MaterialTheme.colorScheme.onSurface) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("File: ${preview.fileName}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text("Total items in file: ${preview.results.size}", color = MaterialTheme.colorScheme.onSurface)
                 Text("• Ready to match: $confidentCount", color = MaterialTheme.colorScheme.primary)
                 if (alreadyCount > 0) Text("• Already favourite: $alreadyCount", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (missingCount > 0) Text("• Not found on device: $missingCount", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f))
 
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = replace, onCheckedChange = { replace = it })
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { replace = !replace }
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = replace, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
                     Text("Replace existing favourites", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -410,7 +428,10 @@ fun SongDetailsDialog(track: Track, onDismiss: () -> Unit) {
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Song Details", color = MaterialTheme.colorScheme.onSurface) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text("Title: ${track.title}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("Artist: ${track.artist}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Album: ${track.album}", color = MaterialTheme.colorScheme.onSurfaceVariant)

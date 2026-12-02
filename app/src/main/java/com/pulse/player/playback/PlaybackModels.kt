@@ -126,7 +126,9 @@ data class PlaybackUiState(
     val error: String? = null,
     val trackError: ErrorPolicy.TrackError? = null,
     val queueNotice: String? = null,
-    val appliedReplayGainDb: Float = 0f
+    val appliedReplayGainDb: Float = 0f,
+    val hasTrackAudioProfile: Boolean = false,
+    val trackGainDb: Float = 0f
 ) {
     val artRef: com.pulse.player.data.scan.ArtRef?
         get() = artworkUri?.let { com.pulse.player.data.scan.ArtRef(mediaId ?: it, it, 0L) }

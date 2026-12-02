@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -27,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -80,12 +82,13 @@ fun RecapScreen(vm: MainViewModel) {
     val db = ctx.app.db
     val scope = rememberCoroutineScope()
     val streak by vm.streakDays.collectAsStateWithLifecycle()
+    val historyRefreshNonce by vm.historyRefreshNonce.collectAsStateWithLifecycle()
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var recap by remember { mutableStateOf<RecapData?>(null) }
     var loading by remember { mutableStateOf(true) }
     var sharingCard by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentMonth) {
+    LaunchedEffect(currentMonth, historyRefreshNonce) {
         loading = true
         withContext(Dispatchers.IO) {
             val zone = ZoneId.systemDefault()
@@ -128,7 +131,22 @@ fun RecapScreen(vm: MainViewModel) {
     val bottomInset = LocalBottomOverlayPadding.current
 
     Column(Modifier.fillMaxSize()) {
-        PulseTopBar(title = "Monthly Recap", onBack = vm::back)
+        PulseTopBar(
+            title = "Monthly Recap",
+            onBack = vm::back,
+            actions = {
+                IconButton(
+                    onClick = { vm.go(Screen.ListeningHistory) },
+                    modifier = Modifier.size(48.dp).testTag("recap_manage_history_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = "Manage & import listening history",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        )
 
         Row(
             Modifier
@@ -184,6 +202,19 @@ fun RecapScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    if (!loading) {
+                        OutlinedButton(
+                            onClick = { vm.go(Screen.ListeningHistory) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("recap_empty_manage_history_button")
+                        ) {
+                            Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Manage & Import History")
+                        }
+                    }
                 }
             }
         } else {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
@@ -50,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.pulse.player.BuildConfig
 import com.pulse.player.data.AppError
 import com.pulse.player.data.CrashRecord
+import com.pulse.player.data.errorlog.ErrorLogEntry
+import com.pulse.player.data.errorlog.ErrorSeverity
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.ui.theme.Skins
@@ -182,6 +186,9 @@ internal fun SettingsLibrarySection(
     recycleBinBytes: Long,
     splitMultiArtists: Boolean,
     artistSplitExceptionsCount: Int,
+    minDurationSec: Int,
+    minFileSizeKb: Int,
+    chipColors: SelectableChipColors,
     onPickSafFolder: () -> Unit,
     onOpenExceptionsDialog: () -> Unit
 ) {
@@ -263,6 +270,62 @@ internal fun SettingsLibrarySection(
             badge = if (artistSplitExceptionsCount > 0) "$artistSplitExceptionsCount" else null,
             onClick = onOpenExceptionsDialog
         )
+        SettingsRowDivider()
+        Text("Minimum Track Duration", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Hide short voice clips or sound effects shorter than this threshold during scans",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(0 to "Off", 15 to "15s", 30 to "30s", 60 to "60s").forEach { (sec, label) ->
+                val isSelected = minDurationSec == sec
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { vm.setMinDurationSec(sec) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("settings_min_dur_$sec"),
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    )
+                )
+            }
+        }
+        SettingsRowDivider()
+        Text("Minimum File Size", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Skip tiny audio files below this threshold during scans",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(0 to "Off", 100 to "100 KB", 500 to "500 KB", 1024 to "1 MB").forEach { (kb, label) ->
+                val isSelected = minFileSizeKb == kb
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { vm.setMinFileSizeKb(kb) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("settings_min_size_$kb"),
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -283,6 +346,7 @@ internal fun SettingsToolsAndSystemCards(
     onInputKeyChange: (String) -> Unit,
     crashRecords: List<CrashRecord>,
     recentErrors: List<AppError>,
+    errorLogEntries: List<ErrorLogEntry> = emptyList(),
     missingCount: Int,
     onOpenCleanDialog: () -> Unit
 ) {
@@ -296,6 +360,13 @@ internal fun SettingsToolsAndSystemCards(
                         subtitle = "View monthly listening recap, daily charts, genres & listening rhythm",
                         icon = Icons.Rounded.History
                     ) { vm.go(Screen.Recap) }
+                    SettingsRowDivider()
+                    SettingsActionRow(
+                        title = "Manage & Import History",
+                        subtitle = "View plays, log manual plays, or import Spotify, Last.fm, ListenBrainz & YouTube scrobbles",
+                        icon = Icons.Rounded.UploadFile,
+                        modifier = Modifier.testTag("settings_listening_history_row")
+                    ) { vm.go(Screen.ListeningHistory) }
                 }
             }
         }
@@ -430,16 +501,32 @@ internal fun SettingsToolsAndSystemCards(
             Column {
                 SettingsSectionHeader("System & Diagnostics")
                 SettingsSectionCard {
-                    val diagBadge = when {
+                    val unresolvedCount = errorLogEntries.count { it.status.isUnresolved }
+                    val hasFatal = errorLogEntries.any { it.severity == ErrorSeverity.FATAL && it.status.isUnresolved }
+                    val errorBadge = when {
+                        hasFatal -> "${unresolvedCount}!"
+                        unresolvedCount > 0 -> "$unresolvedCount"
                         crashRecords.isNotEmpty() -> "${crashRecords.size}!"
                         recentErrors.isNotEmpty() -> "${recentErrors.size}"
                         else -> null
                     }
                     SettingsActionRow(
-                        title = "Diagnostics & Error Log",
-                        subtitle = "Inspect audio hardware, crash logs, permissions & error events",
+                        title = "Error Log",
+                        subtitle = if (unresolvedCount > 0) {
+                            "$unresolvedCount open issue(s) · Filter, triage & export safely"
+                        } else {
+                            "Auto-captured crashes & non-fatal errors (offline & sanitized)"
+                        },
+                        icon = Icons.Rounded.BugReport,
+                        badge = errorBadge,
+                        modifier = Modifier.testTag("settings_error_log_row"),
+                        onClick = { vm.openErrorLog() }
+                    )
+                    SettingsRowDivider()
+                    SettingsActionRow(
+                        title = "System Diagnostics",
+                        subtitle = "Inspect audio hardware, DSP session, permissions & quick preview",
                         icon = Icons.Rounded.Build,
-                        badge = diagBadge,
                         onClick = { vm.openDiagnostics() }
                     )
                     SettingsRowDivider()

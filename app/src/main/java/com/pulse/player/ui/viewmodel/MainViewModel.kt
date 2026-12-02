@@ -12,6 +12,11 @@ import com.pulse.player.data.AppError
 import com.pulse.player.data.CrashLogStore
 import com.pulse.player.data.CrashRecord
 import com.pulse.player.data.ErrorDispatcher
+import com.pulse.player.data.errorlog.ErrorLogEntry
+import com.pulse.player.data.errorlog.ErrorSeverity
+import com.pulse.player.data.errorlog.ErrorStatus
+import com.pulse.player.data.errorlog.ExportFormat
+import com.pulse.player.data.errorlog.LikelyCause
 import com.pulse.player.data.backup.BackupCategory
 import com.pulse.player.data.backup.BackupOperationState
 import com.pulse.player.data.backup.CompatRestorePreview
@@ -28,6 +33,7 @@ import com.pulse.player.data.db.GenreStat
 import com.pulse.player.data.db.PlaylistEntity
 import com.pulse.player.data.db.SavedQueueEntity
 import com.pulse.player.data.db.SmartPlaylistEntity
+import com.pulse.player.data.db.TrackAudioProfileEntity
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.data.db.TrackSummaryWithFav
 import com.pulse.player.data.db.TrackWithFav
@@ -46,6 +52,8 @@ import com.pulse.player.library.SmartPlaylistEngine
 import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.AudioFxStatus
 import com.pulse.player.playback.AudioOutputDevice
+import com.pulse.player.playback.ExternalHistoryFormat
+import com.pulse.player.playback.HistoryImportPreview
 import com.pulse.player.playback.LoudnessScanState
 import com.pulse.player.playback.Track
 import com.pulse.player.system.LauncherShortcutAction
@@ -144,6 +152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val animationIntensity: StateFlow<Int> = c.settingsState.animationIntensity
     val listDensity: StateFlow<Int> = c.settingsState.listDensity
     val albumGridColumns: StateFlow<Int> = c.settingsState.albumGridColumns
+    val minDurationSec: StateFlow<Int> = c.settingsState.minDurationSec
     val minFileSizeKb: StateFlow<Int> = c.settingsState.minFileSizeKb
     val crossfadeSeconds: StateFlow<Int> = c.settingsState.crossfadeSeconds
     val homeTabsList: StateFlow<List<String>> = c.settingsState.homeTabsList
@@ -190,6 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAnimationIntensity(v: Int) = c.settingsState.setAnimationIntensity(v)
     fun setListDensity(v: Int) = c.settingsState.setListDensity(v)
     fun setAlbumGridColumns(v: Int) = c.settingsState.setAlbumGridColumns(v)
+    fun setMinDurationSec(sec: Int) = c.settingsState.setMinDurationSec(sec)
     fun setMinFileSizeKb(v: Int) = c.settingsState.setMinFileSizeKb(v)
     fun setCrossfadeSeconds(sec: Int) = c.settingsState.setCrossfadeSeconds(sec)
     fun setHomeTabs(tabs: List<String>) = c.settingsState.setHomeTabs(tabs)
@@ -240,13 +250,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setEqLimiterEnabled(enabled: Boolean) = c.fx.setEqLimiterEnabled(enabled)
     fun setDrivingKeepScreenOn(enabled: Boolean) = c.fx.setDrivingKeepScreenOn(enabled)
     fun setAutoResumeOnDeviceConnect(enabled: Boolean) = c.fx.setAutoResumeOnDeviceConnect(enabled)
+    fun observeTrackAudioProfile(trackId: String?): Flow<TrackAudioProfileEntity?> = c.fx.observeTrackAudioProfile(trackId)
+    fun saveTrackAudioProfile(trackId: String, gainDb: Float, includeCurrentEq: Boolean) = c.fx.saveTrackAudioProfile(trackId, gainDb, includeCurrentEq)
+    fun clearTrackAudioProfile(trackId: String) = c.fx.clearTrackAudioProfile(trackId)
+    val errorLogEntries: StateFlow<List<ErrorLogEntry>> = c.errorLog.entries
+    val filteredErrorLogEntries: StateFlow<List<ErrorLogEntry>> = c.errorLog.filteredEntries
+    val errorLogSearchQuery: MutableStateFlow<String> = c.errorLog.searchQuery
+    val errorLogSeverityFilter: MutableStateFlow<ErrorSeverity?> = c.errorLog.severityFilter
+    val errorLogCauseFilter: MutableStateFlow<LikelyCause?> = c.errorLog.causeFilter
+    val errorLogStatusFilter: MutableStateFlow<ErrorStatus?> = c.errorLog.statusFilter
+    val errorLogHideClosed: MutableStateFlow<Boolean> = c.errorLog.hideClosed
+    val selectedErrorLogEntryId: MutableStateFlow<String?> = c.errorLog.selectedEntryId
     fun openDiagnostics() = c.nav.openDiagnostics()
     fun closeDiagnostics() = c.nav.closeDiagnostics()
-    fun clearErrorLog() { ErrorDispatcher.clearLog() }
+    fun openErrorLog() {
+        CrashLogStore.acknowledgeRecovery()
+        c.nav.go(Screen.ErrorLog)
+    }
+    fun openErrorLogEntry(id: String) {
+        CrashLogStore.acknowledgeRecovery()
+        c.errorLog.selectedEntryId.value = id
+        c.nav.go(Screen.ErrorLog)
+    }
+    fun clearErrorLog() { c.errorLog.clearAll() }
+    fun clearClosedErrorLogs() = c.errorLog.clearClosed()
+    fun updateErrorStatus(id: String, status: ErrorStatus) = c.errorLog.updateStatus(id, status)
+    fun updateErrorNotes(id: String, notes: String) = c.errorLog.updateUserNotes(id, notes)
+    fun deleteErrorEntry(id: String) = c.errorLog.deleteEntry(id)
+    fun resetErrorLogFilters() = c.errorLog.resetFilters()
+    fun formatErrorLogExport(entries: List<ErrorLogEntry>, format: ExportFormat, strictRedaction: Boolean): String =
+        c.errorLog.formatExport(entries, format, strictRedaction)
+    fun exportErrorLogToUri(destUri: Uri, entries: List<ErrorLogEntry>, format: ExportFormat, strictRedaction: Boolean) =
+        c.errorLog.exportToUri(destUri, entries, format, strictRedaction)
+    fun createErrorLogShareIntent(context: android.content.Context, entries: List<ErrorLogEntry>, format: ExportFormat, strictRedaction: Boolean) =
+        c.errorLog.createShareIntent(context, entries, format, strictRedaction)
     fun dismissCrashRecovery() = CrashLogStore.acknowledgeRecovery()
-    fun openCrashLogs() { CrashLogStore.acknowledgeRecovery(); c.nav.openDiagnostics() }
+    fun openCrashLogs() { CrashLogStore.acknowledgeRecovery(); c.nav.go(Screen.ErrorLog) }
     fun clearCrashLogs() = CrashLogStore.clearCrashes()
     fun formatCrashReport(crash: CrashRecord): String = CrashLogStore.formatCrashReport(crash)
+    suspend fun waveformCacheCount(): Int = app.waveforms.cachedFileCount()
+    fun clearWaveformCache(onDone: (() -> Unit)? = null) = viewModelScope.launch {
+        app.waveforms.clearAllCache()
+        snackbarMessage.value = "Waveform cache cleared"
+        onDone?.invoke()
+    }
 
     // Dialogs & Tag Editor
     val queueOpen = c.nav.queueOpen
@@ -392,6 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Queue & Playback
     val queueItems: StateFlow<List<QueueItem>> = c.queue.queueItems
+    val currentTrackWaveform: StateFlow<Pair<String, FloatArray>?> = c.queue.currentTrackWaveform
     fun playAt(i: Int) = c.queue.playAt(i)
     fun removeAt(i: Int) = c.queue.removeAt(i)
     fun toggleShuffle() = c.queue.toggleShuffle()
@@ -431,6 +479,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetLoudnessScanState() = c.backup.resetLoudnessScanState()
     fun refreshStats() = c.backup.refreshStats()
     fun cleanMissingTracks(onDone: ((Int) -> Unit)? = null) = c.backup.cleanMissingTracks(onDone)
+    val historyOriginFilter: StateFlow<String?> = c.history.originFilter
+    val historyEvents: StateFlow<List<HistoryEventItem>> = c.history.historyEvents
+    val totalHistoryCount: StateFlow<Int> = c.history.totalHistoryCount
+    val historyImportPreview: StateFlow<HistoryImportPreview?> = c.history.importPreview
+    val importingHistory: StateFlow<Boolean> = c.history.importingHistory
+    val historyRefreshNonce: StateFlow<Int> = c.history.historyRefreshNonce
+    fun setHistoryOriginFilter(filter: String?) = c.history.setOriginFilter(filter)
+    fun inspectHistoryImportUri(uri: Uri, fileName: String, format: ExternalHistoryFormat) =
+        c.history.inspectImportUri(uri, fileName, format)
+    fun applyHistoryImportPreview(preview: HistoryImportPreview) = c.history.applyImportPreview(preview)
+    fun dismissHistoryImportPreview() = c.history.dismissImportPreview()
+    fun logManualPlay(track: Track, playedAtMs: Long, listenedMs: Long) =
+        c.history.logManualPlay(track, playedAtMs, listenedMs)
+    fun deleteHistoryEvent(eventId: Long) = c.history.deleteEvent(eventId)
+    fun deleteImportedHistory() = c.history.deleteImportedHistory()
+    fun clearAllHistory() = c.history.clearAllHistory()
     val lastBackupJson: StateFlow<String?> = c.backup.lastBackupJson
     val exportStatus: MutableStateFlow<String?> = c.backup.exportStatus
     val importPreview: StateFlow<FavoritesRepository.Preview?> = c.backup.importPreview

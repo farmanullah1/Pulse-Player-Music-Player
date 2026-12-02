@@ -64,7 +64,11 @@ class LibraryScanner(
 
     private val mutex = Mutex()
 
-    suspend fun scanDevice(excluded: Set<String>, minDurationMs: Long = 0L): ScanState = withContext(Dispatchers.IO) {
+    suspend fun scanDevice(
+        excluded: Set<String>,
+        minDurationMs: Long = 0L,
+        minSizeBytes: Long = 0L
+    ): ScanState = withContext(Dispatchers.IO) {
         val lastGood = settings.lastGoodScanAt()
         fun partial(r: PartialReason, details: String? = null) = ScanState.Partial(r, lastGood).also {
             _state.value = it
@@ -104,7 +108,8 @@ class LibraryScanner(
             }
 
             val durFloor = minDurationMs.coerceAtLeast(1L)
-            val sel = "${MediaStore.Audio.Media.DURATION} >= $durFloor AND ${MediaStore.Audio.Media.SIZE} > 0 AND " +
+            val sizeFloor = minSizeBytes.coerceAtLeast(1L)
+            val sel = "${MediaStore.Audio.Media.DURATION} >= $durFloor AND ${MediaStore.Audio.Media.SIZE} >= $sizeFloor AND " +
                     "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
                     "${MediaStore.Audio.Media.IS_ALARM} = 0"
 
@@ -175,7 +180,7 @@ class LibraryScanner(
                     val id = c.getLong(iId)
                     val duration = c.getLong(iD)
                     val size = c.getLong(iS)
-                    if (duration <= 0 || size <= 0) continue
+                    if (duration < durFloor || size < sizeFloor) continue
 
                     val folder = if (iR >= 0) c.getString(iR).orEmpty().trimEnd('/') else "Music"
                     if (excluded.any { folder.startsWith(it, ignoreCase = true) }) continue
@@ -296,12 +301,20 @@ class LibraryScanner(
         }
     }
 
-    suspend fun scanMediaStore(minDurationMs: Long, excluded: Set<String>): Int {
-        val result = scanDevice(excluded, minDurationMs)
+    suspend fun scanMediaStore(
+        minDurationMs: Long,
+        excluded: Set<String>,
+        minSizeBytes: Long = 0L
+    ): Int {
+        val result = scanDevice(excluded, minDurationMs, minSizeBytes)
         return if (result is ScanState.Success) result.total else 0
     }
 
-    suspend fun scanSafTree(treeUri: Uri, minDurationMs: Long): Int = withContext(Dispatchers.IO) {
+    suspend fun scanSafTree(
+        treeUri: Uri,
+        minDurationMs: Long,
+        minSizeBytes: Long = 0L
+    ): Int = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(ctx, treeUri) ?: run {
             ErrorDispatcher.post(
                 category = ErrorCategory.STORAGE,
@@ -311,6 +324,7 @@ class LibraryScanner(
             )
             return@withContext 0
         }
+        val effectiveMinBytes = maxOf(1024L, minSizeBytes.coerceAtLeast(0L))
         val existingMeta = db.tracks().safScanMeta(treeUri.toString()).associateBy { it.id }
         val seenIds = HashSet<String>()
         var count = 0
@@ -329,7 +343,7 @@ class LibraryScanner(
                     file.name?.endsWith(".ogg", true) == true
                 ) {
                     val size = file.length()
-                    if (size < 1024) return@forEach
+                    if (size < effectiveMinBytes) return@forEach
 
                     val docId = DocumentsContract.getDocumentId(file.uri)
                     val id = IdentityModel.safId(treeUri.toString(), docId)

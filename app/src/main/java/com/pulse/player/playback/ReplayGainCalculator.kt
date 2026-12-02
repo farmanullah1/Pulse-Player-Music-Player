@@ -34,20 +34,19 @@ object ReplayGainCalculator {
         mode: ReplayGainMode,
         trackGainDb: Float,
         albumGainDb: Float,
-        preampDb: Float
+        preampDb: Float,
+        trackTrimDb: Float = 0f
     ): ReplayGainAdjustment {
-        if (mode == ReplayGainMode.OFF) {
-            return ReplayGainAdjustment(volumeScale = 1f, loudnessBoostMb = 0, appliedDb = 0f)
-        }
         val baseDb = when (mode) {
             ReplayGainMode.TRACK -> if (trackGainDb != 0f) trackGainDb else albumGainDb
             ReplayGainMode.ALBUM -> if (albumGainDb != 0f) albumGainDb else trackGainDb
             ReplayGainMode.OFF -> 0f
         }
-        if (baseDb == 0f && preampDb == 0f) {
+        val effectivePreamp = if (mode == ReplayGainMode.OFF) 0f else preampDb
+        if (baseDb == 0f && effectivePreamp == 0f && trackTrimDb == 0f) {
             return ReplayGainAdjustment(volumeScale = 1f, loudnessBoostMb = 0, appliedDb = 0f)
         }
-        val effectiveDb = (baseDb + preampDb).coerceIn(-18f, 6f)
+        val effectiveDb = (baseDb + effectivePreamp + trackTrimDb).coerceIn(-18f, 6f)
         return if (effectiveDb <= 0f) {
             val scale = 10f.pow(effectiveDb / 20f).coerceIn(0.05f, 1f)
             ReplayGainAdjustment(

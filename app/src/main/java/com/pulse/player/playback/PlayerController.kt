@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.pow
 
 @OptIn(UnstableApi::class)
 class PlayerController(
@@ -88,6 +87,32 @@ class PlayerController(
                         sleepRemainingMs = remaining,
                         sleepEndOfTrack = sleepSt.endOfTrack
                     )
+                }
+            }
+        }
+        scope.launch {
+            PlaybackEngine.activeTrackAudioProfile.collect { prof ->
+                _state.update {
+                    it.copy(
+                        hasTrackAudioProfile = prof != null && prof.trackId == it.mediaId,
+                        trackGainDb = if (prof != null && prof.trackId == it.mediaId) prof.gainDb else 0f
+                    )
+                }
+            }
+        }
+        scope.launch {
+            PlaybackEngine.trackPlaybackParamSync.collect { syncEvent ->
+                if (syncEvent == null) return@collect
+                _state.update { cur ->
+                    if (syncEvent.trackId == null || syncEvent.trackId == cur.mediaId) {
+                        cur.copy(
+                            speed = syncEvent.speed,
+                            pitchLocked = syncEvent.pitchLocked,
+                            pitchSemitones = syncEvent.pitchSemitones
+                        )
+                    } else {
+                        cur
+                    }
                 }
             }
         }
@@ -337,6 +362,8 @@ class PlayerController(
         val artist = md.artist?.toString()?.takeIf { it.isNotBlank() } ?: cachedTrack?.artist.orEmpty()
         val album = md.albumTitle?.toString()?.takeIf { it.isNotBlank() } ?: cachedTrack?.album.orEmpty()
         val artUri = curItem?.localConfiguration?.uri?.toString() ?: cachedTrack?.uri
+        val activeProf = PlaybackEngine.activeTrackAudioProfile.value
+        val hasProfile = curId != null && activeProf != null && activeProf.trackId == curId
 
         _state.update {
             it.copy(
@@ -360,7 +387,9 @@ class PlayerController(
                 speed = c.playbackParameters.speed,
                 abLoopStartMs = if (it.mediaId != curId) null else it.abLoopStartMs,
                 abLoopEndMs = if (it.mediaId != curId) null else it.abLoopEndMs,
-                canSeek = isSeekable
+                canSeek = isSeekable,
+                hasTrackAudioProfile = hasProfile,
+                trackGainDb = if (hasProfile) activeProf?.gainDb ?: 0f else 0f
             )
         }
         if (rebuildQueue && !queueCoordinator.isChunkingQueue) {
@@ -528,11 +557,10 @@ class PlayerController(
     fun applyPlaybackParameters(speed: Float, lockPitch: Boolean, pitchSemitones: Float) {
         val safeSpeed = speed.coerceIn(0.5f, 2.0f)
         val safeSemi = pitchSemitones.coerceIn(-6f, 6f)
-        val semiFactor = 2.0.pow(safeSemi.toDouble() / 12.0).toFloat()
-        val basePitch = if (lockPitch) 1f else safeSpeed
-        val finalPitch = (basePitch * semiFactor).coerceIn(0.4f, 2.5f)
+        val finalPitch = TrackAudioProfileCodec.computePitchFactor(safeSpeed, lockPitch, safeSemi)
         _state.update { it.copy(speed = safeSpeed, pitchLocked = lockPitch, pitchSemitones = safeSemi) }
         mc?.playbackParameters = PlaybackParameters(safeSpeed, finalPitch)
+        PlaybackEngine.updateGlobalBaselinePlaybackParameters(safeSpeed, lockPitch, safeSemi)
     }
 
     fun setSpeed(s: Float) {

@@ -2,6 +2,7 @@ package com.pulse.player.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.screens.PlayerLayoutMode
 import com.pulse.player.ui.screens.Screen
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.themes.PlayerThemes
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -145,6 +148,7 @@ fun PlayerLayoutBottomSheet(
             Spacer(Modifier.height(12.dp))
 
             // Compact Live Preview Stage inside Layout Picker
+            val reducedMotion = LocalReducedMotion.current
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -155,7 +159,10 @@ fun PlayerLayoutBottomSheet(
             ) {
                 AnimatedContent(
                     targetState = currentLayout,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        val ms = if (reducedMotion) 0 else 180
+                        fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))
+                    },
                     label = "layout-sheet-preview"
                 ) { layoutMode ->
                     PlayerStagePreview(
@@ -189,7 +196,11 @@ fun PlayerLayoutBottomSheet(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(PlayerLayoutMode.entries) { mode ->
+                items(
+                    items = PlayerLayoutMode.entries,
+                    key = { it.id },
+                    contentType = { "player_layout_mode" }
+                ) { mode ->
                     val isSelected = mode == currentLayout
                     val containerBg by animateColorAsState(
                         targetValue = if (isSelected) {
@@ -307,7 +318,7 @@ fun PlayerLayoutBottomSheet(
                         vm.closePlayerLayoutPicker()
                         vm.go(Screen.SkinTheme)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = CircleShape
                 ) {
                     Icon(Icons.Rounded.Palette, null, modifier = Modifier.size(18.dp))
@@ -319,7 +330,7 @@ fun PlayerLayoutBottomSheet(
                         vm.closePlayerLayoutPicker()
                         vm.go(Screen.Customize)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = CircleShape
                 ) {
                     Icon(Icons.Rounded.DashboardCustomize, null, modifier = Modifier.size(18.dp))

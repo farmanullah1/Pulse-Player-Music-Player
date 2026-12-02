@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -46,6 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,7 +94,6 @@ fun MiniPlayer(
             while (true) rot.animateTo(rot.value + 360f, tween(8000, easing = LinearEasing))
         }
     }
-    val position by pos.collectAsStateWithLifecycle()
 
     val targetTint = if (s.artworkUri.isNullOrBlank()) {
         MaterialTheme.colorScheme.primary
@@ -203,7 +207,8 @@ fun MiniPlayer(
                         Text(
                             text = s.title.ifBlank { "Nothing playing" },
                             maxLines = 1,
-                            modifier = Modifier.basicMarquee(),
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = if (reduced) Modifier else Modifier.basicMarquee(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -301,35 +306,61 @@ fun MiniPlayer(
                     }
                 }
 
-                val playProgress = if (s.durationMs > 0L) (position / s.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                val bufProgress = s.bufferedFraction
                 val barColor = if (s.trackError != null) MaterialTheme.colorScheme.error else effectiveTint
-                Box(
+                MiniPlayerProgressBar(
+                    pos = pos,
+                    durationMs = s.durationMs,
+                    bufferedFraction = s.bufferedFraction,
+                    barColor = barColor,
+                    bufferedColor = effectiveTint.copy(alpha = 0.36f),
+                    trackColor = effectiveTint.copy(alpha = 0.16f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 24.dp)
                         .fillMaxWidth()
                         .height(2.5.dp)
-                        .background(effectiveTint.copy(alpha = 0.16f), RoundedCornerShape(2.dp))
-                ) {
-                    if (bufProgress > playProgress && s.durationMs > 0L) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(bufProgress)
-                                .height(2.5.dp)
-                                .background(effectiveTint.copy(alpha = 0.36f), RoundedCornerShape(2.dp))
-                        )
-                    }
-                    if (playProgress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(playProgress)
-                                .height(2.5.dp)
-                                .background(barColor, RoundedCornerShape(2.dp))
-                        )
-                    }
-                }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    pos: StateFlow<Long>,
+    durationMs: Long,
+    bufferedFraction: Float,
+    barColor: Color,
+    bufferedColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val position by pos.collectAsStateWithLifecycle()
+    val playProgress = if (durationMs > 0L) (position / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val bufProgress = bufferedFraction.coerceIn(0f, 1f)
+    Canvas(modifier = modifier.clip(RoundedCornerShape(2.dp))) {
+        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = radius
+        )
+        if (durationMs > 0L && bufProgress > playProgress) {
+            drawRoundRect(
+                color = bufferedColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width * bufProgress, size.height),
+                cornerRadius = radius
+            )
+        }
+        if (playProgress > 0f) {
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width * playProgress, size.height),
+                cornerRadius = radius
+            )
         }
     }
 }

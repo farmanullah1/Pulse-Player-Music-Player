@@ -75,6 +75,7 @@ import com.pulse.player.ui.components.formatSeekAccessibilityDescription
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.screens.FloatingSeekTooltip
 import com.pulse.player.ui.theme.LocalDarkTheme
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -118,6 +119,8 @@ fun PixelPlayerLayout(
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val audioEffectsActive = s.speed != 1f || s.pitchSemitones != 0f || s.abLoopStartMs != null || s.abLoopEndMs != null
 
+    val reducedMotion = LocalReducedMotion.current
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -125,6 +128,7 @@ fun PixelPlayerLayout(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        val isWide = maxWidth >= 680.dp
         val compactHeight = maxHeight < 640.dp
         val artFraction = when {
             maxHeight < 560.dp -> 0.46f
@@ -134,7 +138,7 @@ fun PixelPlayerLayout(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .let { if (compactHeight) it.verticalScroll(rememberScrollState()) else it }
+                .let { if (compactHeight && !isWide) it.verticalScroll(rememberScrollState()) else it }
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -160,227 +164,269 @@ fun PixelPlayerLayout(
 
             Spacer(Modifier.height(if (compactHeight) 6.dp else 12.dp))
 
-            // Album Artwork with Material 3 Expressive Card Shape
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(artFraction)
-                    .widthIn(max = 320.dp)
-                    .aspectRatio(1f)
-                    .shadow(24.dp, RoundedCornerShape(32.dp)),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Artwork(uri = s.artworkUri, size = 300.dp, radius = 32.dp, px = 512)
-                }
-            }
-
-            Spacer(Modifier.height(if (compactHeight) 16.dp else 28.dp))
-
-            // Song Title & Artist
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = s.title.ifBlank { "Unknown Title" },
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee()
-                    )
-                    Text(
-                        text = s.artist.ifBlank { "Unknown Artist" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(
-                    onClick = { s.mediaId?.let { vm.toggleFavorite(it) } },
-                    modifier = Modifier.size(48.dp)
+            val artworkBlock: @Composable (Modifier) -> Unit = { artMod ->
+                Card(
+                    modifier = artMod
+                        .aspectRatio(1f)
+                        .shadow(24.dp, RoundedCornerShape(32.dp)),
+                    shape = RoundedCornerShape(32.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    Icon(
-                        imageVector = if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (fav) Pulse.Orange else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Artwork(uri = s.artworkUri, size = 300.dp, radius = 32.dp, px = 512)
+                    }
                 }
             }
 
-            s.trackError?.let { err ->
-                PlaybackErrorBanner(
-                    error = err,
-                    onRetry = vm.player::retry,
-                    onSkip = vm.player::skip,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Expressive Wavy Slider with floating tooltip & buffered progress
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = a11yDesc }
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    WavyMusicSlider(
-                        value = displayFrac,
-                        onValueChange = { targetFrac ->
-                            if (canSeek) dragFrac = targetFrac.coerceIn(0f, 1f)
-                        },
-                        onValueChangeFinished = {
-                            val target = dragFrac
-                            dragFrac = null
-                            if (canSeek && target != null) {
-                                vm.player.seekTo((target * s.durationMs).toLong())
-                            }
-                        },
-                        enabled = canSeek,
-                        isPlaying = s.isPlaying,
-                        trackKey = s.mediaId ?: "default",
-                        bufferedValue = s.bufferedFraction,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        bufferedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f),
-                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        abStartFraction = abStartFrac,
-                        abEndFraction = abEndFrac
-                    )
-
+            val controlsBlock: @Composable (Modifier) -> Unit = { ctrlMod ->
+                Column(
+                    modifier = ctrlMod,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Song Title & Artist
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (s.durationMs > 0L) formatTime(displayPosMs) else "--:--",
-                            style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                            fontWeight = if (dragFrac != null && canSeek) FontWeight.Bold else FontWeight.Normal,
-                            color = if (dragFrac != null && canSeek) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = formatDurationLabel(s.durationMs),
-                            style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = s.title.ifBlank { "Unknown Title" },
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (reducedMotion) Modifier else Modifier.basicMarquee()
+                            )
+                            Text(
+                                text = s.artist.ifBlank { "Unknown Artist" },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { s.mediaId?.let { vm.toggleFavorite(it) } },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favorite",
+                                tint = if (fav) Pulse.Orange else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    s.trackError?.let { err ->
+                        PlaybackErrorBanner(
+                            error = err,
+                            onRetry = vm.player::retry,
+                            onSkip = vm.player::skip,
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
-                }
 
-                FloatingSeekTooltip(
-                    visible = dragFrac != null && canSeek,
-                    fraction = displayFrac,
-                    targetMs = displayPosMs,
-                    currentMs = pos,
-                    modifier = Modifier.align(Alignment.TopStart)
-                )
+                    Spacer(Modifier.height(16.dp))
+
+                    // Expressive Wavy Slider with floating tooltip & buffered progress
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = a11yDesc }
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            WavyMusicSlider(
+                                value = displayFrac,
+                                onValueChange = { targetFrac ->
+                                    if (canSeek) dragFrac = targetFrac.coerceIn(0f, 1f)
+                                },
+                                onValueChangeFinished = {
+                                    val target = dragFrac
+                                    dragFrac = null
+                                    if (canSeek && target != null) {
+                                        vm.player.seekTo((target * s.durationMs).toLong())
+                                    }
+                                },
+                                enabled = canSeek,
+                                isPlaying = s.isPlaying,
+                                trackKey = s.mediaId ?: "default",
+                                bufferedValue = s.bufferedFraction,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                bufferedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f),
+                                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                abStartFraction = abStartFrac,
+                                abEndFraction = abEndFrac
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (s.durationMs > 0L) formatTime(displayPosMs) else "--:--",
+                                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                                    fontWeight = if (dragFrac != null && canSeek) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (dragFrac != null && canSeek) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatDurationLabel(s.durationMs),
+                                    style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        FloatingSeekTooltip(
+                            visible = dragFrac != null && canSeek,
+                            fraction = displayFrac,
+                            targetMs = displayPosMs,
+                            currentMs = pos,
+                            modifier = Modifier.align(Alignment.TopStart)
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Expressive Primary Controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = vm::toggleShuffle, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                "Shuffle",
+                                tint = if (s.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = vm.player::previous, modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Rounded.SkipPrevious, "Previous", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp))
+                        }
+
+                        // Center Play/Pause 76dp button
+                        FilledIconButton(
+                            onClick = vm.player::togglePlay,
+                            modifier = Modifier.size(76.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = CircleShape
+                        ) {
+                            Icon(
+                                imageVector = if (s.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (s.playWhenReady) "Pause" else "Play",
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+
+                        IconButton(onClick = vm.player::next, modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Rounded.SkipNext, "Next", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp))
+                        }
+                        IconButton(onClick = vm::cycleRepeat, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                "Repeat",
+                                tint = if (s.repeat != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (!isWide) {
+                        if (compactHeight) {
+                            Spacer(Modifier.height(16.dp))
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    } else {
+                        Spacer(Modifier.height(20.dp))
+                    }
+
+                    // Bottom Queue & Audio/Loop Quick Triggers
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                                .clickable { vm.openQueue() }
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Queue", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    if (audioEffectsActive) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                                )
+                                .clickable { vm.openAudioControls() }
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.Speed,
+                                    null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (audioEffectsActive) "Audio Active" else "Speed / A-B",
+                                    color = if (audioEffectsActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            // Expressive Primary Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = vm::toggleShuffle, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Rounded.Shuffle,
-                        "Shuffle",
-                        tint = if (s.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = vm.player::previous, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp))
-                }
-
-                // Center Play/Pause 76dp button
-                FilledIconButton(
-                    onClick = vm.player::togglePlay,
-                    modifier = Modifier.size(76.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = CircleShape
+            if (isWide) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)
                 ) {
-                    Icon(
-                        imageVector = if (s.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (s.playWhenReady) "Pause" else "Play",
-                        modifier = Modifier.size(40.dp)
+                    Box(
+                        modifier = Modifier.weight(0.45f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        artworkBlock(Modifier.fillMaxWidth().widthIn(max = 300.dp))
+                    }
+                    controlsBlock(
+                        Modifier
+                            .weight(0.55f)
+                            .widthIn(max = 520.dp)
+                            .verticalScroll(rememberScrollState())
                     )
                 }
-
-                IconButton(onClick = vm.player::next, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Rounded.SkipNext, "Next", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp))
-                }
-                IconButton(onClick = vm::cycleRepeat, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        if (s.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        "Repeat",
-                        tint = if (s.repeat != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (compactHeight) {
-                Spacer(Modifier.height(16.dp))
             } else {
-                Spacer(Modifier.weight(1f))
-            }
-
-            // Bottom Queue & Audio/Loop Quick Triggers
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-                        .clickable { vm.openQueue() }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Queue", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (audioEffectsActive) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                        )
-                        .clickable { vm.openAudioControls() }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.Speed,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (audioEffectsActive) "Audio Active" else "Speed / A-B",
-                            color = if (audioEffectsActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
+                artworkBlock(Modifier.fillMaxWidth(artFraction).widthIn(max = 320.dp))
+                Spacer(Modifier.height(if (compactHeight) 16.dp else 28.dp))
+                controlsBlock(
+                    Modifier
+                        .then(if (compactHeight) Modifier else Modifier.weight(1f))
+                        .fillMaxWidth()
+                        .widthIn(max = 540.dp)
+                )
             }
 
             Spacer(Modifier.height(12.dp))

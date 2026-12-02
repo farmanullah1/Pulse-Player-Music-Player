@@ -357,7 +357,11 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 if (displayList.isEmpty()) {
                     item(contentType = "empty") { DetailEmptyState(detail = detail, baseCount = baseList.size) }
                 } else if (reorderMode && playlistId != null) {
-                    itemsIndexed(displayList, key = { index, it -> "${it.id}_$index" }) { index, track ->
+                    itemsIndexed(
+                        displayList,
+                        key = { index, it -> "${it.id}_$index" },
+                        contentType = { _, _ -> "reorder_track" }
+                    ) { index, track ->
                         DetailReorderTrackRow(
                             track = track,
                             canMoveUp = index > 0,

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
+import com.pulse.player.data.errorlog.BreadcrumbRecorder
 import com.pulse.player.data.db.FavoriteEntity
 import com.pulse.player.data.db.PlaylistEntity
 import com.pulse.player.data.db.PlaylistTrackEntity
@@ -338,13 +339,15 @@ class PlaylistAndScanCoordinator(
 
     // Scan & Folder Exclusions
     fun scan() = scope.launch {
+        BreadcrumbRecorder.record("Started library scan")
         scanWarningDismissed.value = false
-        val minDur = settings.minDurationSec.first() * 1000L
+        val minDur = settings.minDurationSec.first().coerceAtLeast(0) * 1000L
+        val minSizeBytes = settings.minFileSizeKb.first().coerceAtLeast(0) * 1024L
         val excluded = settings.excludedFolders.first()
-        scanner.scanMediaStore(minDur, excluded)
+        scanner.scanMediaStore(minDur, excluded, minSizeBytes)
         val trees = settings.safTrees.first()
         trees.forEach { uriStr ->
-            runCatching { scanner.scanSafTree(Uri.parse(uriStr), minDur) }.onFailure { err ->
+            runCatching { scanner.scanSafTree(Uri.parse(uriStr), minDur, minSizeBytes) }.onFailure { err ->
                 ErrorDispatcher.post(ErrorCategory.SCAN, "Folder Scan Failed", err.message ?: "Unable to scan linked music folder.", err.stackTraceToString())
             }
         }
@@ -352,6 +355,7 @@ class PlaylistAndScanCoordinator(
     }
 
     fun addSafFolder(uri: Uri) = scope.launch {
+        BreadcrumbRecorder.record("Linked SAF music folder")
         settings.addSafTree(uri.toString())
         scan()
     }

@@ -77,7 +77,7 @@ Legend:
 | LIB-01 | `genre`, `bitrate`, `sampleRate`, `bitDepth`, `codec`, `replayGain*`, `bpm`, `language`, `hasEmbeddedLyrics` in `TrackEntity` | M1 | LOCAL | P0 | Data layer (schema v4) | Migration `MIGRATION_3_4` | NEW |
 | LIB-02 | Artist delimiter / featured artist parsing | M5 | LOCAL | P1 | Settings → Library → Separators | `Norm.kt` extension | NEW |
 | LIB-03 | Album Artist grouping (distinct from track Artist) | M5 | LOCAL | P1 | Artists tab, Detail | `normAlbumArtist` in TrackEntity | PARTIAL |
-| LIB-04 | Minimum file size filter | M5 | LOCAL | P0 | Settings → Library → Filters | Schema v4 | NEW |
+| LIB-04 | Minimum file size filter | M5 | LOCAL | P0 | Settings → Library → Minimum File Size | `SettingsStore`, `LibraryScanner`, `SafScanner` | WORKING |
 | LIB-05 | Genre library page | M5 | LOCAL | P0 | Library tabs → Genres | Schema v4, new DAO query | NEW |
 | LIB-06 | Moods library page | M5 | LOCAL | P1 | Library → More → Moods | `track_moods` table | NEW |
 | LIB-07 | Tags library page | M5 | LOCAL | P1 | Library → More → Tags | `track_tags` table | NEW |
@@ -116,7 +116,7 @@ Legend:
 | META-09 | Playlist artwork | M6 | LOCAL | P2 | Playlist detail | `ArtworkLoader` | NEW |
 | META-10 | Playlist description | M6 | LOCAL | P2 | Playlist detail | `PlaylistEntity` extension | NEW |
 | META-11 | Merge playlists with preview | M6 | LOCAL | P2 | Playlists multi-select | `PlaylistDao` | NEW |
-| META-12 | Track audio profile (`track_audio_profile` table: speed, pitch, gainDb, eqJson, presetId) | M6 | LOCAL | P1 | Track → Sound profile | Schema v4 | NEW |
+| META-12 | Track audio profile (`track_audio_profile` table: speed, pitch, gainDb, eqJson, presetId) | M6 | LOCAL | P1 | Audio Controls Sheet → Per-Track Sound Profile | `TrackAudioProfileDao`, `PlaybackEngine` | WORKING |
 | META-13 | Bookmarks (`bookmarks` table) | M6 | LOCAL | P2 | Player → Bookmark | Schema v4 | NEW |
 | META-14 | Chapters (`chapters` table) | M6 | LOCAL | P2 | Player → Chapters | Schema v4 | NEW |
 
@@ -154,7 +154,7 @@ Legend:
 | AUD-06 | Mono audio | M8 | LOCAL | P1 | Settings → Audio | `AudioFx` | NEW |
 | AUD-07 | Pitch adjustment (semitone controls) | M8 | LOCAL | P1 | Settings → Audio | Media3 `PlaybackParameters` | NEW |
 | AUD-08 | 432 Hz tuning mode | M8 | LOCAL | P2 | Settings → Audio | Pitch shift | NEW |
-| AUD-09 | Per-track sound profile (EQ, speed, pitch, gain) | M8 | LOCAL | P1 | Track → Sound profile | `track_audio_profile` table | NEW |
+| AUD-09 | Per-track sound profile (EQ, speed, pitch, gain) | M8 | LOCAL | P1 | Audio Controls Sheet → Per-Track Sound Profile | `track_audio_profile` table, `PlaybackEngine` | WORKING |
 | AUD-10 | Audio path viewer | M8 | LOCAL | P1 | Settings → Audio | `AudioSignalPathBadge` | PARTIAL |
 | AUD-11 | Clipping/distortion warning | M8 | LOCAL | P1 | Settings → Audio | Gain computation | NEW |
 | AUD-12 | Crossfade engine (experimental, default OFF) | M8 | EXP | P2 | Settings → Playback | C3: `CrossfadeEngine` | NEW |
@@ -166,7 +166,7 @@ Legend:
 
 | ID | Feature | Phase | Classification | Priority | UI Entry Point | Dependencies | Status |
 |---|---|---|---|---|---|---|---|
-| HIST-01 | Editable history (inspect, delete, import records) | M9 | LOCAL | P1 | Settings → History & Statistics | `StatsDao` extension | NEW |
+| HIST-01 | Editable history (inspect, delete, import records) | M9 | LOCAL | P1 | Drawer / Recap / Settings → Listening History | `StatsDao`, `HistoryWriter`, `HistoryCoordinator` | WORKING |
 | HIST-02 | History `origin` column (`LIVE`, `IMPORT_*`, `MANUAL`) | M9 | LOCAL | P0 | Data layer (schema v4) | Migration (C5) | NEW |
 | HIST-03 | Daily/weekly/yearly/custom-range statistics | M9 | LOCAL | P1 | Stats page | `StatsDao` extended | PARTIAL |
 | HIST-04 | Listening streaks | M9 | LOCAL | P2 | Stats page | `StatsDao.playDays()` | NEW |
@@ -178,7 +178,7 @@ Legend:
 | HIST-10 | Underrated tracks | M9 | LOCAL | P1 | For You | `RecommendationEngine` | NEW |
 | HIST-11 | "Why this track?" explanation | M9 | LOCAL | P2 | Recommendation item | `RecommendationEngine` | NEW |
 | HIST-12 | Disable personalization / clear recommendation data | M9 | LOCAL | P1 | Settings → History | DataStore key | NEW |
-| HIST-13 | History import (Last.fm, Spotify, ListenBrainz) via user-selected export file | M9 | LOCAL | P2 | Settings → History | `HistoryWriter` (C5) | NEW |
+| HIST-13 | History import (Last.fm, Spotify, ListenBrainz, YouTube) via user-selected export file | M9 | LOCAL | P2 | Listening History → Import Scrobble File | `HistoryWriter` (C5), `ExternalHistoryParser` | WORKING |
 | HIST-14 | Shareable recap cards (generated locally) | M9 | LOCAL | P1 | Recap screen | Compose Canvas export | UNVERIFIED |
 
 ---
@@ -193,7 +193,7 @@ Legend:
 | VIS-04 | Mini-player Party Mode (edge breathing effect) | M10 | LOCAL | P2 | Settings → Appearance | `MiniPlayer` | NEW |
 | VIS-05 | Configurable swipe gestures on track row | M10 | LOCAL | P1 | Settings → Gestures | `TrackRow` | NEW |
 | VIS-06 | Artwork tap/long-press gestures | M10 | LOCAL | P1 | Settings → Gestures | Player layouts | NEW |
-| VIS-07 | Full waveform seekbar PCM decode pipeline | M10 | LOCAL | P1 | Settings → Player → Seek bar style | `WaveformSeekBar`, `waveforms` table | PARTIAL |
+| VIS-07 | Full waveform seekbar PCM decode pipeline | M10 | LOCAL | P1 | Settings → Player → Seek bar style | `WaveformExtractor`, `WaveformRepository`, `WaveformSeekBar`, `waveforms` table | WORKING |
 | VIS-08 | Battery-aware visualizer (off in battery saver / reduced motion) | M10 | LOCAL | P0 | Automatic | `PowerManager` | NEW |
 | VIS-09 | Quick settings tiles (Sleep timer, EQ, Favourites, Today, Offline mode) | M10 | LOCAL | P2 | Android system UI | `TileService` | NEW |
 | VIS-10 | Animation intensity setting | M10 | LOCAL | P1 | Settings → Appearance | New DataStore key | NEW |
@@ -219,7 +219,7 @@ Legend:
 | NET-12 | LAN sync | M11 | LAN | P2 | Settings → Connectivity | Local-network permissions | NEW |
 | NET-13 | LAN listening party | M11 | LAN | P2 | Settings → Connectivity | Local-network permissions | NEW |
 | NET-14 | Keystore-backed encrypted secret store (server passwords, API keys, tokens) | M11 | LOCAL | P0 | Data layer | Android Keystore | NEW |
-| NET-15 | History import via supported documented APIs (Spotify/Last.fm export files) | M9 | LOCAL | P2 | Settings → History | `HistoryWriter` | NEW |
+| NET-15 | History import via supported documented exports (Spotify/Last.fm/ListenBrainz/YouTube files) | M9 | LOCAL | P2 | Listening History → Import Scrobble File | `HistoryWriter`, `ExternalHistoryParser` | WORKING |
 | NET-16 | Android Auto integration | M11 | EXP | P2 | Settings → Connectivity | `automotive` dependency | NEW |
 | NET-17 | Status-bar lyrics (Android version permitting) | M11 | EXP | P2 | Settings → Connectivity | Platform check | NEW |
 
@@ -248,7 +248,7 @@ Legend:
 |---|---|---|---|---|---|---|---|
 | SEC-01 | Just-in-time permission strategy (first launch onboarding) | M13 | LOCAL | P0 | First launch | `PermissionMonitor` | PARTIAL |
 | SEC-02 | Privacy section in Settings | M13 | LOCAL | P0 | Settings → Privacy | New screen | NEW |
-| SEC-03 | Capabilities registry (`Capabilities` object, runtime evaluation) | M13 | LOCAL | P0 | Global / Settings | New `core.flags` package | NEW |
+| SEC-03 | Capabilities registry (`Capabilities` object, runtime evaluation) | M13 | LOCAL | P0 | Diagnostics & Settings | `Capabilities` HAL UUID query | WORKING |
 | SEC-04 | TalkBack navigation order audit | M13 | LOCAL | P0 | All screens | Content descriptions | NEW |
 | SEC-05 | Contrast audit (all themes, WCAG AA) | M13 | LOCAL | P0 | QA | Design tokens | NEW |
 | SEC-06 | Responsive layout audit (compact → tablet, font scale 2.0) | M13 | LOCAL | P0 | QA | `WindowSizeClass` | PARTIAL |
