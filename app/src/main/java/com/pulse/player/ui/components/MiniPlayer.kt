@@ -4,6 +4,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -40,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,11 +69,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.VisualMotionPolicy
 import com.pulse.player.playback.PlaybackUiState
+import com.pulse.player.playback.SpectrumBus
+import com.pulse.player.playback.SpectrumEnergyMath
+import com.pulse.player.ui.theme.LocalAnimationIntensity
+import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun MiniPlayer(
@@ -81,18 +93,55 @@ fun MiniPlayer(
     onPrevious: (() -> Unit)? = null,
     artworkAccent: Color = MaterialTheme.colorScheme.primary,
     isFavorite: Boolean = false,
-    onToggleFavorite: (() -> Unit)? = null
+    onToggleFavorite: (() -> Unit)? = null,
+    partyMode: Boolean = false
 ) {
     val rot = remember { Animatable(0f) }
     val reduced = LocalReducedMotion.current
+    val powerSaveMode = LocalPowerSaveMode.current
+    val animationIntensity = LocalAnimationIntensity.current
+    val durationScale = VisualMotionPolicy.durationScaleForIntensity(animationIntensity, reduced, powerSaveMode)
+    val partyActive = VisualMotionPolicy.isPartyModeActive(
+        partyModeEnabled = partyMode,
+        isPlaying = s.isPlaying,
+        reducedMotion = reduced,
+        powerSaveMode = powerSaveMode,
+        animationIntensity = animationIntensity
+    )
     val haptic = LocalHapticFeedback.current
     var dragDx by remember { mutableFloatStateOf(0f) }
     var dragDy by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(s.isPlaying, reduced) {
-        if (s.isPlaying && !reduced) {
-            while (true) rot.animateTo(rot.value + 360f, tween(8000, easing = LinearEasing))
+    LaunchedEffect(s.isPlaying, durationScale) {
+        if (s.isPlaying && durationScale > 0f) {
+            while (true) rot.animateTo(rot.value + 360f, tween((8000 * durationScale).roundToInt(), easing = LinearEasing))
         }
+    }
+
+    DisposableEffect(partyActive) {
+        if (partyActive) {
+            SpectrumBus.registerObserver()
+        }
+        onDispose {
+            if (partyActive) {
+                SpectrumBus.unregisterObserver()
+            }
+        }
+    }
+    val spectrumBands by SpectrumBus.bands.collectAsStateWithLifecycle()
+    val partyEnergy = if (partyActive) SpectrumEnergyMath.overallEnergy(spectrumBands) else 0f
+    val breathePhase by if (partyActive) {
+        rememberInfiniteTransition(label = "party_breathe").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween((1500 * durationScale.coerceAtLeast(1f)).roundToInt(), easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "party_phase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
     }
 
     val targetTint = if (s.artworkUri.isNullOrBlank()) {
@@ -105,6 +154,8 @@ fun MiniPlayer(
         animationSpec = tween(if (reduced) 0 else 420),
         label = "mini_player_tint"
     )
+    val secondaryGlow = MaterialTheme.colorScheme.secondary
+    val tertiaryGlow = MaterialTheme.colorScheme.tertiary
     val containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, effectiveTint, 0.14f)
     val borderColor = if (s.trackError != null) {
         MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
@@ -178,6 +229,37 @@ fun MiniPlayer(
             val showInlineQueue = maxWidth >= 372.dp
             val showInlineFavorite = maxWidth >= 328.dp
             Box(modifier = Modifier.fillMaxSize()) {
+                if (partyActive && s.trackError == null) {
+                    val glowStrength = (0.30f + breathePhase * 0.26f + partyEnergy * 0.44f).coerceIn(0.25f, 0.95f)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cornerPx = 24.dp.toPx()
+                        val strokePx = (1.6f + glowStrength * 2.2f).dp.toPx()
+                        val partyBrush = Brush.horizontalGradient(
+                            colors = listOf(
+                                effectiveTint.copy(alpha = glowStrength),
+                                secondaryGlow.copy(alpha = glowStrength * 0.9f),
+                                tertiaryGlow.copy(alpha = glowStrength),
+                                effectiveTint.copy(alpha = glowStrength)
+                            )
+                        )
+                        drawRoundRect(
+                            brush = partyBrush,
+                            topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
+                            cornerRadius = CornerRadius(cornerPx, cornerPx),
+                            style = Stroke(width = strokePx)
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    effectiveTint.copy(alpha = glowStrength * 0.18f),
+                                    Color.Transparent,
+                                    tertiaryGlow.copy(alpha = glowStrength * 0.14f)
+                                )
+                            )
+                        )
+                    }
+                }
                 if (abs(dragDx) > 22f && abs(dragDx) > abs(dragDy)) {
                     Icon(
                         imageVector = if (dragDx < 0f) Icons.Rounded.SkipNext else Icons.Rounded.SkipPrevious,

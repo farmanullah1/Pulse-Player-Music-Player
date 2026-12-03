@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.settings.ArtworkGestureAction
+import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.AuroraBackground
 import com.pulse.player.ui.components.NowPlayingSpectrumVisualizer
@@ -134,6 +138,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
     val backdropDim by vm.playerBackdropDim.collectAsStateWithLifecycle()
     val seekbarHeight by vm.playerSeekbarHeight.collectAsStateWithLifecycle()
     val spectrumEnabled by vm.nowPlayingSpectrumEnabled.collectAsStateWithLifecycle()
+    val visualizerStyle by vm.visualizerStyle.collectAsStateWithLifecycle()
+    val artworkTapAction by vm.artworkTapAction.collectAsStateWithLifecycle()
+    val artworkLongPressAction by vm.artworkLongPressAction.collectAsStateWithLifecycle()
     val queue by vm.player.queue.collectAsStateWithLifecycle()
     var showLyrics by rememberSaveable { mutableStateOf(false) }
 
@@ -237,6 +244,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     s = s,
                     fav = fav,
                     artworkAccent = artworkAccent,
+                    artworkTapAction = artworkTapAction,
+                    artworkLongPressAction = artworkLongPressAction,
+                    onToggleLyrics = { showLyrics = !showLyrics },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             }
@@ -260,6 +270,8 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 NowPlayingSpectrumVisualizer(
                     isPlaying = s.isPlaying,
                     enabled = spectrumEnabled,
+                    style = visualizerStyle,
+                    onCycleStyle = { vm.setVisualizerStyle(VisualizerStyle.next(visualizerStyle)) },
                     onToggleEnabled = { vm.setNowPlayingSpectrumEnabled(!spectrumEnabled) }
                 )
             }
@@ -328,6 +340,9 @@ private fun StageWithDoubleTapFeedback(
     s: PlaybackUiState,
     fav: Boolean,
     artworkAccent: Color,
+    artworkTapAction: ArtworkGestureAction,
+    artworkLongPressAction: ArtworkGestureAction,
+    onToggleLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tapHaptic = LocalHapticFeedback.current
@@ -341,8 +356,40 @@ private fun StageWithDoubleTapFeedback(
     }
 
     BoxWithConstraints(
-        modifier = modifier.pointerInput(s.mediaId, s.canScrub) {
+        modifier = modifier.pointerInput(s.mediaId, s.canScrub, artworkTapAction, artworkLongPressAction, s.isPlaying, fav) {
             detectTapGestures(
+                onTap = if (artworkTapAction != ArtworkGestureAction.NONE) {
+                    {
+                        tapHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val feedback = performArtworkGestureAction(
+                            action = artworkTapAction,
+                            vm = vm,
+                            wasPlaying = s.isPlaying,
+                            wasFavorite = fav,
+                            onToggleLyrics = onToggleLyrics
+                        )
+                        if (feedback != null) {
+                            tapFeedbackLabel = feedback
+                            tapFeedbackNonce++
+                        }
+                    }
+                } else null,
+                onLongPress = if (artworkLongPressAction != ArtworkGestureAction.NONE) {
+                    {
+                        tapHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val feedback = performArtworkGestureAction(
+                            action = artworkLongPressAction,
+                            vm = vm,
+                            wasPlaying = s.isPlaying,
+                            wasFavorite = fav,
+                            onToggleLyrics = onToggleLyrics
+                        )
+                        if (feedback != null) {
+                            tapFeedbackLabel = feedback
+                            tapFeedbackNonce++
+                        }
+                    }
+                } else null,
                 onDoubleTap = { offset ->
                     val w = size.width.toFloat().coerceAtLeast(1f)
                     when {
@@ -379,6 +426,8 @@ private fun StageWithDoubleTapFeedback(
             val icon = when (label) {
                 "-10s" -> Icons.Rounded.FastRewind
                 "+10s" -> Icons.Rounded.FastForward
+                "Paused" -> Icons.Rounded.Pause
+                "Playing" -> Icons.Rounded.PlayArrow
                 else -> Icons.Rounded.Favorite
             }
             Surface(

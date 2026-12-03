@@ -227,12 +227,12 @@
 - **Edge Cases & Limitations:** Enforces ZIP-slip path validation and archive size/entry thresholds in `ArchiveValidator`.
 - **Status:** ✅ Working
 
-### 4.11 Listening Insights, Monthly Recap & History Manager
-- **Summary:** Play history analytics, daily listening minutes, streaks, top artists/tracks, shareable recap cards, editable history manager, manual play logging, and offline external scrobble import.
-- **User Behavior:** View `ForYouScreen` summary tiles and `RecapScreen` dashboards (listening time, streaks, play charts, top tracks/artists) and share recap cards via `FileProvider`. Open `ListeningHistoryScreen` (from Drawer, `RecapScreen`, or `SettingsScreen` → `History & Statistics`) to filter plays by origin (`LIVE`, `MANUAL`, `SPOTIFY`, `LAST.FM`, `LISTENBRAINZ`, `YOUTUBE`), log manual plays (`ManualPlayDialog`), delete individual or bulk events, and import Spotify/Last.fm/ListenBrainz/YouTube Music export files offline via SAF (`OpenDocument`) with match preview (`HistoryImportPreviewDialog`).
-- **Files Involved:** `library/RecapAggregator.kt`, `playback/{SessionTracker,HistoryWriter,ExternalHistoryParser}.kt`, `ui/viewmodel/HistoryCoordinator.kt`, `ui/screens/{RecapScreen,RecapCards,RecapChartsAndShare,ListeningHistoryScreen}.kt`, `ui/components/ListeningHistoryDialogs.kt`.
-- **Data / APIs:** Room `play_events` (`StatsDao`), `FileProvider` (`${applicationId}.files`), SAF `ActivityResultContracts.OpenDocument`.
-- **Edge Cases & Limitations:** Uses `SessionTracker` crash-recovery checkpoints (`SharedPreferences("pulse_session_tracker")`) to avoid losing in-progress listening sessions. `HistoryWriter` enforces Invariant `C5` (sole non-live writer of `play_events`, deduplicating by `(trackId, playedAtMs)`). Import file reads are bounded to 25 MB on `Dispatchers.IO`.
+### 4.11 Listening Insights, Multi-Range Recap, History Manager & Local Discovery
+- **Summary:** Play history analytics across Day/Week/Month/Your Year/Custom date ranges, current & all-time best listening streaks, circadian rhythm & top genres, shareable PNG recap cards, editable history manager, manual play logging, offline external scrobble import, and 100% offline personalized discovery mixes.
+- **User Behavior:** View `ForYouScreen` summary tiles, discovery carousels (**Smart Tracks**, **Daily Mix**, **Lost Memories**, **Underrated Gems**) with `"Why this track?"` info dialogs (`WhyThisTrackDialog`), and `RecapScreen` dashboards across **Day**, **Week**, **Month**, **Your Year**, and **Custom** (`DateRangePicker` + quick presets) showing current/best streaks, activity charts, top tracks/artists/genres, and `FileProvider` PNG card sharing. Open **Similar tracks & why** (`SimilarTracksDialog`) from `TrackMenuSheet`. Manage **Personalized Recommendations** and **Reset Recommendation Signals** in `SettingsScreen` → `History & Statistics`, or open `ListeningHistoryScreen` to filter plays by origin (`LIVE`, `MANUAL`, `SPOTIFY`, `LAST.FM`, `LISTENBRAINZ`, `YOUTUBE`), log manual plays (`ManualPlayDialog`), delete entries, and import external scrobble files offline via SAF (`OpenDocument`).
+- **Files Involved:** `library/{RecapAggregator,RecommendationEngine,TrackSimilarityEngine}.kt`, `playback/{SessionTracker,HistoryWriter,ExternalHistoryParser}.kt`, `ui/viewmodel/{HistoryCoordinator,RecommendationCoordinator}.kt`, `ui/screens/{ForYouScreen,ForYouDiscoverySections,RecapScreen,RecapCards,RecapRangeAndYearCards,RecapChartsAndShare,ListeningHistoryScreen}.kt`, `ui/components/{ListeningHistoryDialogs,RecommendationDialogs}.kt`.
+- **Data / APIs:** Room `play_events` (`StatsDao`), `track_meta` (`TrackMetaDao`), `track_tags` (`TrackTagDao`), `SettingsStore` (`personalizationEnabled`, `personalizationResetAtMs`), `FileProvider` (`${applicationId}.files`), SAF `ActivityResultContracts.OpenDocument`.
+- **Edge Cases & Limitations:** Uses `SessionTracker` crash-recovery checkpoints (`SharedPreferences("pulse_session_tracker")`) to avoid losing in-progress listening sessions. `HistoryWriter` enforces Invariant `C5` (sole non-live writer of `play_events`, deduplicating by `(trackId, playedAtMs)`). Import file reads are bounded to 25 MB on `Dispatchers.IO`. Clearing recommendation signals advances `personalizationResetAtMs` non-destructively without deleting permanent `play_events`.
 - **Status:** ✅ Working
 
 ### 4.12 Home-Screen Widget, Quick Settings Tile, Shortcuts & Android Auto
@@ -452,7 +452,7 @@ gradle :app:assembleRelease
 1. **Remote Music Sources UI & Client (`SourceEntity` / `CacheEntryEntity`):** Build the Subsonic/Jellyfin/WebDAV connector UI and streaming/offline-caching layer on top of the existing `sources` and `cache_entries` Room tables and `NetworkGateway` gate.
 2. **Chapter Markers & Audiobook/Podcast Mode (`ChapterEntity`):** Expose chapter parsing (ID3 `CHAP` / MP4 `chpl`) and a chapter list inside `AudioControlsSheet`, building on the existing `chapters`, `bookmarks`, and `track_audio_profile` tables.
 3. **Online Lyrics Fetch (LRCLIB) & Word-Synced / TTML Support:** Wire optional LRCLIB lookup through `NetworkGateway` (gated by `onlineFeaturesEnabled`) and parse `TTML` / `WORD_LRC` formats already declared in `LyricsEntity`.
-4. **Local Recommendation Engine (`HIST-06..11`):** Build `RecommendationEngine` for Smart Tracks (co-listen affinity), Daily Mix, Lost Memories (same date in prior years), and Underrated Tracks surfaced in `ForYouScreen`.
+4. **Audio-Reactive Visualizer (`VIS-01`, `VIS-03`, `VIS-08`):** Tap real-time PCM FFT/envelope levels inside an ExoPlayer `AudioProcessor` (no `RECORD_AUDIO`) to power bars/wave/circle/dots visualizers that pause automatically in Reduced Motion or Battery Saver.
 
 ### ✨ Existing-Feature Enhancements
 5. **MP4/M4A & OGG/Opus Binary Tag Patching (`AudioTagWriter.kt`):** Extend `AudioBinaryTagPatcher` beyond MP3/FLAC (or integrate a vetted native TagLib binding per Decision `D11`) so tag edits persist to `.m4a` and `.ogg` files too.
@@ -501,6 +501,7 @@ gradle :app:assembleRelease
 | Home-screen Glance Widget & Quick Settings Tile | `app/src/main/java/com/pulse/player/ui/widget/{PlayerWidget,WidgetStateStore}.kt`, `playback/PulseQuickTileService.kt`, `system/LauncherShortcuts.kt` |
 | Privacy-first Error Log, crash recovery & diagnostics | `app/src/main/java/com/pulse/player/data/errorlog/*`, `data/{CrashLogStore,AppError}.kt`, `ui/screens/ErrorLogScreen.kt`, `ui/viewmodel/ErrorLogCoordinator.kt`, `ui/components/{DiagnosticsDialog,ErrorLogDetailAndExportSheets}.kt` |
 | Listening history manager & offline scrobble import | `app/src/main/java/com/pulse/player/playback/{HistoryWriter,ExternalHistoryParser}.kt`, `ui/viewmodel/HistoryCoordinator.kt`, `ui/screens/ListeningHistoryScreen.kt`, `ui/components/ListeningHistoryDialogs.kt` |
+| Local recommendations, explanations & personalization | `app/src/main/java/com/pulse/player/library/RecommendationEngine.kt`, `ui/viewmodel/RecommendationCoordinator.kt`, `ui/screens/ForYouDiscoverySections.kt`, `ui/components/RecommendationDialogs.kt` |
 | Unit tests | `app/src/test/java/com/pulse/player/` (run with `gradle :app:testDebugUnitTest`) |
 
 ---

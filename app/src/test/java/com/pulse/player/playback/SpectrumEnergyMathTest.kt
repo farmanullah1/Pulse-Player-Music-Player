@@ -92,4 +92,12 @@ class SpectrumEnergyMathTest {
         val bands = SpectrumEnergyMath.computeBands(mono, sampleRate)
         assertTrue(bands.all { it == 0f })
     }
+
+    @Test
+    fun overallEnergy_returnsClampedAverageAcrossBands() {
+        assertEquals(0f, SpectrumEnergyMath.overallEnergy(FloatArray(0)), 0.0001f)
+        assertEquals(0.4f, SpectrumEnergyMath.overallEnergy(floatArrayOf(0.2f, 0.4f, 0.6f)), 0.0001f)
+        assertEquals(1.0f, SpectrumEnergyMath.overallEnergy(floatArrayOf(2.0f, 3.0f)), 0.0001f)
+        assertEquals(0.0f, SpectrumEnergyMath.overallEnergy(floatArrayOf(-0.5f, -1.0f)), 0.0001f)
+    }
 }

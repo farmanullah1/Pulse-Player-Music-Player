@@ -58,6 +58,7 @@ internal enum class SettingsCategory(val label: String) {
     APPEARANCE("Appearance"),
     LIBRARY("Library"),
     PLAYBACK("Playback"),
+    GESTURES("Gestures"),
     TOOLS("Backup & Tools"),
     SYSTEM("System")
 }

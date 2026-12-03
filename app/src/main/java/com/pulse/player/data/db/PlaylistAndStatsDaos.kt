@@ -230,6 +230,9 @@ interface StatsDao {
     @Query("SELECT DISTINCT date(playedAtMs / 1000, 'unixepoch', 'localtime') AS d FROM play_events ORDER BY d DESC LIMIT 400")
     suspend fun playDays(): List<String>
 
+    @Query("SELECT DISTINCT date(playedAtMs / 1000, 'unixepoch', 'localtime') AS d FROM play_events WHERE counted = 1 ORDER BY d DESC")
+    suspend fun allPlayDays(): List<String>
+
     @Query("SELECT * FROM play_events WHERE playedAtMs BETWEEN :from AND :to AND counted = 1 ORDER BY playedAtMs ASC")
     suspend fun eventsBetween(from: Long, to: Long): List<PlayEventEntity>
 

@@ -220,9 +220,18 @@ class QueuePlaybackCoordinator(
         player.playQueue(list.shuffled(Random(System.currentTimeMillis())), 0)
     }
 
-    fun handleShortcutAction(action: LauncherShortcutAction, onNavigateSearch: () -> Unit) {
+    fun handleShortcutAction(
+        action: LauncherShortcutAction,
+        onNavigateSearch: () -> Unit,
+        onOpenSleepTimer: () -> Unit = {},
+        onNavigateEqualizer: () -> Unit = {},
+        onNavigateToday: () -> Unit = {}
+    ) {
         when (action) {
             LauncherShortcutAction.OPEN_SEARCH -> onNavigateSearch()
+            LauncherShortcutAction.OPEN_SLEEP_TIMER -> onOpenSleepTimer()
+            LauncherShortcutAction.OPEN_EQUALIZER -> onNavigateEqualizer()
+            LauncherShortcutAction.OPEN_TODAY -> onNavigateToday()
             LauncherShortcutAction.SHUFFLE_ALL -> scope.launch {
                 val ready = tracks.value.ifEmpty {
                     withTimeoutOrNull(4_000L) { tracks.first { it.isNotEmpty() } } ?: emptyList()

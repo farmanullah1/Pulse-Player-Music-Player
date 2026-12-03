@@ -249,6 +249,9 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                 TrackActionItem("Start similar radio", Icons.Rounded.AutoAwesome, "track_menu_similar_radio") {
                     vm.playSimilarMix(track)
                 },
+                TrackActionItem("Similar tracks & why", Icons.Rounded.Info, "track_menu_similar_why") {
+                    vm.inspectSimilarTracks(track)
+                },
                 TrackActionItem("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) {
                     vm.openAddToPlaylist(track)
                 },

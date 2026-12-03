@@ -68,6 +68,7 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
+import com.pulse.player.ui.components.resolveTrackSwipeConfig
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -84,6 +85,8 @@ fun FoldersScreen(vm: MainViewModel) {
     val treeState by vm.folderTreeState.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val selectMode by vm.selectMode.collectAsStateWithLifecycle()
+    val swipeRightAction by vm.trackSwipeRightAction.collectAsStateWithLifecycle()
+    val swipeLeftAction by vm.trackSwipeLeftAction.collectAsStateWithLifecycle()
     val playbackStatus by remember(vm) {
         vm.player.state.map { it.mediaId to it.isPlaying }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = null to false)
@@ -279,14 +282,8 @@ fun FoldersScreen(vm: MainViewModel) {
                         playing = isPlaying,
                         selected = track.id in selected,
                         selectMode = selectMode,
-                        onSwipeRightQueue = {
-                            vm.playNext(track)
-                            vm.snackbarMessage.value = "Queued next: ${track.title}"
-                        },
-                        onSwipeLeftFavorite = {
-                            vm.toggleFavorite(track.id)
-                            vm.snackbarMessage.value = if (!track.isFavorite) "Added to favourites" else "Removed from favourites"
-                        },
+                        rightSwipeConfig = resolveTrackSwipeConfig(swipeRightAction, track, vm),
+                        leftSwipeConfig = resolveTrackSwipeConfig(swipeLeftAction, track, vm),
                         onClick = {
                             if (selectMode) {
                                 vm.toggleSelect(track.id)

@@ -6,11 +6,14 @@ import androidx.palette.graphics.Palette
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackWithFav
 import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.data.settings.SettingsStore
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.TrackSwipeAction
+import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.playback.PlaybackEngine
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.toTrack
@@ -68,7 +71,7 @@ class SettingsStateCoordinator(
         scope, SharingStarted.Eagerly, listOf("Shuffle", "Previous", "Play/Pause", "Next", "Repeat", "Favorite", "Queue", "More")
     )
     val forYouSectionOrder: StateFlow<List<String>> = settings.forYouSectionOrder.stateIn(
-        scope, SharingStarted.Eagerly, listOf("resume", "actions", "widgets", "recent", "top_picks")
+        scope, SharingStarted.Eagerly, SettingsStore.DEFAULT_FOR_YOU_SECTIONS
     )
     val hiddenForYouSections: StateFlow<Set<String>> = settings.hiddenForYouSections.stateIn(scope, SharingStarted.Eagerly, emptySet())
     val sleepFadeSec: StateFlow<Int> = settings.sleepFadeSec.stateIn(scope, SharingStarted.Eagerly, 10)
@@ -81,6 +84,14 @@ class SettingsStateCoordinator(
     val playerSeekbarHeight: StateFlow<String> = settings.playerSeekbarHeight.stateIn(scope, SharingStarted.Eagerly, "MEDIUM")
     val onboardingCompleted: StateFlow<Boolean?> = settings.onboardingCompleted.stateIn(scope, SharingStarted.Eagerly, null)
     val nowPlayingSpectrumEnabled: StateFlow<Boolean> = settings.nowPlayingSpectrumEnabled.stateIn(scope, SharingStarted.Eagerly, true)
+    val visualizerStyle: StateFlow<VisualizerStyle> = settings.visualizerStyle.stateIn(scope, SharingStarted.Eagerly, VisualizerStyle.BARS)
+    val miniPlayerPartyMode: StateFlow<Boolean> = settings.miniPlayerPartyMode.stateIn(scope, SharingStarted.Eagerly, false)
+    val trackSwipeRightAction: StateFlow<TrackSwipeAction> = settings.trackSwipeRightAction.stateIn(scope, SharingStarted.Eagerly, TrackSwipeAction.PLAY_NEXT)
+    val trackSwipeLeftAction: StateFlow<TrackSwipeAction> = settings.trackSwipeLeftAction.stateIn(scope, SharingStarted.Eagerly, TrackSwipeAction.TOGGLE_FAVORITE)
+    val artworkTapAction: StateFlow<ArtworkGestureAction> = settings.artworkTapAction.stateIn(scope, SharingStarted.Eagerly, ArtworkGestureAction.PLAY_PAUSE)
+    val artworkLongPressAction: StateFlow<ArtworkGestureAction> = settings.artworkLongPressAction.stateIn(scope, SharingStarted.Eagerly, ArtworkGestureAction.SONG_DETAILS)
+    val personalizationEnabled: StateFlow<Boolean> = settings.personalizationEnabled.stateIn(scope, SharingStarted.Eagerly, true)
+    val personalizationResetAtMs: StateFlow<Long> = settings.personalizationResetAtMs.stateIn(scope, SharingStarted.Eagerly, 0L)
     val artworkAccent = MutableStateFlow(PulseColors.StudioAmber)
 
     fun setThemeMode(m: ThemeMode) = scope.launch { settings.setTheme(m) }
@@ -143,6 +154,12 @@ class SettingsStateCoordinator(
     fun resetForYouLayout() = scope.launch { settings.resetForYouLayout() }
     fun setOnboardingCompleted(completed: Boolean) = scope.launch { settings.setOnboardingCompleted(completed) }
     fun setNowPlayingSpectrumEnabled(enabled: Boolean) = scope.launch { settings.setNowPlayingSpectrumEnabled(enabled) }
+    fun setVisualizerStyle(style: VisualizerStyle) = scope.launch { settings.setVisualizerStyle(style) }
+    fun setMiniPlayerPartyMode(enabled: Boolean) = scope.launch { settings.setMiniPlayerPartyMode(enabled) }
+    fun setTrackSwipeRightAction(action: TrackSwipeAction) = scope.launch { settings.setTrackSwipeRightAction(action) }
+    fun setTrackSwipeLeftAction(action: TrackSwipeAction) = scope.launch { settings.setTrackSwipeLeftAction(action) }
+    fun setArtworkTapAction(action: ArtworkGestureAction) = scope.launch { settings.setArtworkTapAction(action) }
+    fun setArtworkLongPressAction(action: ArtworkGestureAction) = scope.launch { settings.setArtworkLongPressAction(action) }
 
     fun bindPlaybackAndArtwork() {
         player.onSnapshotChanged = { snap ->

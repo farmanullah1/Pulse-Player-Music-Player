@@ -33,6 +33,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.themes.PlayerThemes
@@ -58,6 +60,8 @@ internal fun LayoutsTab(
     backdropDim: Float,
     artworkGlow: Boolean,
     swipeSkip: Boolean,
+    artworkTapAction: ArtworkGestureAction,
+    artworkLongPressAction: ArtworkGestureAction,
     seekbarHeight: String,
     onSelect: (PlayerLayoutMode) -> Unit,
     onSplitRatioChange: (Float) -> Unit,
@@ -66,6 +70,8 @@ internal fun LayoutsTab(
     onBackdropDimChange: (Float) -> Unit,
     onArtworkGlowChange: (Boolean) -> Unit,
     onSwipeSkipChange: (Boolean) -> Unit,
+    onArtworkTapChange: (ArtworkGestureAction) -> Unit,
+    onArtworkLongPressChange: (ArtworkGestureAction) -> Unit,
     onSeekbarHeightChange: (String) -> Unit
 ) {
     val upperPercent = (splitUpperRatio.coerceIn(0.35f, 0.72f) * 100f).roundToInt()
@@ -205,6 +211,44 @@ internal fun LayoutsTab(
                             onCheckedChange = onSwipeSkipChange,
                             colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.primary)
                         )
+                    }
+
+                    Text("Artwork Single-Tap", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ArtworkGestureAction.entries.forEach { action ->
+                            FilterChip(
+                                selected = artworkTapAction == action,
+                                onClick = { onArtworkTapChange(action) },
+                                label = { Text(action.label) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("customize_artwork_tap_${action.id}")
+                            )
+                        }
+                    }
+
+                    Text("Artwork Long-Press", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ArtworkGestureAction.entries.forEach { action ->
+                            FilterChip(
+                                selected = artworkLongPressAction == action,
+                                onClick = { onArtworkLongPressChange(action) },
+                                label = { Text(action.label) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("customize_artwork_long_press_${action.id}")
+                            )
+                        }
                     }
 
                     Column {

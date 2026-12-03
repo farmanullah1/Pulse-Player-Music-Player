@@ -179,9 +179,7 @@ class SettingsStore(private val ctx: Context) {
     }
     val forYouSectionOrder: Flow<List<String>> = ctx.dataStore.data.map { prefs ->
         val raw = prefs[K.forYouOrder]?.split(",")?.map { s -> s.trim() }?.filter { s -> s.isNotBlank() }
-        if (!raw.isNullOrEmpty()) raw else listOf(
-            "resume", "actions", "widgets", "recent", "top_picks"
-        )
+        if (!raw.isNullOrEmpty()) raw else DEFAULT_FOR_YOU_SECTIONS
     }
     val hiddenForYouSections: Flow<Set<String>> = ctx.dataStore.data.map {
         it[K.hiddenForYouSections] ?: emptySet()
@@ -450,6 +448,84 @@ class SettingsStore(private val ctx: Context) {
         it[K.nowPlayingSpectrumEnabled] = enabled
     }
 
+    val visualizerStyle: Flow<VisualizerStyle> = ctx.dataStore.data.map { prefs ->
+        VisualizerStyle.fromId(prefs[K.visualizerStyle])
+    }
+
+    suspend fun setVisualizerStyle(style: VisualizerStyle) = ctx.dataStore.edit {
+        it[K.visualizerStyle] = style.id
+    }
+
+    val miniPlayerPartyMode: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
+        prefs[K.miniPlayerPartyMode] ?: false
+    }
+
+    suspend fun setMiniPlayerPartyMode(enabled: Boolean) = ctx.dataStore.edit {
+        it[K.miniPlayerPartyMode] = enabled
+    }
+
+    val trackSwipeRightAction: Flow<TrackSwipeAction> = ctx.dataStore.data.map { prefs ->
+        TrackSwipeAction.fromId(prefs[K.trackSwipeRightAction], TrackSwipeAction.PLAY_NEXT)
+    }
+
+    suspend fun setTrackSwipeRightAction(action: TrackSwipeAction) = ctx.dataStore.edit {
+        it[K.trackSwipeRightAction] = action.id
+    }
+
+    val trackSwipeLeftAction: Flow<TrackSwipeAction> = ctx.dataStore.data.map { prefs ->
+        TrackSwipeAction.fromId(prefs[K.trackSwipeLeftAction], TrackSwipeAction.TOGGLE_FAVORITE)
+    }
+
+    suspend fun setTrackSwipeLeftAction(action: TrackSwipeAction) = ctx.dataStore.edit {
+        it[K.trackSwipeLeftAction] = action.id
+    }
+
+    val artworkTapAction: Flow<ArtworkGestureAction> = ctx.dataStore.data.map { prefs ->
+        ArtworkGestureAction.fromId(prefs[K.artworkTapAction], ArtworkGestureAction.PLAY_PAUSE)
+    }
+
+    suspend fun setArtworkTapAction(action: ArtworkGestureAction) = ctx.dataStore.edit {
+        it[K.artworkTapAction] = action.id
+    }
+
+    val artworkLongPressAction: Flow<ArtworkGestureAction> = ctx.dataStore.data.map { prefs ->
+        ArtworkGestureAction.fromId(prefs[K.artworkLongPressAction], ArtworkGestureAction.SONG_DETAILS)
+    }
+
+    suspend fun setArtworkLongPressAction(action: ArtworkGestureAction) = ctx.dataStore.edit {
+        it[K.artworkLongPressAction] = action.id
+    }
+
+    val personalizationEnabled: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
+        prefs[K.personalizationEnabled] ?: true
+    }
+
+    suspend fun setPersonalizationEnabled(enabled: Boolean) = ctx.dataStore.edit {
+        it[K.personalizationEnabled] = enabled
+    }
+
+    val personalizationResetAtMs: Flow<Long> = ctx.dataStore.data.map { prefs ->
+        prefs[K.personalizationResetAtMs] ?: 0L
+    }
+
+    suspend fun clearPersonalizationSignals(nowMs: Long = System.currentTimeMillis()) = ctx.dataStore.edit {
+        it[K.personalizationResetAtMs] = nowMs
+    }
+
     fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> =
         SettingsJsonCodecs.sortFor(screen, raw)
+
+    companion object {
+        val DEFAULT_FOR_YOU_SECTIONS: List<String> = listOf(
+            "resume",
+            "actions",
+            "widgets",
+            "smart_tracks",
+            "daily_mix",
+            "lost_memories",
+            "underrated",
+            "recent",
+            "top_picks"
+        )
+    }
 }

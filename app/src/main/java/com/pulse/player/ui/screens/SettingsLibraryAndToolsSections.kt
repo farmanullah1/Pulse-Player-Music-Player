@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Widgets
@@ -43,12 +44,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.BuildConfig
 import com.pulse.player.data.AppError
 import com.pulse.player.data.CrashRecord
@@ -174,6 +177,7 @@ internal fun SettingsAppearanceSection(
             checked = reducedMotion,
             onCheckedChange = { vm.setReducedMotion(it) }
         )
+        SettingsAppearanceEnhancementsBlock(vm = vm, chipColors = chipColors)
     }
 }
 
@@ -352,6 +356,7 @@ internal fun SettingsToolsAndSystemCards(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (showRecap) {
+            val personalizationEnabled by vm.personalizationEnabled.collectAsStateWithLifecycle()
             Column {
                 SettingsSectionHeader("History & Statistics")
                 SettingsSectionCard {
@@ -367,6 +372,21 @@ internal fun SettingsToolsAndSystemCards(
                         icon = Icons.Rounded.UploadFile,
                         modifier = Modifier.testTag("settings_listening_history_row")
                     ) { vm.go(Screen.ListeningHistory) }
+                    SettingsRowDivider()
+                    SettingsSwitchRow(
+                        title = "Personalized Recommendations",
+                        subtitle = "Smart Tracks, Daily Mix, Lost Memories & Underrated Gems (100% on-device)",
+                        checked = personalizationEnabled,
+                        onCheckedChange = vm::setPersonalizationEnabled,
+                        switchModifier = Modifier.testTag("settings_personalization_switch")
+                    )
+                    SettingsRowDivider()
+                    SettingsActionRow(
+                        title = "Reset Recommendation Signals",
+                        subtitle = "Clear past co-listen weighting without deleting listening history",
+                        icon = Icons.Rounded.RestartAlt,
+                        modifier = Modifier.testTag("settings_reset_recommendations_row")
+                    ) { vm.clearPersonalizationSignals() }
                 }
             }
         }

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.HeartButton
 import com.pulse.player.ui.components.PlaybackErrorBanner
@@ -61,6 +62,8 @@ internal fun AtmosphericQueuePlayer(vm: MainViewModel, s: PlaybackUiState, onBac
     val swipeSkip by vm.playerSwipeSkip.collectAsStateWithLifecycle()
     val seekbarHeight by vm.playerSeekbarHeight.collectAsStateWithLifecycle()
     val cornerRadiusDp by vm.cornerRadiusDp.collectAsStateWithLifecycle()
+    val artworkTapAction by vm.artworkTapAction.collectAsStateWithLifecycle()
+    val artworkLongPressAction by vm.artworkLongPressAction.collectAsStateWithLifecycle()
     var showLyrics by rememberSaveable { mutableStateOf(false) }
 
     val libraryById = remember(library) { library.associateBy { it.id } }
@@ -176,7 +179,29 @@ internal fun AtmosphericQueuePlayer(vm: MainViewModel, s: PlaybackUiState, onBac
         artworkGlow = artworkGlow,
         swipeSkip = swipeSkip,
         seekbarHeight = seekbarHeight,
-        cornerRadiusDp = cornerRadiusDp
+        cornerRadiusDp = cornerRadiusDp,
+        onArtworkTap = if (artworkTapAction != ArtworkGestureAction.NONE) {
+            {
+                performArtworkGestureAction(
+                    action = artworkTapAction,
+                    vm = vm,
+                    wasPlaying = s.isPlaying,
+                    wasFavorite = favorite,
+                    onToggleLyrics = { showLyrics = !showLyrics }
+                )
+            }
+        } else null,
+        onArtworkLongPress = if (artworkLongPressAction != ArtworkGestureAction.NONE) {
+            {
+                performArtworkGestureAction(
+                    action = artworkLongPressAction,
+                    vm = vm,
+                    wasPlaying = s.isPlaying,
+                    wasFavorite = favorite,
+                    onToggleLyrics = { showLyrics = !showLyrics }
+                )
+            }
+        } else null
     )
 }
 

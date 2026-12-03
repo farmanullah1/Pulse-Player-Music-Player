@@ -87,7 +87,9 @@ internal fun UpperPlayerSection(
     artworkGlow: Boolean = true,
     swipeSkip: Boolean = true,
     seekbarHeight: String = "MEDIUM",
-    cornerRadiusDp: Int = 16
+    cornerRadiusDp: Int = 16,
+    onArtworkTap: (() -> Unit)? = null,
+    onArtworkLongPress: (() -> Unit)? = null
 ) {
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
@@ -278,8 +280,20 @@ internal fun UpperPlayerSection(
                                         color = if (artworkGlow) ActiveAmber.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.16f),
                                         shape = RoundedCornerShape(stageRadius)
                                     )
-                                    .pointerInput(uiState.isFavorite) {
+                                    .pointerInput(uiState.isFavorite, onArtworkTap, onArtworkLongPress) {
                                         detectTapGestures(
+                                            onTap = onArtworkTap?.let { tapCb ->
+                                                {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    tapCb()
+                                                }
+                                            },
+                                            onLongPress = onArtworkLongPress?.let { longCb ->
+                                                {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    longCb()
+                                                }
+                                            },
                                             onDoubleTap = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 onToggleFavorite()
@@ -343,8 +357,20 @@ internal fun UpperPlayerSection(
                                     color = if (artworkGlow) ActiveAmber.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f),
                                     shape = RoundedCornerShape(inlineThumbRadius)
                                 )
-                                .pointerInput(uiState.isFavorite) {
+                                .pointerInput(uiState.isFavorite, onArtworkTap, onArtworkLongPress) {
                                     detectTapGestures(
+                                        onTap = onArtworkTap?.let { tapCb ->
+                                            {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                tapCb()
+                                            }
+                                        },
+                                        onLongPress = onArtworkLongPress?.let { longCb ->
+                                            {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                longCb()
+                                            }
+                                        },
                                         onDoubleTap = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onToggleFavorite()

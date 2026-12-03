@@ -13,7 +13,10 @@ enum class LauncherShortcutAction {
     SHUFFLE_FAVORITES,
     OPEN_SEARCH,
     RESUME_QUEUE,
-    TILE_TOGGLE_PLAY
+    TILE_TOGGLE_PLAY,
+    OPEN_SLEEP_TIMER,
+    OPEN_EQUALIZER,
+    OPEN_TODAY
 }
 
 object LauncherShortcutIntentParser {
@@ -22,6 +25,9 @@ object LauncherShortcutIntentParser {
     const val ACTION_OPEN_SEARCH = "pulse.OPEN_SEARCH"
     const val ACTION_RESUME_QUEUE = "pulse.RESUME_QUEUE"
     const val ACTION_TILE_TOGGLE_PLAY = "pulse.TILE_TOGGLE_PLAY"
+    const val ACTION_OPEN_SLEEP_TIMER = "pulse.OPEN_SLEEP_TIMER"
+    const val ACTION_OPEN_EQUALIZER = "pulse.OPEN_EQUALIZER"
+    const val ACTION_OPEN_TODAY = "pulse.OPEN_TODAY"
 
     fun parseAction(action: String?): LauncherShortcutAction? = when (action?.trim()) {
         ACTION_SHUFFLE_ALL -> LauncherShortcutAction.SHUFFLE_ALL
@@ -29,6 +35,9 @@ object LauncherShortcutIntentParser {
         ACTION_OPEN_SEARCH -> LauncherShortcutAction.OPEN_SEARCH
         ACTION_RESUME_QUEUE -> LauncherShortcutAction.RESUME_QUEUE
         ACTION_TILE_TOGGLE_PLAY -> LauncherShortcutAction.TILE_TOGGLE_PLAY
+        ACTION_OPEN_SLEEP_TIMER -> LauncherShortcutAction.OPEN_SLEEP_TIMER
+        ACTION_OPEN_EQUALIZER -> LauncherShortcutAction.OPEN_EQUALIZER
+        ACTION_OPEN_TODAY -> LauncherShortcutAction.OPEN_TODAY
         else -> null
     }
 }

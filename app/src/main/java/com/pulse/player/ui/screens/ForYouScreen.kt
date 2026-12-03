@@ -79,6 +79,7 @@ fun ForYouScreen(vm: MainViewModel) {
     val resumeTrack by vm.resume.collectAsStateWithLifecycle()
     val sectionOrder by vm.forYouSectionOrder.collectAsStateWithLifecycle()
     val hiddenSections by vm.hiddenForYouSections.collectAsStateWithLifecycle()
+    val discoveryBundle by vm.discoveryBundle.collectAsStateWithLifecycle()
     val missingCount by vm.missingCount.collectAsStateWithLifecycle()
     val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
     val unresolvedErrorCount = remember(errorLogEntries) {
@@ -111,7 +112,8 @@ fun ForYouScreen(vm: MainViewModel) {
     }
 
     val visibleSections = remember(sectionOrder, hiddenSections) {
-        sectionOrder.filter { it !in hiddenSections }
+        val merged = sectionOrder + com.pulse.player.data.settings.SettingsStore.DEFAULT_FOR_YOU_SECTIONS.filter { it !in sectionOrder }
+        merged.filter { it !in hiddenSections }
     }
 
     LazyColumn(
@@ -318,6 +320,58 @@ fun ForYouScreen(vm: MainViewModel) {
                         }
                     }
                 }
+                "smart_tracks" -> if (discoveryBundle.smartTracks.isNotEmpty()) {
+                    item(key = "sec_smart_tracks") {
+                        DiscoveryCarouselSection(
+                            title = "Smart Tracks",
+                            badge = "Co-listen",
+                            testTagPrefix = "for_you_smart_tracks",
+                            items = discoveryBundle.smartTracks,
+                            onPlayItem = { idx -> vm.playRecommendationQueue(discoveryBundle.smartTracks, idx, "Smart Tracks") },
+                            onPlayAll = { vm.playRecommendationQueue(discoveryBundle.smartTracks, 0, "Smart Tracks") },
+                            onExplain = vm::explainRecommendation
+                        )
+                    }
+                }
+                "daily_mix" -> if (discoveryBundle.dailyMix.isNotEmpty()) {
+                    item(key = "sec_daily_mix") {
+                        DiscoveryCarouselSection(
+                            title = "Daily Mix",
+                            badge = "Today",
+                            testTagPrefix = "for_you_daily_mix",
+                            items = discoveryBundle.dailyMix,
+                            onPlayItem = { idx -> vm.playRecommendationQueue(discoveryBundle.dailyMix, idx, "Daily Mix") },
+                            onPlayAll = { vm.playRecommendationQueue(discoveryBundle.dailyMix, 0, "Daily Mix") },
+                            onExplain = vm::explainRecommendation
+                        )
+                    }
+                }
+                "lost_memories" -> if (discoveryBundle.lostMemories.isNotEmpty()) {
+                    item(key = "sec_lost_memories") {
+                        DiscoveryCarouselSection(
+                            title = "Lost Memories",
+                            badge = "Throwback",
+                            testTagPrefix = "for_you_lost_memories",
+                            items = discoveryBundle.lostMemories,
+                            onPlayItem = { idx -> vm.playRecommendationQueue(discoveryBundle.lostMemories, idx, "Lost Memories") },
+                            onPlayAll = { vm.playRecommendationQueue(discoveryBundle.lostMemories, 0, "Lost Memories") },
+                            onExplain = vm::explainRecommendation
+                        )
+                    }
+                }
+                "underrated" -> if (discoveryBundle.underrated.isNotEmpty()) {
+                    item(key = "sec_underrated") {
+                        DiscoveryCarouselSection(
+                            title = "Underrated Gems",
+                            badge = "Hidden",
+                            testTagPrefix = "for_you_underrated",
+                            items = discoveryBundle.underrated,
+                            onPlayItem = { idx -> vm.playRecommendationQueue(discoveryBundle.underrated, idx, "Underrated Gems") },
+                            onPlayAll = { vm.playRecommendationQueue(discoveryBundle.underrated, 0, "Underrated Gems") },
+                            onExplain = vm::explainRecommendation
+                        )
+                    }
+                }
                 "recent" -> if (recent.isNotEmpty()) {
                     item(key = "sec_recent_header") {
                         Box(Modifier.padding(horizontal = 16.dp)) {
@@ -357,6 +411,14 @@ fun ForYouScreen(vm: MainViewModel) {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (!discoveryBundle.personalizationEnabled) {
+            item(key = "sec_personalization_paused") {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    PersonalizationPausedBanner(onEnable = { vm.setPersonalizationEnabled(true) })
                 }
             }
         }

@@ -40,6 +40,7 @@ import com.pulse.player.data.db.TrackWithFav
 import com.pulse.player.data.favorites.FavItem
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.data.scan.ScanState
+import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.DeviceDspRule
 import com.pulse.player.data.settings.FontStylePreset
@@ -47,7 +48,11 @@ import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.data.settings.SoundProfile
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.TrackSwipeAction
+import com.pulse.player.data.settings.VisualizerStyle
+import com.pulse.player.library.DiscoveryBundle
 import com.pulse.player.library.FolderTreeState
+import com.pulse.player.library.RecommendedTrack
 import com.pulse.player.library.SmartPlaylistEngine
 import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.AudioFxStatus
@@ -172,6 +177,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val playerSeekbarHeight: StateFlow<String> = c.settingsState.playerSeekbarHeight
     val onboardingCompleted: StateFlow<Boolean?> = c.settingsState.onboardingCompleted
     val nowPlayingSpectrumEnabled: StateFlow<Boolean> = c.settingsState.nowPlayingSpectrumEnabled
+    val visualizerStyle: StateFlow<VisualizerStyle> = c.settingsState.visualizerStyle
+    val miniPlayerPartyMode: StateFlow<Boolean> = c.settingsState.miniPlayerPartyMode
+    val trackSwipeRightAction: StateFlow<TrackSwipeAction> = c.settingsState.trackSwipeRightAction
+    val trackSwipeLeftAction: StateFlow<TrackSwipeAction> = c.settingsState.trackSwipeLeftAction
+    val artworkTapAction: StateFlow<ArtworkGestureAction> = c.settingsState.artworkTapAction
+    val artworkLongPressAction: StateFlow<ArtworkGestureAction> = c.settingsState.artworkLongPressAction
     val artworkAccent: MutableStateFlow<Color> = c.settingsState.artworkAccent
     fun setThemeMode(m: ThemeMode) = c.settingsState.setThemeMode(m)
     fun setSkin(id: String) = c.settingsState.setSkin(id)
@@ -213,6 +224,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetForYouLayout() = c.settingsState.resetForYouLayout()
     fun setOnboardingCompleted(completed: Boolean) = c.settingsState.setOnboardingCompleted(completed)
     fun setNowPlayingSpectrumEnabled(enabled: Boolean) = c.settingsState.setNowPlayingSpectrumEnabled(enabled)
+    fun setVisualizerStyle(style: VisualizerStyle) = c.settingsState.setVisualizerStyle(style)
+    fun setMiniPlayerPartyMode(enabled: Boolean) = c.settingsState.setMiniPlayerPartyMode(enabled)
+    fun setTrackSwipeRightAction(action: TrackSwipeAction) = c.settingsState.setTrackSwipeRightAction(action)
+    fun setTrackSwipeLeftAction(action: TrackSwipeAction) = c.settingsState.setTrackSwipeLeftAction(action)
+    fun setArtworkTapAction(action: ArtworkGestureAction) = c.settingsState.setArtworkTapAction(action)
+    fun setArtworkLongPressAction(action: ArtworkGestureAction) = c.settingsState.setArtworkLongPressAction(action)
 
     // Diagnostics & Fx
     val diagnosticsOpen = c.nav.diagnosticsOpen
@@ -465,7 +482,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shuffleFavorites() = c.queue.shuffleFavorites()
     fun shuffleUnplayed() = c.queue.shuffleUnplayed()
     fun shuffleRecentlyAdded() = c.queue.shuffleRecentlyAdded()
-    fun handleShortcutAction(action: LauncherShortcutAction) = c.queue.handleShortcutAction(action) { go(Screen.Search) }
+    fun handleShortcutAction(action: LauncherShortcutAction) = c.queue.handleShortcutAction(
+        action = action,
+        onNavigateSearch = { go(Screen.Search) },
+        onOpenSleepTimer = { openSleepSheet() },
+        onNavigateEqualizer = { go(Screen.Equalizer) },
+        onNavigateToday = { go(Screen.Recap) }
+    )
 
     // Backup, Stats & Loudness
     val todayMinutes: StateFlow<Int> = c.backup.todayMinutes
@@ -495,6 +518,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteHistoryEvent(eventId: Long) = c.history.deleteEvent(eventId)
     fun deleteImportedHistory() = c.history.deleteImportedHistory()
     fun clearAllHistory() = c.history.clearAllHistory()
+    val discoveryBundle: StateFlow<DiscoveryBundle> = c.recommendations.discoveryBundle
+    val personalizationEnabled: StateFlow<Boolean> = c.settingsState.personalizationEnabled
+    val explainedRecommendation: StateFlow<RecommendedTrack?> = c.recommendations.explainedTrack
+    val similarTracksSheet: StateFlow<Pair<Track, List<RecommendedTrack>>?> = c.recommendations.similarTracksSheet
+    fun refreshDiscovery() = c.recommendations.refreshDiscovery()
+    fun explainRecommendation(item: RecommendedTrack) = c.recommendations.explainTrack(item)
+    fun dismissRecommendationExplanation() = c.recommendations.dismissExplanation()
+    fun inspectSimilarTracks(seed: Track) = c.recommendations.inspectSimilarTracks(seed)
+    fun dismissSimilarTracksSheet() = c.recommendations.dismissSimilarTracks()
+    fun playRecommendationQueue(items: List<RecommendedTrack>, startIndex: Int, label: String) =
+        c.recommendations.playRecommendationQueue(items, startIndex, label)
+    fun setPersonalizationEnabled(enabled: Boolean) = c.recommendations.setPersonalizationEnabled(enabled)
+    fun clearPersonalizationSignals() = c.recommendations.clearPersonalizationSignals()
     val lastBackupJson: StateFlow<String?> = c.backup.lastBackupJson
     val exportStatus: MutableStateFlow<String?> = c.backup.exportStatus
     val importPreview: StateFlow<FavoritesRepository.Preview?> = c.backup.importPreview

@@ -363,9 +363,16 @@ internal fun HomeAndLibraryTab(
             "resume" to "Continue Listening Banner",
             "actions" to "Shuffle & Play Quick Buttons",
             "widgets" to "Overview & Tool Tiles",
+            "smart_tracks" to "Smart Tracks (Co-listen)",
+            "daily_mix" to "Daily Mix",
+            "lost_memories" to "Lost Memories",
+            "underrated" to "Underrated Gems",
             "recent" to "Recently Added Carousel",
             "top_picks" to "Top Picks For You Carousel"
         )
+    }
+    val effectiveOrder = remember(sectionOrder) {
+        sectionOrder + com.pulse.player.data.settings.SettingsStore.DEFAULT_FOR_YOU_SECTIONS.filter { it !in sectionOrder }
     }
 
     LazyColumn(
@@ -387,8 +394,8 @@ internal fun HomeAndLibraryTab(
             )
         }
 
-        items(sectionOrder, key = { it }) { key ->
-            val idx = sectionOrder.indexOf(key)
+        items(effectiveOrder, key = { it }) { key ->
+            val idx = effectiveOrder.indexOf(key)
             val enabled = key !in hiddenSections
             val label = sectionLabels[key] ?: key
             Card(
@@ -407,7 +414,7 @@ internal fun HomeAndLibraryTab(
                         IconButton(
                             onClick = {
                                 if (idx > 0) {
-                                    val next = sectionOrder.toMutableList()
+                                    val next = effectiveOrder.toMutableList()
                                     next.removeAt(idx)
                                     next.add(idx - 1, key)
                                     vm.setForYouSectionOrder(next)
@@ -420,14 +427,14 @@ internal fun HomeAndLibraryTab(
                         }
                         IconButton(
                             onClick = {
-                                if (idx in 0 until sectionOrder.lastIndex) {
-                                    val next = sectionOrder.toMutableList()
+                                if (idx in 0 until effectiveOrder.lastIndex) {
+                                    val next = effectiveOrder.toMutableList()
                                     next.removeAt(idx)
                                     next.add(idx + 1, key)
                                     vm.setForYouSectionOrder(next)
                                 }
                             },
-                            enabled = idx in 0 until sectionOrder.lastIndex,
+                            enabled = idx in 0 until effectiveOrder.lastIndex,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(Icons.Rounded.KeyboardArrowDown, "Move $label down")
@@ -485,6 +492,7 @@ internal fun HomeAndLibraryTab(
                     )
                 }
             }
+            CustomizeMotionAndVisualizerBlock(vm)
         }
     }
 }

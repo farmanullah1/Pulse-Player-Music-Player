@@ -37,7 +37,11 @@ import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.theme.TabularMono
 
 @Composable
-internal fun RecapHeroCard(totalMs: Long, streak: Int) {
+internal fun RecapHeroCard(
+    totalMs: Long,
+    streak: Int,
+    periodLabel: String = "TOTAL LISTENING TIME"
+) {
     val hours = (totalMs / 3_600_000L).toInt()
     val minutes = ((totalMs % 3_600_000L) / 60_000L).toInt()
     val formatted = if (hours > 0) "${hours}h ${minutes}m" else "${minutes} min"
@@ -64,7 +68,7 @@ internal fun RecapHeroCard(totalMs: Long, streak: Int) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "TOTAL LISTENING TIME",
+                    text = periodLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     fontWeight = FontWeight.Bold

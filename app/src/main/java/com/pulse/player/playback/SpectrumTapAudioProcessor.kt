@@ -115,6 +115,19 @@ object SpectrumEnergyMath {
         }
         return out
     }
+
+    /** Computes weighted overall energy (emphasizing low-end punch) in [0f, 1f]. */
+    fun overallEnergy(bands: FloatArray): Float {
+        if (bands.isEmpty()) return 0f
+        val bassCount = bands.size.coerceAtMost(6)
+        var bassSum = 0f
+        for (i in 0 until bassCount) bassSum += bands[i].coerceIn(0f, 1f)
+        val bassAvg = bassSum / bassCount
+        var totalSum = 0f
+        for (v in bands) totalSum += v.coerceIn(0f, 1f)
+        val totalAvg = totalSum / bands.size
+        return (bassAvg * 0.65f + totalAvg * 0.35f).coerceIn(0f, 1f)
+    }
 }
 
 object SpectrumBus {

@@ -107,4 +107,17 @@ internal class MainViewModelCoordinators(
         scope = scope,
         onSnackbar = { snackbarMessage.value = it }
     )
+    val recommendations: RecommendationCoordinator = RecommendationCoordinator(
+        db = app.db,
+        settings = app.settings,
+        player = app.player,
+        tracks = playlist.tracks,
+        historyRefreshNonce = history.historyRefreshNonce,
+        personalizationEnabled = settingsState.personalizationEnabled,
+        personalizationResetAtMs = settingsState.personalizationResetAtMs,
+        splitMultiArtists = browser.splitMultiArtists,
+        artistSplitExceptions = browser.artistSplitExceptions,
+        scope = scope,
+        onSnackbar = { snackbarMessage.value = it }
+    )
 }

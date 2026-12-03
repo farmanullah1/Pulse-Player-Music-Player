@@ -50,6 +50,26 @@
 - **Live Recap & Navigation Integration**: Wired `Screen.ListeningHistory` into `AppShell`, `PulseDrawer`, `SettingsScreen` (`History & Statistics`), and `RecapScreen` (with `historyRefreshNonce` automatic recalculation).
 - **Verified Tests**: Added `ExternalHistoryParserTest` covering all 4 external formats, normalization, micro-skip filtering, and error cases.
 
+## Phase M9 Slice 2 — Local Recommendation Engine & Personalization Controls (`HIST-06..12`) — 2026-12-02
+- **100% Offline `RecommendationEngine`**: Computes **Smart Tracks** (45-minute co-listen session graph), **Daily Mix** (deterministic daily blend of genre/artist affinity and fresh cuts), **Lost Memories** (same calendar month/day ±3 days across prior years), **Underrated Gems** (≤3 plays boosted by star ratings, favourites, tags, and artist affinity), and **Similar Tracks** (metadata + tag + co-listen scoring) with transparent `"Why this track?"` explanations.
+- **Discovery UI & Explanations**: Added `DiscoveryCarouselSection`, `PersonalizationPausedBanner`, `WhyThisTrackDialog`, `SimilarTracksDialog`, and the `TrackMenuSheet` → `"Similar tracks & why"` entry; updated `HomeAndLibraryTab` so discovery sections can be reordered or hidden on `ForYouScreen`.
+- **Privacy & Personalization Controls (`HIST-12`)**: Added `personalizationEnabled` and `personalizationResetAtMs` in `SettingsStore`, plus `"Personalized Recommendations"` toggle and `"Reset Recommendation Signals"` in `SettingsScreen` → `History & Statistics` (non-destructively excluding older signals without wiping play history).
+- **Verified Tests**: Added `RecommendationEngineTest` covering personalization disabling, reset cutoff, co-listen Smart Tracks, deterministic Daily Mix, Lost Memories, Underrated Gems, and tag/co-listen Similar Tracks.
+
+## Phase M9 Slice 3 — Multi-Range Recap, Streaks & Your Year (`HIST-02..05`, `HIST-14`) — 2026-12-02
+- **Multi-Range Recap & Your Year (`HIST-03`, `HIST-05`)**: Extended `RecapAggregator` with `RecapRangeMode` (`DAY`, `WEEK`, `MONTH`, `YEAR`, `CUSTOM`) and `aggregateRange(...)` producing hourly, weekday, day-of-month, 12-month, and adaptive custom-range activity buckets plus unique track/artist/play counts; added `RecapRangeSelectorBar`, `RecapCustomDateRangeDialog` (Material 3 `DateRangePicker` + 7d/30d/90d presets), and `RecapActivityChartCard` in `RecapScreen`.
+- **Full Streak Highlights (`HIST-04`)**: Added `StatsDao.allPlayDays()`, `RecapAggregator.computeStreaks()` (current consecutive streak, all-time best streak, total active days), and `RecapStreaksAndHighlightsCard`.
+- **Range-Aware PNG Share Cards (`HIST-14`)**: Updated `renderRecapSharePng` so shared recap PNGs adapt title and activity bar charts to the active Day/Week/Month/Your Year/Custom selection.
+- **Verified Tests**: Expanded `RecapAggregatorTest` with Year 12-month bucket, Day/Week, Custom multi-month, and streak calculation tests.
+
+## Phase M10 — Visual & Interaction Polish (`VIS-01`..`VIS-11`) — 2026-12-03
+- **Multi-Style Battery-Aware Visualizer (`VIS-01`, `VIS-03`, `VIS-08`)**: Extended zero-permission `SpectrumTapAudioProcessor`/`SpectrumBus` and `NowPlayingSpectrumVisualizer` with 4 selectable styles (`BARS`, `WAVE`, `CIRCLE`, `DOTS`), style cycling button, and `VisualMotionPolicy` gating that pauses FFT sampling and animations automatically under Android Battery Saver (`LocalPowerSaveMode`), `LocalReducedMotion`, or Static `animationIntensity == 0`.
+- **Procedural Motion Scaling & Mini-Player Party Mode (`VIS-02`, `VIS-04`, `VIS-10`)**: Wired `LocalAnimationIntensity` and `LocalPowerSaveMode` across `MainActivity` and `Theme.kt`, scaled `StarField`, `WavesCanvas`, `MountainSunset`, `VinylDisc`, and `AcousticDisc` in `ProceduralCanvases.kt`, and added audio-reactive gradient border glow (`miniPlayerPartyMode`) to `MiniPlayer`.
+- **Configurable Track & Artwork Gestures (`VIS-05`, `VIS-06`)**: Added `TrackSwipeAction` and `ArtworkGestureAction` codecs, wired left/right configurable track swipes across `SongsScreen`, `FoldersScreen`, `SearchScreen`, and `DetailScreen`, and wired configurable artwork single-tap / long-press actions in `AtmosphericUpperSection` via `ArtworkGestureHandler`.
+- **Android Quick Settings Tiles (`VIS-09`)**: Registered 5 new `TileService` implementations (`SleepTimerTileService`, `EqualizerTileService`, `FavoritesTileService`, `TodayRecapTileService`, `OfflineModeTileService`) in `AndroidManifest.xml` with cold-start intent routing in `LauncherShortcuts` and `QueuePlaybackCoordinator`.
+- **Settings, Studio & Density Controls (`VIS-11`)**: Exposed Album Grid Columns, Animation Intensity, Visualizer Style, Mini-Player Party Mode, and Gestures controls cleanly via `SettingsVisualsAndGesturesSections`, `SettingsScreen`, and `PlayerCustomizeScreen`.
+- **Verified Tests**: Added `VisualAndGestureModelsTest` and expanded `SpectrumEnergyMathTest` and `LauncherShortcutIntentParserTest`.
+
 ## 1. Done
 - [x] Phase 0: Setup Spec Index & Temp Code
   - Created `docs/spec/SPEC_INDEX.md` mapping all 9 phases (Phase 0–8) to required files

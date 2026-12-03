@@ -185,4 +185,12 @@ internal object SettingsKeys {
     val deviceDspRulesJson = stringPreferencesKey("device_dsp_rules_json")
     val onboardingCompleted = booleanPreferencesKey("onboarding_completed")
     val nowPlayingSpectrumEnabled = booleanPreferencesKey("now_playing_spectrum_enabled")
+    val visualizerStyle = stringPreferencesKey("visualizer_style")
+    val miniPlayerPartyMode = booleanPreferencesKey("mini_player_party_mode")
+    val trackSwipeRightAction = stringPreferencesKey("track_swipe_right_action")
+    val trackSwipeLeftAction = stringPreferencesKey("track_swipe_left_action")
+    val artworkTapAction = stringPreferencesKey("artwork_tap_action")
+    val artworkLongPressAction = stringPreferencesKey("artwork_long_press_action")
+    val personalizationEnabled = booleanPreferencesKey("personalization_enabled")
+    val personalizationResetAtMs = longPreferencesKey("personalization_reset_at_ms")
 }

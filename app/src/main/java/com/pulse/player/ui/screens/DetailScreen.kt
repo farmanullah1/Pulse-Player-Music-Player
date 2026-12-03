@@ -51,6 +51,7 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.components.SwipeActionConfig
 import com.pulse.player.ui.components.TrackRow
+import com.pulse.player.ui.components.resolveTrackSwipeConfig
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.viewmodel.LibraryBrowserCoordinator
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -98,6 +99,8 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
     val (currentMediaId, isPlaying) = playbackStatus
     val selected by vm.selected.collectAsStateWithLifecycle()
     val selectMode by vm.selectMode.collectAsStateWithLifecycle()
+    val swipeRightAction by vm.trackSwipeRightAction.collectAsStateWithLifecycle()
+    val swipeLeftAction by vm.trackSwipeLeftAction.collectAsStateWithLifecycle()
 
     var reorderMode by remember(detail) { mutableStateOf(false) }
     var renameDialogOpen by remember { mutableStateOf(false) }
@@ -398,15 +401,6 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                             playing = isPlaying,
                             selected = track.id in selected,
                             selectMode = selectMode,
-                            onSwipeRightQueue = if (!isNotFavorites) {
-                                { vm.playNext(track); vm.snackbarMessage.value = "Queued next: ${track.title}" }
-                            } else null,
-                            onSwipeLeftFavorite = if (!isNotFavorites) {
-                                {
-                                    vm.toggleFavorite(track.id)
-                                    vm.snackbarMessage.value = if (!track.isFavorite) "Added to favourites" else "Removed from favourites"
-                                }
-                            } else null,
                             rightSwipeConfig = if (isNotFavorites) {
                                 SwipeActionConfig(
                                     icon = Icons.Rounded.Favorite,
@@ -415,7 +409,9 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                                     accessibilityLabel = "Move to My Favourites",
                                     onSwipe = { vm.favoriteWithUndo(track) }
                                 )
-                            } else null,
+                            } else {
+                                resolveTrackSwipeConfig(swipeRightAction, track, vm)
+                            },
                             leftSwipeConfig = if (isNotFavorites) {
                                 SwipeActionConfig(
                                     icon = Icons.Rounded.DeleteOutline,
@@ -424,7 +420,9 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                                     accessibilityLabel = "Move to Recycle Bin",
                                     onSwipe = { vm.moveToRecycleBin(track) }
                                 )
-                            } else null,
+                            } else {
+                                resolveTrackSwipeConfig(swipeLeftAction, track, vm)
+                            },
                             onClick = { if (selectMode) vm.toggleSelect(track.id) else vm.playQueue(displayList, index) },
                             onLongClick = { vm.toggleSelect(track.id) },
                             onMore = { vm.openTrackMenu(track) }

@@ -62,8 +62,10 @@ import com.pulse.player.ui.components.LocalTrackWaveformPeaks
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.components.OutputRouteSheet
 import com.pulse.player.ui.components.PlayerLayoutBottomSheet
+import com.pulse.player.ui.components.SimilarTracksDialog
 import com.pulse.player.ui.components.SortFilterBottomSheet
 import com.pulse.player.ui.components.TagEditorSheet
+import com.pulse.player.ui.components.WhyThisTrackDialog
 import com.pulse.player.ui.theme.AppBackground
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -88,6 +90,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
+    val miniPlayerPartyMode by vm.miniPlayerPartyMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val diagnosticsOpen by vm.diagnosticsOpen.collectAsStateWithLifecycle()
@@ -159,6 +162,8 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val smartPlaylistBuilderTarget by vm.smartPlaylistBuilderTarget.collectAsStateWithLifecycle()
     val outputRouteSheetOpen by vm.outputRouteSheetOpen.collectAsStateWithLifecycle()
     val onboardingCompleted by vm.onboardingCompleted.collectAsStateWithLifecycle()
+    val explainedRecommendation by vm.explainedRecommendation.collectAsStateWithLifecycle()
+    val similarTracksSheet by vm.similarTracksSheet.collectAsStateWithLifecycle()
 
     BackHandler(enabled = drawer.isOpen) {
         scope.launch { drawer.close() }
@@ -315,6 +320,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                     artworkAccent = artworkAccent,
                                     isFavorite = isCurrentFavorite,
                                     onToggleFavorite = vm::toggleFavoriteCurrent,
+                                    partyMode = miniPlayerPartyMode,
                                     modifier = Modifier.padding(vertical = 8.dp)
                                 )
                             }
@@ -428,6 +434,36 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         }
         if (onboardingCompleted == false) {
             OnboardingOverlay(vm)
+        }
+        explainedRecommendation?.let { item ->
+            WhyThisTrackDialog(
+                item = item,
+                onPlay = {
+                    vm.playRecommendationQueue(listOf(item), 0, item.category.label)
+                    vm.dismissRecommendationExplanation()
+                },
+                onSimilar = {
+                    vm.dismissRecommendationExplanation()
+                    vm.inspectSimilarTracks(item.track)
+                },
+                onDismiss = vm::dismissRecommendationExplanation
+            )
+        }
+        similarTracksSheet?.let { (seed, similarList) ->
+            SimilarTracksDialog(
+                seed = seed,
+                items = similarList,
+                onPlayAll = {
+                    vm.playRecommendationQueue(similarList, 0, "Similar to ${seed.title}")
+                    vm.dismissSimilarTracksSheet()
+                },
+                onPlayItem = { idx ->
+                    vm.playRecommendationQueue(similarList, idx, "Similar to ${seed.title}")
+                    vm.dismissSimilarTracksSheet()
+                },
+                onExplain = { rec -> vm.explainRecommendation(rec) },
+                onDismiss = vm::dismissSimilarTracksSheet
+            )
         }
         }
     }

@@ -120,6 +120,8 @@ fun SettingsScreen(vm: MainViewModel) {
         SettingsCategory.APPEARANCE,
         "appearance", "theme mode", "dark", "light", "amoled", "system",
         "typography", "font", "density", "compact", "comfortable",
+        "album grid", "columns", "animation", "intensity", "visualizer", "spectrum",
+        "bars", "wave", "circle", "dots", "party mode", "mini player",
         "skin", "wallpaper", "player layout", "customize", "home tabs", "reduced motion"
     )
     val showLibrary = matchesSection(
@@ -136,10 +138,16 @@ fun SettingsScreen(vm: MainViewModel) {
         "stop after current track", "skip silence", "replaygain", "loudness", "preamp", "analyze",
         "bluetooth", "headset", "device profile", "auto-resume", "bookmarks", "limiter", "mono", "balance"
     )
+    val showGestures = matchesSection(
+        SettingsCategory.GESTURES,
+        "gestures", "swipe", "tap", "long press", "long-press", "artwork", "track swipe",
+        "play next", "add to queue", "toggle favourite", "toggle favorite", "lyrics", "audio controls", "song details"
+    )
     val showRecap = matchesSection(
         SettingsCategory.TOOLS,
-        "history", "statistics", "stats", "recap", "listening time", "top tracks",
-        "import", "spotify", "last.fm", "listenbrainz", "youtube", "scrobble", "edit history", "manual"
+        "history", "statistics", "stats", "recap", "listening time", "top tracks", "streaks", "your year",
+        "import", "spotify", "last.fm", "listenbrainz", "youtube", "scrobble", "edit history", "manual",
+        "personalization", "recommendations", "smart tracks", "daily mix", "lost memories", "underrated"
     )
     val showBackup = matchesSection(SettingsCategory.TOOLS, "backup", "transfer", "restore", "favourites", "favorites", "export", "import")
     val showWidgets = matchesSection(SettingsCategory.TOOLS, "widget", "widgets", "home screen widget")
@@ -149,7 +157,7 @@ fun SettingsScreen(vm: MainViewModel) {
     val showAbout = matchesSection(SettingsCategory.SYSTEM, "about", "version", "pulse player", "pulse music player", "privacy")
 
     val anyToolsOrSystemVisible = showRecap || showBackup || showWidgets || showPrivacy || showStudio || showDiagnostics || showAbout
-    val anySectionVisible = showAppearance || showLibrary || showPlayback || anyToolsOrSystemVisible
+    val anySectionVisible = showAppearance || showLibrary || showPlayback || showGestures || anyToolsOrSystemVisible
 
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -319,6 +327,11 @@ fun SettingsScreen(vm: MainViewModel) {
                             drivingKeepScreenOn = drivingKeepScreenOn,
                             chipColors = chipColors
                         )
+                    }
+                }
+                if (showGestures) {
+                    item(key = "gestures") {
+                        SettingsGesturesSection(vm = vm, chipColors = chipColors)
                     }
                 }
                 if (anyToolsOrSystemVisible) {

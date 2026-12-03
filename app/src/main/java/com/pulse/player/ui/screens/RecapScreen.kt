@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Share
@@ -55,15 +52,21 @@ import com.pulse.player.data.db.ArtistStat
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.library.RecapAggregator
 import com.pulse.player.library.RecapAnalytics
+import com.pulse.player.library.RecapRangeMode
+import com.pulse.player.library.StreakStats
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 @Immutable
 data class RecapData(
@@ -74,6 +77,11 @@ data class RecapData(
     val analytics: RecapAnalytics
 )
 
+private val DAY_TITLE_FORMATTER = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
+private val SHORT_RANGE_FORMATTER = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private val WEEK_SHORT_FORMATTER = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val MONTH_TITLE_FORMATTER = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+
 @Composable
 fun RecapScreen(vm: MainViewModel) {
     BackHandler { vm.back() }
@@ -81,43 +89,118 @@ fun RecapScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
     val db = ctx.app.db
     val scope = rememberCoroutineScope()
-    val streak by vm.streakDays.collectAsStateWithLifecycle()
+    val vmStreak by vm.streakDays.collectAsStateWithLifecycle()
     val historyRefreshNonce by vm.historyRefreshNonce.collectAsStateWithLifecycle()
-    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+
+    val today = remember { LocalDate.now() }
+    var rangeMode by remember { mutableStateOf(RecapRangeMode.MONTH) }
+    var anchorDate by remember { mutableStateOf(today) }
+    var customStart by remember { mutableStateOf(today.minusDays(29)) }
+    var customEnd by remember { mutableStateOf(today) }
+    var customPickerOpen by remember { mutableStateOf(false) }
+
     var recap by remember { mutableStateOf<RecapData?>(null) }
+    var streakStats by remember { mutableStateOf(StreakStats(currentDays = vmStreak)) }
     var loading by remember { mutableStateOf(true) }
     var sharingCard by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentMonth, historyRefreshNonce) {
+    val periodBounds = remember(rangeMode, anchorDate, customStart, customEnd) {
+        val zone = ZoneId.systemDefault()
+        val (startDate, endDateInclusive, title) = when (rangeMode) {
+            RecapRangeMode.DAY -> Triple(
+                anchorDate,
+                anchorDate,
+                anchorDate.format(DAY_TITLE_FORMATTER)
+            )
+            RecapRangeMode.WEEK -> {
+                val weekStart = anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val weekEnd = weekStart.plusDays(6)
+                Triple(
+                    weekStart,
+                    weekEnd,
+                    "${weekStart.format(WEEK_SHORT_FORMATTER)} – ${weekEnd.format(SHORT_RANGE_FORMATTER)}"
+                )
+            }
+            RecapRangeMode.MONTH -> {
+                val ym = YearMonth.from(anchorDate)
+                Triple(
+                    ym.atDay(1),
+                    ym.atEndOfMonth(),
+                    ym.format(MONTH_TITLE_FORMATTER)
+                )
+            }
+            RecapRangeMode.YEAR -> {
+                val y = anchorDate.year
+                Triple(
+                    LocalDate.of(y, 1, 1),
+                    LocalDate.of(y, 12, 31),
+                    "$y Year in Review"
+                )
+            }
+            RecapRangeMode.CUSTOM -> {
+                val (s, e) = if (customEnd.isBefore(customStart)) customEnd to customStart else customStart to customEnd
+                Triple(
+                    s,
+                    e,
+                    "${s.format(WEEK_SHORT_FORMATTER)} – ${e.format(SHORT_RANGE_FORMATTER)}"
+                )
+            }
+        }
+        val fromMs = startDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val toMs = endDateInclusive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+        Triple(fromMs, toMs, title to endDateInclusive)
+    }
+
+    val fromMs = periodBounds.first
+    val toMs = periodBounds.second
+    val periodTitle = periodBounds.third.first
+    val canStepNext = when (rangeMode) {
+        RecapRangeMode.DAY -> anchorDate.isBefore(today)
+        RecapRangeMode.WEEK -> anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(1) <= today
+        RecapRangeMode.MONTH -> YearMonth.from(anchorDate).isBefore(YearMonth.from(today))
+        RecapRangeMode.YEAR -> anchorDate.year < today.year
+        RecapRangeMode.CUSTOM -> false
+    }
+
+    LaunchedEffect(rangeMode, fromMs, toMs, anchorDate, historyRefreshNonce) {
         loading = true
         withContext(Dispatchers.IO) {
             val zone = ZoneId.systemDefault()
-            val from = currentMonth.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val to = currentMonth.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-            val total = db.stats().totalMs(from, to)
+            val rawDays = db.stats().allPlayDays()
+            streakStats = RecapAggregator.computeStreaks(rawDays, LocalDate.now(zone))
+
+            val total = db.stats().totalMs(fromMs, toMs)
             if (total > 0) {
-                val top = db.stats().topTracks(from, to, 5)
-                val events = db.stats().eventsBetween(from, to)
+                val top = db.stats().topTracks(fromMs, toMs, 5)
+                val events = db.stats().eventsBetween(fromMs, toMs)
                 val allIds = (top.map { it.trackId } + events.map { it.trackId }).distinct()
                 val tracksMap = if (allIds.isEmpty()) {
                     emptyMap()
                 } else {
                     allIds.chunked(400).flatMap { db.tracks().byIds(it) }.associateBy { it.id }
                 }
-                val analytics = RecapAggregator.aggregate(currentMonth, events, tracksMap, zone)
+                val analytics = RecapAggregator.aggregateRange(
+                    mode = rangeMode,
+                    fromMs = fromMs,
+                    toMs = toMs,
+                    events = events,
+                    tracksById = tracksMap,
+                    zoneId = zone,
+                    anchorDate = anchorDate
+                )
                 val badges = buildList {
                     if (total >= 100 * 3_600_000L) add("100 Hours Club")
                     else if (total >= 10 * 3_600_000L) add("10+ Hours Club")
-                    if (db.stats().nightMs(from, to) >= total * 0.4) add("Night Owl")
+                    if (db.stats().nightMs(fromMs, toMs) >= total * 0.4) add("Night Owl")
                     if ((top.firstOrNull()?.plays ?: 0) >= 30) add("On Repeat")
                     else if ((top.firstOrNull()?.plays ?: 0) >= 15) add("Repeat Fan")
-                    val distinctCount = db.stats().topTracks(from, to, 101).size
-                    if (distinctCount >= 100) add("Explorer")
+                    if (analytics.distinctTracks >= 100) add("Explorer")
+                    if (streakStats.currentDays >= 7) add("${streakStats.currentDays}-Day Streak")
                 }
                 recap = RecapData(
                     totalMs = total,
                     topTracks = top.mapNotNull { t -> tracksMap[t.trackId]?.let { it to t.plays } },
-                    topArtists = db.stats().topArtists(from, to, 5),
+                    topArtists = db.stats().topArtists(fromMs, toMs, 5),
                     badges = badges,
                     analytics = analytics
                 )
@@ -129,10 +212,23 @@ fun RecapScreen(vm: MainViewModel) {
     }
 
     val bottomInset = LocalBottomOverlayPadding.current
+    val screenTitle = when (rangeMode) {
+        RecapRangeMode.YEAR -> "Your Year"
+        RecapRangeMode.MONTH -> "Monthly Recap"
+        RecapRangeMode.WEEK -> "Weekly Recap"
+        RecapRangeMode.DAY -> "Daily Recap"
+        RecapRangeMode.CUSTOM -> "Custom Recap"
+    }
+    val heroHeader = when (rangeMode) {
+        RecapRangeMode.YEAR -> "${anchorDate.year} LISTENING TIME"
+        RecapRangeMode.DAY -> "TODAY'S LISTENING TIME"
+        RecapRangeMode.WEEK -> "WEEKLY LISTENING TIME"
+        else -> "TOTAL LISTENING TIME"
+    }
 
     Column(Modifier.fillMaxSize()) {
         PulseTopBar(
-            title = "Monthly Recap",
+            title = screenTitle,
             onBack = vm::back,
             actions = {
                 IconButton(
@@ -148,26 +244,39 @@ fun RecapScreen(vm: MainViewModel) {
             }
         )
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.ChevronLeft, "Previous month", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Text(
-                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.ChevronRight, "Next month", tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
+        RecapRangeSelectorBar(
+            mode = rangeMode,
+            periodTitle = periodTitle,
+            canStepNext = canStepNext,
+            onSelectMode = { nextMode ->
+                rangeMode = nextMode
+                if (nextMode == RecapRangeMode.CUSTOM && customStart == customEnd) {
+                    customStart = today.minusDays(29)
+                    customEnd = today
+                }
+            },
+            onPrev = {
+                anchorDate = when (rangeMode) {
+                    RecapRangeMode.DAY -> anchorDate.minusDays(1)
+                    RecapRangeMode.WEEK -> anchorDate.minusWeeks(1)
+                    RecapRangeMode.MONTH -> anchorDate.minusMonths(1)
+                    RecapRangeMode.YEAR -> anchorDate.minusYears(1)
+                    RecapRangeMode.CUSTOM -> anchorDate
+                }
+            },
+            onNext = {
+                if (canStepNext) {
+                    anchorDate = when (rangeMode) {
+                        RecapRangeMode.DAY -> anchorDate.plusDays(1)
+                        RecapRangeMode.WEEK -> anchorDate.plusWeeks(1)
+                        RecapRangeMode.MONTH -> anchorDate.plusMonths(1)
+                        RecapRangeMode.YEAR -> anchorDate.plusYears(1)
+                        RecapRangeMode.CUSTOM -> anchorDate
+                    }
+                }
+            },
+            onOpenCustomPicker = { customPickerOpen = true }
+        )
 
         val r = recap
         if (r == null || r.totalMs <= 0) {
@@ -191,13 +300,17 @@ fun RecapScreen(vm: MainViewModel) {
                         Icon(Icons.Rounded.Headphones, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                     }
                     Text(
-                        if (loading) "Loading recap…" else "No listening history for this month",
+                        if (loading) "Loading recap…" else "No listening history for this period",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        "Listen to some tracks and your statistics, top songs, and listening badges will appear here.",
+                        if (streakStats.bestDays > 0) {
+                            "Best streak: ${streakStats.bestDays} day(s) across ${streakStats.activeDays} active day(s). Pick another period or import scrobbles."
+                        } else {
+                            "Listen to some tracks and your statistics, top songs, and listening badges will appear here."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -223,10 +336,29 @@ fun RecapScreen(vm: MainViewModel) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item(key = "hero_recap_card") { RecapHeroCard(totalMs = r.totalMs, streak = streak) }
+                item(key = "hero_recap_card") {
+                    RecapHeroCard(
+                        totalMs = r.totalMs,
+                        streak = streakStats.currentDays,
+                        periodLabel = heroHeader
+                    )
+                }
 
-                if (r.analytics.dailyPoints.any { it.totalMs > 0L }) {
-                    item(key = "recap_daily_chart") { RecapDailyActivityCard(analytics = r.analytics) }
+                item(key = "recap_streaks_highlights") {
+                    RecapStreaksAndHighlightsCard(
+                        streak = streakStats,
+                        totalPlays = r.analytics.totalPlays,
+                        distinctTracks = r.analytics.distinctTracks,
+                        distinctArtists = r.analytics.distinctArtists,
+                        activeDaysInPeriod = r.analytics.activeDaysCount,
+                        mode = rangeMode
+                    )
+                }
+
+                if (r.analytics.buckets.any { it.totalMs > 0L }) {
+                    item(key = "recap_daily_chart") {
+                        RecapActivityChartCard(mode = rangeMode, analytics = r.analytics)
+                    }
                 }
 
                 if (r.analytics.circadian.totalMs > 0L || r.analytics.topGenres.isNotEmpty()) {
@@ -254,7 +386,7 @@ fun RecapScreen(vm: MainViewModel) {
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val file = renderRecapSharePng(ctx, currentMonth, r, streak)
+                                        val file = renderRecapSharePng(ctx, periodTitle, r, streakStats.currentDays)
                                         FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
                                     }
                                 }
@@ -265,7 +397,7 @@ fun RecapScreen(vm: MainViewModel) {
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    ctx.startActivity(Intent.createChooser(share, "Share Monthly Recap"))
+                                    ctx.startActivity(Intent.createChooser(share, "Share Recap Card"))
                                 }.onFailure { err ->
                                     ErrorDispatcher.post(
                                         ErrorCategory.STORAGE,
@@ -295,5 +427,19 @@ fun RecapScreen(vm: MainViewModel) {
                 }
             }
         }
+    }
+
+    if (customPickerOpen) {
+        RecapCustomDateRangeDialog(
+            initialStart = customStart,
+            initialEnd = customEnd,
+            onApply = { s, e ->
+                customStart = s
+                customEnd = e
+                rangeMode = RecapRangeMode.CUSTOM
+                customPickerOpen = false
+            },
+            onDismiss = { customPickerOpen = false }
+        )
     }
 }

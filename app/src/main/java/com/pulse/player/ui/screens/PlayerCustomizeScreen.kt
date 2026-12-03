@@ -42,9 +42,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.ui.components.CustomizePreviewTarget
 import com.pulse.player.ui.components.LiveCustomizePreviewCard
 import com.pulse.player.ui.components.PulseTopBar
@@ -93,6 +95,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
     val backdropDim by vm.playerBackdropDim.collectAsStateWithLifecycle()
     val artworkGlow by vm.playerArtworkGlow.collectAsStateWithLifecycle()
     val swipeSkip by vm.playerSwipeSkip.collectAsStateWithLifecycle()
+    val artworkTapAction by vm.artworkTapAction.collectAsStateWithLifecycle()
+    val artworkLongPressAction by vm.artworkLongPressAction.collectAsStateWithLifecycle()
     val seekbarHeight by vm.playerSeekbarHeight.collectAsStateWithLifecycle()
     val playerState by vm.player.state.collectAsStateWithLifecycle()
     val isFavorite by vm.isCurrentFavorite.collectAsStateWithLifecycle()
@@ -208,6 +212,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                     backdropDim = backdropDim,
                     artworkGlow = artworkGlow,
                     swipeSkip = swipeSkip,
+                    artworkTapAction = artworkTapAction,
+                    artworkLongPressAction = artworkLongPressAction,
                     seekbarHeight = seekbarHeight,
                     onSelect = vm::setPlayerLayout,
                     onSplitRatioChange = vm::setSplitPlayerUpperRatio,
@@ -216,6 +222,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                     onBackdropDimChange = vm::setPlayerBackdropDim,
                     onArtworkGlowChange = vm::setPlayerArtworkGlow,
                     onSwipeSkipChange = vm::setPlayerSwipeSkip,
+                    onArtworkTapChange = vm::setArtworkTapAction,
+                    onArtworkLongPressChange = vm::setArtworkLongPressAction,
                     onSeekbarHeightChange = vm::setPlayerSeekbarHeight
                 )
                 1 -> ThemesTab(
@@ -280,6 +288,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                                 vm.setPlayerBackdropDim(0.55f)
                                 vm.setPlayerArtworkGlow(true)
                                 vm.setPlayerSwipeSkip(true)
+                                vm.setArtworkTapAction(ArtworkGestureAction.PLAY_PAUSE)
+                                vm.setArtworkLongPressAction(ArtworkGestureAction.SONG_DETAILS)
                                 vm.setPlayerSeekbarHeight("MEDIUM")
                             }
                             1 -> vm.applyPlayerTheme("atmospheric_queue")
@@ -300,6 +310,9 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                                 vm.resetForYouLayout()
                                 vm.setListDensity(1)
                                 vm.setAlbumGridColumns(2)
+                                vm.setAnimationIntensity(2)
+                                vm.setVisualizerStyle(VisualizerStyle.BARS)
+                                vm.setMiniPlayerPartyMode(false)
                             }
                         }
                         showResetDialog = false
@@ -320,6 +333,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             vm.setPlayerBackdropDim(0.55f)
                             vm.setPlayerArtworkGlow(true)
                             vm.setPlayerSwipeSkip(true)
+                            vm.setArtworkTapAction(ArtworkGestureAction.PLAY_PAUSE)
+                            vm.setArtworkLongPressAction(ArtworkGestureAction.SONG_DETAILS)
                             vm.setPlayerSeekbarHeight("MEDIUM")
                             vm.applyPlayerTheme("atmospheric_queue")
                             vm.setButtonPreset("centered")
@@ -334,6 +349,9 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             vm.resetForYouLayout()
                             vm.setListDensity(1)
                             vm.setAlbumGridColumns(2)
+                            vm.setAnimationIntensity(2)
+                            vm.setVisualizerStyle(VisualizerStyle.BARS)
+                            vm.setMiniPlayerPartyMode(false)
                             showResetDialog = false
                         }
                     ) { Text("Reset All", color = MaterialTheme.colorScheme.error) }

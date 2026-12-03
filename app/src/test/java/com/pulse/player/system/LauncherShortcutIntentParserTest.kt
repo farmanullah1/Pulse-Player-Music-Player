@@ -28,6 +28,18 @@ class LauncherShortcutIntentParserTest {
             LauncherShortcutAction.TILE_TOGGLE_PLAY,
             LauncherShortcutIntentParser.parseAction("  ${LauncherShortcutIntentParser.ACTION_TILE_TOGGLE_PLAY}  ")
         )
+        assertEquals(
+            LauncherShortcutAction.OPEN_SLEEP_TIMER,
+            LauncherShortcutIntentParser.parseAction(LauncherShortcutIntentParser.ACTION_OPEN_SLEEP_TIMER)
+        )
+        assertEquals(
+            LauncherShortcutAction.OPEN_EQUALIZER,
+            LauncherShortcutIntentParser.parseAction(LauncherShortcutIntentParser.ACTION_OPEN_EQUALIZER)
+        )
+        assertEquals(
+            LauncherShortcutAction.OPEN_TODAY,
+            LauncherShortcutIntentParser.parseAction(LauncherShortcutIntentParser.ACTION_OPEN_TODAY)
+        )
     }
 
     @Test

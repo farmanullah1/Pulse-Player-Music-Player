@@ -167,19 +167,19 @@ Legend:
 | ID | Feature | Phase | Classification | Priority | UI Entry Point | Dependencies | Status |
 |---|---|---|---|---|---|---|---|
 | HIST-01 | Editable history (inspect, delete, import records) | M9 | LOCAL | P1 | Drawer / Recap / Settings → Listening History | `StatsDao`, `HistoryWriter`, `HistoryCoordinator` | WORKING |
-| HIST-02 | History `origin` column (`LIVE`, `IMPORT_*`, `MANUAL`) | M9 | LOCAL | P0 | Data layer (schema v4) | Migration (C5) | NEW |
-| HIST-03 | Daily/weekly/yearly/custom-range statistics | M9 | LOCAL | P1 | Stats page | `StatsDao` extended | PARTIAL |
-| HIST-04 | Listening streaks | M9 | LOCAL | P2 | Stats page | `StatsDao.playDays()` | NEW |
-| HIST-05 | Your Year page | M9 | LOCAL | P2 | Home or Recap | `StatsDao` aggregation | NEW |
-| HIST-06 | Local recommendation: Smart Tracks (co-listen) | M9 | LOCAL | P1 | For You | New `library.RecommendationEngine` | NEW |
-| HIST-07 | Similar tracks (artist/album/genre/tags/history) | M9 | LOCAL | P1 | Track detail | `RecommendationEngine` | NEW |
-| HIST-08 | Daily Mix (local algorithm, not AI) | M9 | LOCAL | P1 | For You | `RecommendationEngine` | NEW |
-| HIST-09 | Lost Memories (same date in prior years) | M9 | LOCAL | P1 | For You | `StatsDao`, `RecommendationEngine` | NEW |
-| HIST-10 | Underrated tracks | M9 | LOCAL | P1 | For You | `RecommendationEngine` | NEW |
-| HIST-11 | "Why this track?" explanation | M9 | LOCAL | P2 | Recommendation item | `RecommendationEngine` | NEW |
-| HIST-12 | Disable personalization / clear recommendation data | M9 | LOCAL | P1 | Settings → History | DataStore key | NEW |
+| HIST-02 | History `origin` column (`LIVE`, `IMPORT_*`, `MANUAL`) | M9 | LOCAL | P0 | Data layer (schema v4) | `PulseDb` `MIGRATION_3_4`, `HistoryWriter` (C5) | WORKING |
+| HIST-03 | Daily/weekly/yearly/custom-range statistics | M9 | LOCAL | P1 | Recap → Day / Week / Month / Your Year / Custom | `StatsDao`, `RecapAggregator`, `RecapScreen` | WORKING |
+| HIST-04 | Listening streaks | M9 | LOCAL | P2 | Recap → Streaks & Highlights / For You | `StatsDao.allPlayDays()`, `RecapAggregator.computeStreaks()` | WORKING |
+| HIST-05 | Your Year page | M9 | LOCAL | P2 | Recap → Your Year filter chip | `RecapScreen`, `RecapAggregator` | WORKING |
+| HIST-06 | Local recommendation: Smart Tracks (co-listen) | M9 | LOCAL | P1 | For You | `RecommendationEngine`, `ForYouDiscoverySections` | WORKING |
+| HIST-07 | Similar tracks (artist/album/genre/tags/history) | M9 | LOCAL | P1 | Track menu → Similar tracks & why | `RecommendationEngine`, `SimilarTracksDialog` | WORKING |
+| HIST-08 | Daily Mix (local algorithm, not AI) | M9 | LOCAL | P1 | For You | `RecommendationEngine`, `ForYouDiscoverySections` | WORKING |
+| HIST-09 | Lost Memories (same date in prior years) | M9 | LOCAL | P1 | For You | `StatsDao`, `RecommendationEngine` | WORKING |
+| HIST-10 | Underrated tracks | M9 | LOCAL | P1 | For You | `RecommendationEngine`, `ForYouDiscoverySections` | WORKING |
+| HIST-11 | "Why this track?" explanation | M9 | LOCAL | P2 | Recommendation item info button / Similar tracks dialog | `RecommendationEngine`, `WhyThisTrackDialog` | WORKING |
+| HIST-12 | Disable personalization / clear recommendation data | M9 | LOCAL | P1 | Settings → History & Statistics / For You banner | `SettingsStore`, `RecommendationCoordinator` | WORKING |
 | HIST-13 | History import (Last.fm, Spotify, ListenBrainz, YouTube) via user-selected export file | M9 | LOCAL | P2 | Listening History → Import Scrobble File | `HistoryWriter` (C5), `ExternalHistoryParser` | WORKING |
-| HIST-14 | Shareable recap cards (generated locally) | M9 | LOCAL | P1 | Recap screen | Compose Canvas export | UNVERIFIED |
+| HIST-14 | Shareable recap cards (generated locally) | M9 | LOCAL | P1 | Recap → Share Recap Card | `renderRecapSharePng`, `FileProvider` | WORKING |
 
 ---
 
@@ -187,17 +187,17 @@ Legend:
 
 | ID | Feature | Phase | Classification | Priority | UI Entry Point | Dependencies | Status |
 |---|---|---|---|---|---|---|---|
-| VIS-01 | Audio-reactive visualizer (bars, wave, circle, dots) | M10 | LOCAL | P1 | Settings → Appearance → Visualizer | `AudioLevels` flow (C13) | NEW |
-| VIS-02 | Animated backgrounds (procedural) | M10 | LOCAL | P1 | Settings → Appearance | `ProceduralCanvases` | PARTIAL |
-| VIS-03 | PCM tap in `AudioProcessor` for `AudioLevels` flow (no RECORD_AUDIO) | M10 | LOCAL | P1 | Playback engine | C13 resolution | NEW |
-| VIS-04 | Mini-player Party Mode (edge breathing effect) | M10 | LOCAL | P2 | Settings → Appearance | `MiniPlayer` | NEW |
-| VIS-05 | Configurable swipe gestures on track row | M10 | LOCAL | P1 | Settings → Gestures | `TrackRow` | NEW |
-| VIS-06 | Artwork tap/long-press gestures | M10 | LOCAL | P1 | Settings → Gestures | Player layouts | NEW |
+| VIS-01 | Audio-reactive visualizer (bars, wave, circle, dots) | M10 | LOCAL | P1 | Settings → Appearance → Visualizer / Custom Studio | `VisualizerStyle`, `NowPlayingSpectrumVisualizer`, `SpectrumBus` | WORKING |
+| VIS-02 | Animated backgrounds (procedural) | M10 | LOCAL | P1 | Settings → Appearance → Animation Intensity | `ProceduralCanvases`, `LocalAnimationIntensity` | WORKING |
+| VIS-03 | PCM tap in `AudioProcessor` for `AudioLevels` flow (no RECORD_AUDIO) | M10 | LOCAL | P1 | Playback engine | `SpectrumTapAudioProcessor`, `SpectrumBus` | WORKING |
+| VIS-04 | Mini-player Party Mode (edge breathing effect) | M10 | LOCAL | P2 | Settings → Appearance / Custom Studio | `MiniPlayer`, `SpectrumBus`, `VisualMotionPolicy` | WORKING |
+| VIS-05 | Configurable swipe gestures on track row | M10 | LOCAL | P1 | Settings → Gestures | `TrackSwipeAction`, `TrackRow`, `resolveTrackSwipeConfig` | WORKING |
+| VIS-06 | Artwork tap/long-press gestures | M10 | LOCAL | P1 | Settings → Gestures / Custom Studio → Layouts | `ArtworkGestureAction`, `ArtworkGestureHandler`, `AtmosphericUpperSection` | WORKING |
 | VIS-07 | Full waveform seekbar PCM decode pipeline | M10 | LOCAL | P1 | Settings → Player → Seek bar style | `WaveformExtractor`, `WaveformRepository`, `WaveformSeekBar`, `waveforms` table | WORKING |
-| VIS-08 | Battery-aware visualizer (off in battery saver / reduced motion) | M10 | LOCAL | P0 | Automatic | `PowerManager` | NEW |
-| VIS-09 | Quick settings tiles (Sleep timer, EQ, Favourites, Today, Offline mode) | M10 | LOCAL | P2 | Android system UI | `TileService` | NEW |
-| VIS-10 | Animation intensity setting | M10 | LOCAL | P1 | Settings → Appearance | New DataStore key | NEW |
-| VIS-11 | List density and album grid density settings | M10 | LOCAL | P1 | Settings → Appearance | New DataStore keys | NEW |
+| VIS-08 | Battery-aware visualizer (off in battery saver / reduced motion) | M10 | LOCAL | P0 | Automatic | `PowerManager`, `LocalPowerSaveMode`, `VisualMotionPolicy` | WORKING |
+| VIS-09 | Quick settings tiles (Sleep timer, EQ, Favourites, Today, Offline mode) | M10 | LOCAL | P2 | Android system UI | `QuickSettingsTiles`, `TileService`, `AndroidManifest.xml` | WORKING |
+| VIS-10 | Animation intensity setting | M10 | LOCAL | P1 | Settings → Appearance / Custom Studio | `animationIntensity` DataStore key, `LocalAnimationIntensity` | WORKING |
+| VIS-11 | List density and album grid density settings | M10 | LOCAL | P1 | Settings → Appearance / Custom Studio | `listDensity`, `albumGridColumns`, `LocalListDensity`, `LocalAlbumGridColumns` | WORKING |
 
 ---
 

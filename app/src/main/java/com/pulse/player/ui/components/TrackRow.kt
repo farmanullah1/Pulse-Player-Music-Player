@@ -25,9 +25,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
+import com.pulse.player.data.settings.TrackSwipeAction
+import com.pulse.player.ui.viewmodel.MainViewModel
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +81,58 @@ data class SwipeActionConfig(
     val accessibilityLabel: String = label,
     val onSwipe: () -> Unit
 )
+
+@Composable
+fun resolveTrackSwipeConfig(
+    action: TrackSwipeAction,
+    track: Track,
+    vm: MainViewModel
+): SwipeActionConfig? {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+    return when (action) {
+        TrackSwipeAction.PLAY_NEXT -> SwipeActionConfig(
+            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+            label = "Play next",
+            tint = primaryColor,
+            accessibilityLabel = "Play next",
+            onSwipe = {
+                vm.playNext(track)
+                vm.snackbarMessage.value = "Queued next: ${track.title}"
+            }
+        )
+        TrackSwipeAction.ADD_TO_QUEUE -> SwipeActionConfig(
+            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+            label = "Add queue",
+            tint = secondaryColor,
+            accessibilityLabel = "Add to queue",
+            onSwipe = {
+                vm.addToQueue(track)
+                vm.snackbarMessage.value = "Added to queue: ${track.title}"
+            }
+        )
+        TrackSwipeAction.TOGGLE_FAVORITE -> SwipeActionConfig(
+            icon = Icons.Rounded.Favorite,
+            label = if (track.isFavorite) "Unfavourite" else "Favourite",
+            tint = errorColor,
+            accessibilityLabel = if (track.isFavorite) "Remove from favourites" else "Add to favourites",
+            onSwipe = {
+                vm.toggleFavorite(track.id)
+                vm.snackbarMessage.value = if (!track.isFavorite) "Added to favourites" else "Removed from favourites"
+            }
+        )
+        TrackSwipeAction.ADD_TO_PLAYLIST -> SwipeActionConfig(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            label = "Playlist",
+            tint = tertiaryColor,
+            accessibilityLabel = "Add to playlist",
+            onSwipe = { vm.openAddToPlaylist(track) }
+        )
+        TrackSwipeAction.NONE -> null
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

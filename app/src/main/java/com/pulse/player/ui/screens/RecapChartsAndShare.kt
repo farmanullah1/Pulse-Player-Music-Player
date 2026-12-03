@@ -35,21 +35,48 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pulse.player.library.ActivityBucket
 import com.pulse.player.library.RecapAnalytics
+import com.pulse.player.library.RecapRangeMode
 import com.pulse.player.ui.theme.TabularMono
 import java.io.File
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
-    val dailyPoints = analytics.dailyPoints
-    val maxDailyMs = remember(dailyPoints) {
-        (dailyPoints.maxOfOrNull { it.totalMs } ?: 1L).coerceAtLeast(1L)
+internal fun RecapActivityChartCard(
+    mode: RecapRangeMode,
+    analytics: RecapAnalytics
+) {
+    val buckets: List<ActivityBucket> = remember(analytics) {
+        analytics.buckets.ifEmpty {
+            analytics.dailyPoints.map { ActivityBucket("Day ${it.dayOfMonth}", it.totalMs) }
+        }
+    }
+    val maxBucketMs = remember(buckets) {
+        (buckets.maxOfOrNull { it.totalMs } ?: 1L).coerceAtLeast(1L)
     }
     val barPrimary = MaterialTheme.colorScheme.primary
     val barTrack = MaterialTheme.colorScheme.surfaceVariant
     val gridLine = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
+    val chartTitle = when (mode) {
+        RecapRangeMode.DAY -> "Hourly Listening Activity"
+        RecapRangeMode.WEEK -> "Daily Listening This Week"
+        RecapRangeMode.MONTH -> "Daily Listening Activity"
+        RecapRangeMode.YEAR -> "Monthly Listening Across Year"
+        RecapRangeMode.CUSTOM -> "Activity Over Selected Range"
+    }
+
+    val summaryLine = buildString {
+        if (mode != RecapRangeMode.DAY) {
+            append("${analytics.activeDaysCount} active days")
+        } else {
+            append("${analytics.totalPlays} plays today")
+        }
+        analytics.peakBucketLabel?.let { label ->
+            val mins = (analytics.peakBucketMs / 60_000L).coerceAtLeast(1L)
+            append(" · Peak $label (${mins}m)")
+        }
+    }
 
     Surface(
         modifier = Modifier
@@ -63,29 +90,18 @@ internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        "Daily Listening Activity",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = buildString {
-                            append("${analytics.activeDaysCount} active days")
-                            analytics.peakDayOfMonth?.let { day ->
-                                append(" · Peak Day $day (${(analytics.peakDayMs / 60_000L).coerceAtLeast(1L)}m)")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall.merge(TabularMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column {
+                Text(
+                    chartTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = summaryLine,
+                    style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             ComposeCanvas(
@@ -94,7 +110,7 @@ internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
                     .height(132.dp)
                     .testTag("recap_daily_bar_canvas")
             ) {
-                val count = dailyPoints.size.coerceAtLeast(1)
+                val count = buckets.size.coerceAtLeast(1)
                 val slotW = size.width / count.toFloat()
                 val barW = (slotW * 0.62f).coerceAtLeast(3f)
                 val topPad = 8.dp.toPx()
@@ -114,7 +130,7 @@ internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
                     strokeWidth = 0.75.dp.toPx()
                 )
 
-                dailyPoints.forEachIndexed { idx, pt ->
+                buckets.forEachIndexed { idx, bucket ->
                     val x = idx * slotW + (slotW - barW) / 2f
                     drawRoundRect(
                         color = barTrack.copy(alpha = 0.35f),
@@ -122,10 +138,10 @@ internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
                         size = Size(barW, usableH),
                         cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                     )
-                    if (pt.totalMs > 0L) {
-                        val frac = (pt.totalMs.toFloat() / maxDailyMs.toFloat()).coerceIn(0.08f, 1f)
+                    if (bucket.totalMs > 0L) {
+                        val frac = (bucket.totalMs.toFloat() / maxBucketMs.toFloat()).coerceIn(0.08f, 1f)
                         val h = usableH * frac
-                        val isPeak = pt.dayOfMonth == analytics.peakDayOfMonth
+                        val isPeak = bucket.label == analytics.peakBucketLabel
                         drawRoundRect(
                             color = if (isPeak) barPrimary else barPrimary.copy(alpha = 0.76f),
                             topLeft = Offset(x, size.height - bottomPad - h),
@@ -136,13 +152,17 @@ internal fun RecapDailyActivityCard(analytics: RecapAnalytics) {
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Day 1", style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Day ${dailyPoints.size / 2}", style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Day ${dailyPoints.size}", style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (buckets.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(buckets.first().label, style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (buckets.size >= 3) {
+                        Text(buckets[buckets.size / 2].label, style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(buckets.last().label, style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -246,7 +266,7 @@ internal fun RecapRhythmAndGenresCard(analytics: RecapAnalytics) {
 
 internal fun renderRecapSharePng(
     ctx: Context,
-    month: YearMonth,
+    periodTitle: String,
     r: RecapData,
     streak: Int
 ): File {
@@ -287,7 +307,7 @@ internal fun renderRecapSharePng(
     }
 
     canvas.drawText("PULSE MUSIC RECAP", 72f, 108f, labelPaint)
-    canvas.drawText(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), 72f, 166f, titlePaint)
+    canvas.drawText(periodTitle, 72f, 166f, titlePaint)
 
     val hours = (r.totalMs / 3_600_000L).toInt()
     val minutes = ((r.totalMs % 3_600_000L) / 60_000L).toInt()
@@ -301,8 +321,10 @@ internal fun renderRecapSharePng(
     }
     canvas.drawText(metaLine, 96f, 402f, labelPaint)
 
-    val pts = r.analytics.dailyPoints
-    val maxDay = (pts.maxOfOrNull { it.totalMs } ?: 1L).coerceAtLeast(1L)
+    val pts = r.analytics.buckets.ifEmpty {
+        r.analytics.dailyPoints.map { ActivityBucket("Day ${it.dayOfMonth}", it.totalMs) }
+    }
+    val maxBar = (pts.maxOfOrNull { it.totalMs } ?: 1L).coerceAtLeast(1L)
     if (pts.isNotEmpty()) {
         val chartLeft = 72f
         val chartRight = w - 72f
@@ -312,7 +334,7 @@ internal fun renderRecapSharePng(
         val bw = (slot * 0.6f).coerceAtLeast(6f)
         pts.forEachIndexed { idx, pt ->
             val x = chartLeft + idx * slot
-            val barH = if (pt.totalMs > 0L) (chartHeight * (pt.totalMs.toFloat() / maxDay)).coerceAtLeast(10f) else 6f
+            val barH = if (pt.totalMs > 0L) (chartHeight * (pt.totalMs.toFloat() / maxBar)).coerceAtLeast(10f) else 6f
             accentPaint.alpha = if (pt.totalMs > 0L) 235 else 55
             canvas.drawRoundRect(RectF(x, chartBottom - barH, x + bw, chartBottom), bw / 2f, bw / 2f, accentPaint)
         }

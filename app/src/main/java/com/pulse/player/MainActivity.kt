@@ -1,8 +1,12 @@
 package com.pulse.player
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.PowerManager
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,8 +17,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -73,6 +81,20 @@ class MainActivity : ComponentActivity() {
             val fontStyle by vm.fontStyle.collectAsStateWithLifecycle()
             val listDensity by vm.listDensity.collectAsStateWithLifecycle()
             val albumGridColumns by vm.albumGridColumns.collectAsStateWithLifecycle()
+            val animationIntensity by vm.animationIntensity.collectAsStateWithLifecycle()
+            val powerManager = remember { getSystemService(PowerManager::class.java) }
+            var powerSaveMode by remember { mutableStateOf(powerManager?.isPowerSaveMode == true) }
+            DisposableEffect(powerManager) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        powerSaveMode = powerManager?.isPowerSaveMode == true
+                    }
+                }
+                registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+                onDispose {
+                    runCatching { unregisterReceiver(receiver) }
+                }
+            }
             val activeSkin = Skins.firstOrNull { it.id == skinId } ?: Skins[0]
 
             val systemDark = isSystemInDarkTheme()
@@ -108,7 +130,9 @@ class MainActivity : ComponentActivity() {
                 cornerRadiusDp = cornerRadius,
                 fontStyle = fontStyle,
                 listDensity = listDensity,
-                albumGridColumns = albumGridColumns
+                albumGridColumns = albumGridColumns,
+                animationIntensity = animationIntensity,
+                powerSaveMode = powerSaveMode
             ) {
                 AppShell(vm = vm, windowSize = windowSize)
             }

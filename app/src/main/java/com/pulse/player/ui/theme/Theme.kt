@@ -48,6 +48,8 @@ val LocalDarkTheme = staticCompositionLocalOf { true }
 val LocalFontStyle = staticCompositionLocalOf { FontStylePreset.MODERN }
 val LocalListDensity = staticCompositionLocalOf { 1 }
 val LocalAlbumGridColumns = staticCompositionLocalOf { 2 }
+val LocalAnimationIntensity = staticCompositionLocalOf { 2 }
+val LocalPowerSaveMode = staticCompositionLocalOf { false }
 
 // ─── Dynamic color scheme builder ─────────────────────────────────────────────
 
@@ -197,6 +199,8 @@ fun PulseTheme(
     fontStyle: FontStylePreset = FontStylePreset.MODERN,
     listDensity: Int = 1,
     albumGridColumns: Int = 2,
+    animationIntensity: Int = 2,
+    powerSaveMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -283,7 +287,9 @@ fun PulseTheme(
         LocalDarkTheme provides dark,
         LocalFontStyle provides fontStyle,
         LocalListDensity provides listDensity,
-        LocalAlbumGridColumns provides albumGridColumns
+        LocalAlbumGridColumns provides albumGridColumns,
+        LocalAnimationIntensity provides animationIntensity,
+        LocalPowerSaveMode provides powerSaveMode
     ) {
         MaterialTheme(
             colorScheme = scheme,

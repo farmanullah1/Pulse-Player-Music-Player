@@ -146,7 +146,9 @@ fun AtmosphericQueuePlayerLayout(
     artworkGlow: Boolean = true,
     swipeSkip: Boolean = true,
     seekbarHeight: String = "MEDIUM",
-    cornerRadiusDp: Int = 16
+    cornerRadiusDp: Int = 16,
+    onArtworkTap: (() -> Unit)? = null,
+    onArtworkLongPress: (() -> Unit)? = null
 ) {
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
@@ -216,6 +218,8 @@ fun AtmosphericQueuePlayerLayout(
                     swipeSkip = swipeSkip,
                     seekbarHeight = seekbarHeight,
                     cornerRadiusDp = cornerRadiusDp,
+                    onArtworkTap = onArtworkTap,
+                    onArtworkLongPress = onArtworkLongPress,
                     modifier = Modifier
                         .weight(clampedUpperRatio)
                         .fillMaxWidth()

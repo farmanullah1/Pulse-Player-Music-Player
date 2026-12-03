@@ -75,6 +75,9 @@ interface TrackTagDao {
     @Query("SELECT DISTINCT tag FROM track_tags ORDER BY tag COLLATE NOCASE")
     fun allTags(): Flow<List<String>>
 
+    @Query("SELECT * FROM track_tags")
+    suspend fun allOnce(): List<TrackTagEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(t: TrackTagEntity)
 
