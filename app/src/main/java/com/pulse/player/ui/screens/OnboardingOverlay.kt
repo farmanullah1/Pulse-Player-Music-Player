@@ -146,8 +146,6 @@ fun OnboardingOverlay(vm: MainViewModel) {
                     .fillMaxSize()
                     .widthIn(max = 560.dp)
                     .padding(horizontal = 24.dp, vertical = 16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -178,29 +176,35 @@ fun OnboardingOverlay(vm: MainViewModel) {
 
                 Spacer(Modifier.height(24.dp))
 
-                AnimatedContent(
-                    targetState = step,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    modifier = Modifier.weight(1f, fill = false),
-                    label = "onboarding_step"
-                ) { currentStep ->
-                    when (currentStep) {
-                        0 -> WelcomeStep(
-                            themeMode = themeMode,
-                            onSelectTheme = vm::setThemeMode
-                        )
-                        1 -> PermissionStep(
-                            audioGranted = audioGranted,
-                            onRequestPermission = { permLauncher.launch(audioPerm) },
-                            onPickSafFolder = { safFolderLauncher.launch(null) }
-                        )
-                        else -> ScanReadyStep(
-                            scanning = scanning,
-                            trackCount = tracks.size,
-                            audioGranted = audioGranted,
-                            onScanNow = { vm.scan() },
-                            onPickSafFolder = { safFolderLauncher.launch(null) }
-                        )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    AnimatedContent(
+                        targetState = step,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "onboarding_step"
+                    ) { currentStep ->
+                        when (currentStep) {
+                            0 -> WelcomeStep(
+                                themeMode = themeMode,
+                                onSelectTheme = vm::setThemeMode
+                            )
+                            1 -> PermissionStep(
+                                audioGranted = audioGranted,
+                                onRequestPermission = { permLauncher.launch(audioPerm) },
+                                onPickSafFolder = { safFolderLauncher.launch(null) }
+                            )
+                            else -> ScanReadyStep(
+                                scanning = scanning,
+                                trackCount = tracks.size,
+                                audioGranted = audioGranted,
+                                onScanNow = { vm.scan() },
+                                onPickSafFolder = { safFolderLauncher.launch(null) }
+                            )
+                        }
                     }
                 }
 
@@ -309,7 +313,10 @@ private fun WelcomeStep(
                 FilterChip(
                     selected = themeMode == mode,
                     onClick = { onSelectTheme(mode) },
-                    label = { Text(label) }
+                    label = { Text(label) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("onboarding_theme_${mode.name.lowercase()}")
                 )
             }
         }

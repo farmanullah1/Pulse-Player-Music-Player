@@ -85,6 +85,7 @@ class NavigationStateCoordinator(
     fun selectHomeTab(name: String) {
         activeHomeTab.value = name
         _nowPlayingOpen.value = false
+        clearSelect()
         closeOverlays()
         BreadcrumbRecorder.record("Selected tab: $name")
         if (_screen.value !is Screen.Home) {
@@ -97,6 +98,7 @@ class NavigationStateCoordinator(
 
     fun go(s: Screen) {
         _nowPlayingOpen.value = false
+        clearSelect()
         closeOverlays()
         _navForward.value = true
         BreadcrumbRecorder.recordScreen(screenBreadcrumbLabel(s))

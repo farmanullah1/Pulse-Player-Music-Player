@@ -226,7 +226,8 @@ object LoudnessScanner {
                             outBuf.order(ByteOrder.LITTLE_ENDIAN)
                             if (encoding == android.media.AudioFormat.ENCODING_PCM_FLOAT) {
                                 while (outBuf.remaining() >= 4) {
-                                    val s = outBuf.float.toDouble().coerceIn(-1.0, 1.0)
+                                    val raw = outBuf.float.toDouble()
+                                    val s = if (raw.isFinite()) raw.coerceIn(-1.0, 1.0) else 0.0
                                     sumSq += s * s
                                     sampleCount++
                                 }

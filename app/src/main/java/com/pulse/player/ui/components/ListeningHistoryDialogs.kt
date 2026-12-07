@@ -166,13 +166,19 @@ fun HistoryImportPreviewDialog(
             Button(
                 onClick = onConfirm,
                 enabled = preview.matchedRecords.isNotEmpty() && !importing,
-                modifier = Modifier.testTag("history_import_confirm_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("history_import_confirm_button")
             ) {
                 Text(if (importing) "Importing…" else "Import ${preview.matchedRecords.size} Plays")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !importing) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !importing,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -258,7 +264,9 @@ fun ManualPlayDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
@@ -400,13 +408,18 @@ fun ManualPlayDialog(
                     onLogPlay(target, playedAt, listened)
                 },
                 enabled = selectedTrack != null,
-                modifier = Modifier.testTag("manual_play_confirm_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("manual_play_confirm_button")
             ) {
                 Text("Log Play")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -457,7 +470,10 @@ fun ClearHistoryConfirmDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

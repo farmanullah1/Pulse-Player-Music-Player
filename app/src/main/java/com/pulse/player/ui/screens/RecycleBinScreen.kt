@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -396,13 +397,18 @@ fun RecycleBinScreen(vm: MainViewModel) {
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    modifier = Modifier.testTag("recycle_confirm_delete_button")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("recycle_confirm_delete_button")
                 ) {
                     Text("Delete Forever")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmTargets = null }) {
+                TextButton(
+                    onClick = { confirmTargets = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }

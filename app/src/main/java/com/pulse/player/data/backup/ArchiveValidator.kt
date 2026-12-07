@@ -84,4 +84,54 @@ object ArchiveValidator {
         }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
+
+    /**
+     * Reads UTF-8/binary entry bytes up to [maxBytes], throwing SecurityException even when
+     * ZipEntry.size is -1 (unknown uncompressed size in header).
+     */
+    fun readBytesBounded(
+        stream: InputStream,
+        maxBytes: Long = MAX_ENTRY_SIZE_BYTES,
+        entryName: String = "entry"
+    ): ByteArray {
+        val limit = maxBytes.coerceAtLeast(0L)
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > limit) {
+                throw SecurityException("Entry $entryName exceeds maximum allowed size ($limit bytes)")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * Computes SHA-256 digest while enforcing [maxBytes] on actual decompressed bytes.
+     */
+    fun sha256HexBounded(
+        stream: InputStream,
+        maxBytes: Long = MAX_ENTRY_SIZE_BYTES,
+        entryName: String = "entry"
+    ): Pair<String, Long> {
+        val limit = maxBytes.coerceAtLeast(0L)
+        val md = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > limit) {
+                throw SecurityException("Entry $entryName exceeds maximum allowed size ($limit bytes)")
+            }
+            md.update(buffer, 0, read)
+        }
+        val hex = md.digest().joinToString("") { "%02x".format(it) }
+        return hex to total
+    }
 }

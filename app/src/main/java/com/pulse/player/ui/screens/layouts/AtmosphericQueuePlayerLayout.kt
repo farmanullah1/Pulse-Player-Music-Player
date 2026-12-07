@@ -52,12 +52,14 @@ internal const val MIN_UPPER_SPLIT_RATIO = 0.35f
 internal const val MAX_UPPER_SPLIT_RATIO = 0.72f
 
 internal fun clampSplitUpperRatio(ratio: Float): Float =
-    ratio.coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
+    (if (ratio.isFinite()) ratio else DEFAULT_UPPER_SPLIT_RATIO)
+        .coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
 
 internal fun snapSplitUpperRatio(ratio: Float): Pair<Float, Boolean> {
+    val safeRatio = clampSplitUpperRatio(ratio)
     val detents = listOf(0.40f, 0.50f, 0.60f)
-    val snapped = detents.firstOrNull { abs(ratio - it) < 0.022f }
-    val finalRatio = clampSplitUpperRatio(snapped ?: ratio)
+    val snapped = detents.firstOrNull { abs(safeRatio - it) < 0.022f }
+    val finalRatio = clampSplitUpperRatio(snapped ?: safeRatio)
     return finalRatio to (snapped != null)
 }
 
@@ -152,12 +154,12 @@ fun AtmosphericQueuePlayerLayout(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
-    var liveUpperRatio by remember { mutableFloatStateOf(upperRatio.coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)) }
+    var liveUpperRatio by remember { mutableFloatStateOf(clampSplitUpperRatio(upperRatio)) }
     var isDraggingSplit by remember { mutableStateOf(false) }
 
     LaunchedEffect(upperRatio, isDraggingSplit) {
         if (!isDraggingSplit) {
-            liveUpperRatio = upperRatio.coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
+            liveUpperRatio = clampSplitUpperRatio(upperRatio)
         }
     }
 
@@ -166,7 +168,7 @@ fun AtmosphericQueuePlayerLayout(
         animationSpec = if (isDraggingSplit || reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
         label = "split-screen-ratio"
     )
-    val clampedUpperRatio = animatedUpperRatio.coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
+    val clampedUpperRatio = clampSplitUpperRatio(animatedUpperRatio)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -235,9 +237,9 @@ fun AtmosphericQueuePlayerLayout(
                     onBrowseLibrary = onBrowseLibrary,
                     onSplitDragStart = { isDraggingSplit = true },
                     onSplitDragDelta = { dragAmountPx ->
-                        val next = (liveUpperRatio + dragAmountPx / totalHeightPx)
-                            .coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
-                        liveUpperRatio = next
+                        if (dragAmountPx.isFinite()) {
+                            liveUpperRatio = clampSplitUpperRatio(liveUpperRatio + dragAmountPx / totalHeightPx)
+                        }
                     },
                     onSplitDragEnd = {
                         isDraggingSplit = false
@@ -250,7 +252,7 @@ fun AtmosphericQueuePlayerLayout(
                     },
                     onResetOrCycleRatio = { targetRatio ->
                         isDraggingSplit = false
-                        val bounded = targetRatio.coerceIn(MIN_UPPER_SPLIT_RATIO, MAX_UPPER_SPLIT_RATIO)
+                        val bounded = clampSplitUpperRatio(targetRatio)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         liveUpperRatio = bounded
                         onSplitRatioChange(bounded)
@@ -284,9 +286,9 @@ private fun SplitPlayerBackdrop(
             null
         }
     }
-    val clampedBlur = backdropBlur.coerceIn(0f, 1f)
+    val clampedBlur = (if (backdropBlur.isFinite()) backdropBlur else 0.60f).coerceIn(0f, 1f)
     val blurRadiusDp = (clampedBlur * 44f).dp
-    val clampedDim = backdropDim.coerceIn(0.15f, 0.85f)
+    val clampedDim = (if (backdropDim.isFinite()) backdropDim else 0.55f).coerceIn(0.15f, 0.85f)
 
     Box(modifier = modifier) {
         AtmosphericBackground(modifier = Modifier.fillMaxSize()) {}

@@ -2,10 +2,13 @@ package com.pulse.player.playback
 
 import android.content.SharedPreferences
 import android.os.SystemClock
+import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.db.PlayEventEntity
 import com.pulse.player.data.db.PulseDb
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -32,9 +35,22 @@ class SessionTracker(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val elapsedClock: () -> Long = { SystemClock.elapsedRealtime() },
     private val wallClock: () -> Long = { System.currentTimeMillis() },
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + NonCancellable),
+    private val scope: CoroutineScope = CoroutineScope(
+        Dispatchers.IO + NonCancellable + CoroutineExceptionHandler { _, t ->
+            runCatching {
+                ErrorLogStore.recordThrowable(
+                    category = ErrorCategory.STORAGE,
+                    title = "Session History Persist Error",
+                    message = t.message ?: "Failed saving playback session event",
+                    throwable = t,
+                    severity = ErrorSeverity.WARNING
+                )
+            }
+        }
+    ),
     private val eventWriter: (suspend (PlayEventEntity) -> Unit)? = null
 ) {
+    private val stateLock = Any()
     private var trackId: String? = null
     private var durationMs = 0L
     private var segStart = 0L
@@ -47,42 +63,61 @@ class SessionTracker(
 
     /** Called from the service's Player.Listener. `userAction` is true when the change came from next/previous/pick. */
     fun onTrackStarted(id: String, dur: Long, playing: Boolean, speed: Float) {
-        close(userLeft = false)
-        trackId = id
-        durationMs = dur
-        realMs = 0
-        mediaMs = 0
-        speedWeighted = 0.0
-        startedWall = wallClock()
-        if (playing) resume(speed)
-        checkpoint()
+        val pendingEvent = synchronized(stateLock) {
+            val closed = closeLocked(userLeft = false)
+            trackId = id
+            durationMs = dur
+            realMs = 0
+            mediaMs = 0
+            speedWeighted = 0.0
+            startedWall = wallClock()
+            if (playing) resumeLocked(speed)
+            checkpointLocked()
+            closed
+        }
+        pendingEvent?.let { dispatchEvent(it) }
     }
 
     fun onPlayingChanged(playing: Boolean, speed: Float) {
-        if (playing) resume(speed) else pause()
-        checkpoint()
-    }
-
-    fun onSpeedChanged(speed: Float) {
-        if (running) {
-            pause()
-            resume(speed)
-        } else {
-            segSpeed = speed
+        synchronized(stateLock) {
+            if (playing) resumeLocked(speed) else pauseLocked()
+            checkpointLocked()
         }
     }
 
-    fun onTrackLeft(userAction: Boolean) = close(userLeft = userAction)
-    fun onDestroy() = close(userLeft = false)
+    fun onSpeedChanged(speed: Float) {
+        synchronized(stateLock) {
+            if (running) {
+                pauseLocked()
+                resumeLocked(speed)
+            } else {
+                segSpeed = speed
+            }
+        }
+    }
 
-    private fun resume(speed: Float) {
+    fun onTrackLeft(userAction: Boolean) {
+        val pendingEvent = synchronized(stateLock) {
+            closeLocked(userLeft = userAction)
+        }
+        pendingEvent?.let { dispatchEvent(it) }
+    }
+
+    fun onDestroy() {
+        val pendingEvent = synchronized(stateLock) {
+            closeLocked(userLeft = false)
+        }
+        pendingEvent?.let { dispatchEvent(it) }
+    }
+
+    private fun resumeLocked(speed: Float) {
         if (running) return
         running = true
         segSpeed = speed
         segStart = elapsedClock()
     }
 
-    private fun pause() {
+    private fun pauseLocked() {
         if (!running) return
         val dt = (elapsedClock() - segStart).coerceAtLeast(0)
         realMs += dt
@@ -99,17 +134,23 @@ class SessionTracker(
         }
     }
 
-    private fun close(userLeft: Boolean) {
-        val id = trackId ?: return
-        pause()
+    private fun dispatchEvent(e: PlayEventEntity) {
+        scope.launch {
+            runCatching { recordEvent(e) }
+        }
+    }
+
+    private fun closeLocked(userLeft: Boolean): PlayEventEntity? {
+        val id = trackId ?: return null
+        pauseLocked()
         val real = realMs
         val media = mediaMs
         trackId = null
-        clearCheckpoint()
-        if (real < StatsPolicy.IGNORE_BELOW_REAL_MS) return
+        clearCheckpointLocked()
+        if (real < StatsPolicy.IGNORE_BELOW_REAL_MS) return null
         val z = zone()
         val dt = Instant.ofEpochMilli(startedWall).atZone(z)
-        val e = PlayEventEntity(
+        return PlayEventEntity(
             trackId = id,
             playedAtMs = startedWall,
             listenedMs = real,
@@ -121,16 +162,19 @@ class SessionTracker(
             speedAvg = if (real > 0) (media.toFloat() / real) else 1f,
             counted = StatsPolicy.counted(real, media, durationMs)
         )
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            recordEvent(e)
-        }
     }
 
     // ---- process-death recovery ----
     fun checkpoint() {
+        synchronized(stateLock) {
+            checkpointLocked()
+        }
+    }
+
+    private fun checkpointLocked() {
         val id = trackId ?: return
         if (running) {
-            val dt = elapsedClock() - segStart
+            val dt = (elapsedClock() - segStart).coerceAtLeast(0)
             prefs.edit().putString(
                 "open",
                 "$id|$startedWall|$durationMs|${realMs + dt}|${mediaMs + (dt * segSpeed).toLong()}"
@@ -143,12 +187,15 @@ class SessionTracker(
         }
     }
 
-    private fun clearCheckpoint() = prefs.edit().remove("open").apply()
+    private fun clearCheckpointLocked() = prefs.edit().remove("open").apply()
 
     /** Call once at service/app start. A checkpoint that is still present means the process died mid-session. */
     suspend fun recoverOpenSession() {
-        val s = prefs.getString("open", null) ?: return
-        clearCheckpoint()
+        val s = synchronized(stateLock) {
+            val value = prefs.getString("open", null) ?: return@synchronized null
+            clearCheckpointLocked()
+            value
+        } ?: return
         val p = s.split("|")
         if (p.size != 5) return
         val real = p[3].toLongOrNull() ?: return

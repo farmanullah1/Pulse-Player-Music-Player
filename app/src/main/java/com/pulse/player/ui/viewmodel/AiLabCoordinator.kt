@@ -13,9 +13,12 @@ import com.pulse.player.data.settings.SettingsStore
 import com.pulse.player.net.NetworkGateway
 import com.pulse.player.playback.Track
 import com.pulse.player.playback.toTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Calendar
 
@@ -40,34 +43,41 @@ class AiLabCoordinator(
     fun transcribeTrack(track: Track, customPrompt: String? = null) = scope.launch {
         transcriptionState.value = TranscriptionState.Transcribing("Transcribing '${track.title}'...")
         val apiKey = settings.effectiveGeminiApiKey()
-        runCatching {
-            app.cacheDir.listFiles { f -> f.name.startsWith("track_transcribe_") }?.forEach { old ->
-                if (System.currentTimeMillis() - old.lastModified() > 30 * 60_000L) old.delete()
-            }
-        }
         val tempFile = File(app.cacheDir, "track_transcribe_${System.currentTimeMillis()}.mp3")
-        val copied = runCatching {
-            app.contentResolver.openInputStream(Uri.parse(track.uri))?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
+        try {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.cacheDir.listFiles { f -> f.name.startsWith("track_transcribe_") }?.forEach { old ->
+                        if (System.currentTimeMillis() - old.lastModified() > 30 * 60_000L) old.delete()
+                    }
+                }
+                runCatching {
+                    app.contentResolver.openInputStream(Uri.parse(track.uri))?.use { input ->
+                        tempFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    tempFile.exists() && tempFile.length() > 0
+                }.getOrDefault(false)
             }
-            tempFile.exists() && tempFile.length() > 0
-        }.getOrDefault(false)
-        if (!copied) {
+            if (!copied) {
+                runCatching { tempFile.delete() }
+                val msg = "Unable to read audio file for ${track.title}."
+                transcriptionState.value = TranscriptionState.Error(msg)
+                ErrorDispatcher.post(ErrorCategory.STORAGE, "Audio Read Failed", msg)
+                return@launch
+            }
+            val res = networkGateway.transcribeAudio(tempFile, apiKey, customPrompt)
+            if (res.isSuccess) {
+                transcriptionState.value = TranscriptionState.Success(res.getOrThrow(), tempFile)
+            } else {
+                runCatching { tempFile.delete() }
+                val ex = res.exceptionOrNull()
+                val msg = ex?.message ?: "Transcription failed"
+                transcriptionState.value = TranscriptionState.Error(msg)
+                ErrorDispatcher.post(ErrorCategory.NETWORK, "Transcription Failed", msg, ex?.stackTraceToString())
+            }
+        } catch (ce: CancellationException) {
             runCatching { tempFile.delete() }
-            val msg = "Unable to read audio file for ${track.title}."
-            transcriptionState.value = TranscriptionState.Error(msg)
-            ErrorDispatcher.post(ErrorCategory.STORAGE, "Audio Read Failed", msg)
-            return@launch
-        }
-        val res = networkGateway.transcribeAudio(tempFile, apiKey, customPrompt)
-        if (res.isSuccess) {
-            transcriptionState.value = TranscriptionState.Success(res.getOrThrow(), tempFile)
-        } else {
-            runCatching { tempFile.delete() }
-            val ex = res.exceptionOrNull()
-            val msg = ex?.message ?: "Transcription failed"
-            transcriptionState.value = TranscriptionState.Error(msg)
-            ErrorDispatcher.post(ErrorCategory.NETWORK, "Transcription Failed", msg, ex?.stackTraceToString())
+            throw ce
         }
     }
 
@@ -77,36 +87,42 @@ class AiLabCoordinator(
         val res = networkGateway.generateMusic(app, prompt, model, apiKey)
         if (res.isSuccess) {
             val genResult = res.getOrThrow()
-            val mmr = MediaMetadataRetriever()
-            val durationMs = runCatching {
-                mmr.setDataSource(genResult.file.absolutePath)
-                mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 30_000L
-            }.getOrDefault(30_000L)
-            runCatching { mmr.release() }
-            val now = System.currentTimeMillis()
-            val entity = TrackEntity(
-                id = "gen:${genResult.file.name}",
-                uri = Uri.fromFile(genResult.file).toString(),
-                displayName = genResult.file.name,
-                title = genResult.title,
-                artist = "Google Lyria ($model)",
-                album = "AI Generated Tracks",
-                albumArtist = "Google Lyria",
-                durationMs = durationMs,
-                sizeBytes = genResult.file.length(),
-                mimeType = "audio/mp3",
-                folderPath = genResult.file.parent ?: "ai_music",
-                dateAddedMs = now,
-                dateModifiedMs = now,
-                trackNumber = 1,
-                year = Calendar.getInstance().get(Calendar.YEAR),
-                normTitle = norm(genResult.title),
-                normArtist = norm("Google Lyria"),
-                normAlbum = norm("AI Generated Tracks"),
-                available = true,
-                dataPath = genResult.file.absolutePath
-            )
-            db.tracks().upsertAll(listOf(entity))
+            val entity = withContext(Dispatchers.IO) {
+                val mmr = MediaMetadataRetriever()
+                val durationMs = try {
+                    runCatching {
+                        mmr.setDataSource(genResult.file.absolutePath)
+                        mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 30_000L
+                    }.getOrDefault(30_000L)
+                } finally {
+                    runCatching { mmr.release() }
+                }
+                val now = System.currentTimeMillis()
+                val item = TrackEntity(
+                    id = "gen:${genResult.file.name}",
+                    uri = Uri.fromFile(genResult.file).toString(),
+                    displayName = genResult.file.name,
+                    title = genResult.title,
+                    artist = "Google Lyria ($model)",
+                    album = "AI Generated Tracks",
+                    albumArtist = "Google Lyria",
+                    durationMs = durationMs,
+                    sizeBytes = genResult.file.length(),
+                    mimeType = "audio/mp3",
+                    folderPath = genResult.file.parent ?: "ai_music",
+                    dateAddedMs = now,
+                    dateModifiedMs = now,
+                    trackNumber = 1,
+                    year = Calendar.getInstance().get(Calendar.YEAR),
+                    normTitle = norm(genResult.title),
+                    normArtist = norm("Google Lyria"),
+                    normAlbum = norm("AI Generated Tracks"),
+                    available = true,
+                    dataPath = genResult.file.absolutePath
+                )
+                db.tracks().upsertAll(listOf(item))
+                item
+            }
             musicGenState.value = MusicGenState.Success(genResult, TrackWithFav(entity, false).toTrack())
         } else {
             val ex = res.exceptionOrNull()

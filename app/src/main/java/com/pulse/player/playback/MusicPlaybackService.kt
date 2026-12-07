@@ -31,8 +31,12 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.pulse.player.MainActivity
 import com.pulse.player.PulseApp
 import com.pulse.player.R
+import com.pulse.player.data.ErrorCategory
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
 import com.pulse.player.data.scan.ArtworkLoader
 import com.pulse.player.ui.widget.WidgetStateStore
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,7 +48,18 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class MusicPlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceExceptionHandler = CoroutineExceptionHandler { _, t ->
+        runCatching {
+            ErrorLogStore.recordThrowable(
+                category = ErrorCategory.PLAYBACK,
+                title = "Playback Service Error",
+                message = t.message ?: t::class.java.simpleName,
+                throwable = t,
+                severity = ErrorSeverity.ERROR
+            )
+        }
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + serviceExceptionHandler)
     private lateinit var libraryResolver: MediaLibraryTreeResolver
     @Volatile
     private var favoriteIds: Set<String> = emptySet()
@@ -373,6 +388,7 @@ class MusicPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        AudioFx.onMonoModeChanged = null
         serviceScope.cancel()
         session?.release()
         session = null

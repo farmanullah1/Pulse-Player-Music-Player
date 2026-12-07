@@ -394,8 +394,7 @@ fun ErrorLogEntryDetailSheet(
                                     style = MaterialTheme.typography.labelSmall.merge(TabularMono),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState())
+                                        .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState())
                                         .padding(10.dp)
                                 )

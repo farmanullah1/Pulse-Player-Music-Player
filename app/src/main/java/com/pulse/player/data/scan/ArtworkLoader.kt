@@ -39,7 +39,8 @@ object ArtworkLoader {
     private val cache = object : LruCache<String, Bitmap>(
         maxOf(8 shl 20, (Runtime.getRuntime().maxMemory() / 16).toInt())
     ) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
     }
 
     private val noArtworkCache = LruCache<String, Boolean>(16_384)
@@ -96,7 +97,9 @@ object ArtworkLoader {
         val file = File(dir, diskCacheFileName(cacheKey))
         if (!file.exists() || file.length() <= 0L) return null
         val opts = BitmapFactory.Options().apply { inPreferredConfig = preferredConfig }
-        val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }.getOrNull()
+        val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }
+            .getOrNull()
+            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
         if (bmp != null) {
             runCatching { file.setLastModified(System.currentTimeMillis()) }
         } else {
@@ -179,15 +182,19 @@ object ArtworkLoader {
             val parent = file.parentFile
             val baseName = file.nameWithoutExtension
 
-            val candidateCovers = listOf(
-                File(parent, "$baseName.jpg"),
-                File(parent, "$baseName.png"),
-                File(parent, "$baseName.jpeg"),
-                File(parent, "cover.jpg"),
-                File(parent, "cover.png"),
-                File(parent, "albumart.jpg"),
-                File(parent, "folder.jpg")
-            )
+            val candidateCovers = if (parent != null) {
+                listOf(
+                    File(parent, "$baseName.jpg"),
+                    File(parent, "$baseName.png"),
+                    File(parent, "$baseName.jpeg"),
+                    File(parent, "cover.jpg"),
+                    File(parent, "cover.png"),
+                    File(parent, "albumart.jpg"),
+                    File(parent, "folder.jpg")
+                )
+            } else {
+                emptyList()
+            }
 
             for (candidate in candidateCovers) {
                 ensureActive()
@@ -223,7 +230,7 @@ object ArtworkLoader {
                 } else {
                     null
                 }
-            }.getOrNull()
+            }.getOrNull()?.let { ensureSoftwareBitmap(it, preferredConfig) }
 
             if (contentBmp != null) {
                 cache.put(k, contentBmp)
@@ -252,6 +259,7 @@ object ArtworkLoader {
                         opts.inPreferredConfig = preferredConfig
                         opts.inJustDecodeBounds = false
                         BitmapFactory.decodeByteArray(rawArt, 0, rawArt.size, opts)
+                            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
                     } else null
                 } finally {
                     retriever.release()
@@ -326,6 +334,7 @@ object ArtworkLoader {
         options.inPreferredConfig = preferredConfig
         options.inJustDecodeBounds = false
         return BitmapFactory.decodeFile(path, options)
+            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
     }
 
     private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
@@ -341,27 +350,56 @@ object ArtworkLoader {
         return inSampleSize
     }
 
-    fun dominant(bmp: Bitmap): Int {
-        var rTotal = 0L
-        var gTotal = 0L
-        var bTotal = 0L
-        var count = 0
-        val stepX = maxOf(1, bmp.width / 16)
-        val stepY = maxOf(1, bmp.height / 16)
-        for (x in 0 until bmp.width step stepX) {
-            for (y in 0 until bmp.height step stepY) {
-                val pixel = bmp.getPixel(x, y)
-                rTotal += (pixel shr 16) and 0xFF
-                gTotal += (pixel shr 8) and 0xFF
-                bTotal += pixel and 0xFF
-                count++
-            }
+    private fun ensureSoftwareBitmap(bmp: Bitmap, preferredConfig: Bitmap.Config): Bitmap? {
+        if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
+            val targetConfig = if (preferredConfig == Bitmap.Config.HARDWARE) Bitmap.Config.ARGB_8888 else preferredConfig
+            val copy = runCatching { bmp.copy(targetConfig, false) }.getOrNull()
+                ?: runCatching { bmp.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+            runCatching { bmp.recycle() }
+            return copy
         }
-        if (count == 0) return 0xFF2A0826.toInt()
-        val r = (rTotal / count).toInt()
-        val g = (gTotal / count).toInt()
-        val b = (bTotal / count).toInt()
-        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        return bmp
+    }
+
+    fun dominant(bmp: Bitmap): Int {
+        if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return 0xFF2A0826.toInt()
+        var tempCopy: Bitmap? = null
+        val readable = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
+                bmp.copy(Bitmap.Config.ARGB_8888, false)?.also { tempCopy = it } ?: return 0xFF2A0826.toInt()
+            } else {
+                bmp
+            }
+        } catch (_: Throwable) {
+            return 0xFF2A0826.toInt()
+        }
+        return try {
+            var rTotal = 0L
+            var gTotal = 0L
+            var bTotal = 0L
+            var count = 0
+            val stepX = maxOf(1, readable.width / 16)
+            val stepY = maxOf(1, readable.height / 16)
+            for (x in 0 until readable.width step stepX) {
+                for (y in 0 until readable.height step stepY) {
+                    val pixel = readable.getPixel(x, y)
+                    rTotal += (pixel shr 16) and 0xFF
+                    gTotal += (pixel shr 8) and 0xFF
+                    bTotal += pixel and 0xFF
+                    count++
+                }
+            }
+            if (count == 0) return 0xFF2A0826.toInt()
+            val r = (rTotal / count).toInt()
+            val g = (gTotal / count).toInt()
+            val b = (bTotal / count).toInt()
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        } catch (_: Throwable) {
+            0xFF2A0826.toInt()
+        } finally {
+            runCatching { tempCopy?.recycle() }
+        }
     }
 }
 

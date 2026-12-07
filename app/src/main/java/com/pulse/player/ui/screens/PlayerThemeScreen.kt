@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,7 +94,6 @@ fun PlayerThemeScreen(vm: MainViewModel) {
                 onClick = { vm.applyPlayerTheme(cur.id) },
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .navigationBarsPadding()
                     .padding(top = 16.dp, bottom = bottomInset.coerceAtLeast(16.dp))
                     .height(52.dp)
                     .widthIn(min = 220.dp),

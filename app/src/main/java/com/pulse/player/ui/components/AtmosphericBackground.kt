@@ -1,17 +1,15 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,20 +26,7 @@ fun AtmosphericBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val transition = rememberInfiniteTransition(label = "atmospheric-mist")
-    val drift by if (reducedMotion) {
-        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
-    } else {
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(16_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "mist-drift"
-        )
-    }
+    val drift = rememberMistDrift(enabled = !reducedMotion)
 
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize()) {
@@ -51,9 +36,28 @@ fun AtmosphericBackground(
     }
 }
 
+@Composable
+private fun rememberMistDrift(enabled: Boolean): Float {
+    val drift = remember { Animatable(0.5f) }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            drift.snapTo(0f)
+            val spec = tween<Float>(16_000, easing = LinearEasing)
+            while (true) {
+                drift.animateTo(1f, spec)
+                drift.animateTo(0f, spec)
+            }
+        } else {
+            drift.snapTo(0.5f)
+        }
+    }
+    return drift.value
+}
+
 private fun DrawScope.drawAtmosphere(drift: Float) {
     val w = size.width
     val h = size.height
+    if (w <= 1f || h <= 1f) return
     drawRect(
         brush = Brush.verticalGradient(
             listOf(Color(0xFF102D2B), Color(0xFF071817), Color(0xFF020706))
@@ -61,12 +65,13 @@ private fun DrawScope.drawAtmosphere(drift: Float) {
     )
 
     // Soft moonlight and distant fog create depth without requiring a bitmap asset.
+    val moonRadius = (w * 0.46f).coerceAtLeast(1f)
     drawCircle(
         brush = Brush.radialGradient(
             listOf(Color(0xFFBBD8C8).copy(alpha = 0.22f), Color.Transparent),
-            radius = w * 0.46f
+            radius = moonRadius
         ),
-        radius = w * 0.46f,
+        radius = moonRadius,
         center = Offset(w * (0.72f + drift * 0.04f), h * 0.18f)
     )
     drawFogBand(h * 0.34f, h * 0.16f, w * (0.30f + drift * 0.06f), Color(0xFFB8D2C5), 0.12f)
@@ -89,10 +94,11 @@ private fun DrawScope.drawAtmosphere(drift: Float) {
 }
 
 private fun DrawScope.drawFogBand(y: Float, height: Float, x: Float, color: Color, alpha: Float) {
+    if (size.width <= 1f || height <= 1f) return
     drawOval(
         brush = Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent)),
         topLeft = Offset(x - size.width * 0.48f, y - height / 2f),
-        size = Size(size.width * 0.96f, height)
+        size = Size((size.width * 0.96f).coerceAtLeast(1f), height)
     )
 }
 

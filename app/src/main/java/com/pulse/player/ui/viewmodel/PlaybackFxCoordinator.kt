@@ -80,50 +80,50 @@ class PlaybackFxCoordinator(
     private val onSnackbar: (String) -> Unit
 ) {
     val customSoundProfiles: StateFlow<List<SoundProfile>> = settings.customSoundProfiles
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val soundProfiles: StateFlow<List<SoundProfile>> = customSoundProfiles
         .map { custom -> AudioFx.builtInProfiles + custom }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), AudioFx.builtInProfiles)
+        .stateIn(scope, SharingStarted.Eagerly, AudioFx.builtInProfiles)
 
     val activeSoundProfileId: StateFlow<String> = settings.activeSoundProfileId
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), "builtin_flat")
+        .stateIn(scope, SharingStarted.Eagerly, "builtin_flat")
 
     val currentAudioDevice: StateFlow<AudioOutputDevice> = AudioDeviceMonitor.currentDevice
     val availableAudioDevices: StateFlow<List<AudioOutputDevice>> = AudioDeviceMonitor.availableDevices
 
     val deviceProfileMap: StateFlow<Map<String, String>> = settings.deviceProfileMap
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     val deviceDspRules: StateFlow<Map<String, DeviceDspRule>> = settings.deviceDspRules
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     val replayGainMode: StateFlow<ReplayGainMode> = settings.replayGainMode
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), ReplayGainMode.OFF)
+        .stateIn(scope, SharingStarted.Eagerly, ReplayGainMode.OFF)
 
     val replayGainPreampDb: StateFlow<Float> = settings.replayGainPreampDb
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), 0f)
+        .stateIn(scope, SharingStarted.Eagerly, 0f)
 
     val crossfadeEqualPower: StateFlow<Boolean> = settings.crossfadeEqualPower
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), true)
+        .stateIn(scope, SharingStarted.Eagerly, true)
 
     val autoResumeOnDeviceConnect: StateFlow<Boolean> = settings.autoResumeOnDeviceConnect
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), false)
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     val smartAlbumGapless: StateFlow<Boolean> = settings.smartAlbumGapless
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), true)
+        .stateIn(scope, SharingStarted.Eagerly, true)
 
     val eqChannelBalance: StateFlow<Float> = settings.eqChannelBalance
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), 0f)
+        .stateIn(scope, SharingStarted.Eagerly, 0f)
 
     val eqMonoMode: StateFlow<Boolean> = settings.eqMonoMode
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), false)
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     val eqLimiterEnabled: StateFlow<Boolean> = settings.eqLimiterEnabled
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), true)
+        .stateIn(scope, SharingStarted.Eagerly, true)
 
     val drivingKeepScreenOn: StateFlow<Boolean> = settings.drivingKeepScreenOn
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), true)
+        .stateIn(scope, SharingStarted.Eagerly, true)
 
     private var lastAutoAppliedDeviceKey: String? = null
 
@@ -384,7 +384,9 @@ class PlaybackFxCoordinator(
             val mono = rule.monoModeOverride
                 ?.also { labels.add(if (it) "Mono" else "Stereo") }
 
-            val balance = rule.channelBalanceOverride?.coerceIn(-1f, 1f)
+            val balance = rule.channelBalanceOverride
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(-1f, 1f)
                 ?.also { safe ->
                     val text = when {
                         kotlin.math.abs(safe) < 0.04f -> "Bal Center"

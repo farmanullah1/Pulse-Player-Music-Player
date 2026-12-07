@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,7 @@ import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.ResolvedLyrics
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LyricsView(
     vm: MainViewModel,
@@ -150,7 +153,10 @@ fun LyricsView(
                     color = secondaryInk.copy(alpha = 0.72f),
                     textAlign = TextAlign.Center
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Button(
                         onClick = { lrcPicker.launch(arrayOf("*/*", "text/*")) },
                         shape = CircleShape,
@@ -290,23 +296,24 @@ fun LyricsView(
 
                 // Inline Sync Offset Nudger + Persistent Save
                 if (resolved.isSynced) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
                     ) {
                         Text(
                             text = "Offset ${if (lrcOffsetMs >= 0) "+" else ""}${"%.1f".format(lrcOffsetMs / 1000f)}s",
                             style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                            color = secondaryInk
+                            color = secondaryInk,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                         Button(
                             onClick = { lrcOffsetMs -= 500L },
                             shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = pillBg,
                                 contentColor = secondaryInk
@@ -317,7 +324,8 @@ fun LyricsView(
                         Button(
                             onClick = { lrcOffsetMs = 0L },
                             shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = pillBg,
                                 contentColor = secondaryInk
@@ -328,7 +336,8 @@ fun LyricsView(
                         Button(
                             onClick = { lrcOffsetMs += 500L },
                             shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = pillBg,
                                 contentColor = secondaryInk
@@ -347,12 +356,14 @@ fun LyricsView(
                                     }
                                 },
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Pulse.Mint,
                                     contentColor = Color.Black
                                 ),
-                                modifier = Modifier.testTag("lyrics_save_offset_button")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("lyrics_save_offset_button")
                             ) {
                                 Text("Save Offset", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }

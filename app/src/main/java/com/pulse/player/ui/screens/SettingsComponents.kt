@@ -294,6 +294,7 @@ internal fun HomeTabsDialog(
         confirmButton = {
             Button(
                 onClick = { onApply(allTabs.filter { it in currentSelection }) },
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -303,7 +304,10 @@ internal fun HomeTabsDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel", color = MaterialTheme.colorScheme.primary)
             }
         },
@@ -332,6 +336,7 @@ internal fun CleanMissingTracksDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
@@ -341,7 +346,10 @@ internal fun CleanMissingTracksDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel", color = MaterialTheme.colorScheme.primary)
             }
         },
@@ -436,7 +444,10 @@ internal fun ArtistSplitExceptionsDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Done")
             }
         }

@@ -90,14 +90,16 @@ internal class PlayerQueueCoordinator(
         startPosMs: Long,
         playWhenReady: Boolean
     ) {
+        if (items.isEmpty()) return
         val safeIdx = startIndex.coerceIn(0, items.lastIndex)
         if (items.size <= 400) {
             c.setMediaItems(items, safeIdx, startPosMs)
             c.prepare()
             if (playWhenReady) c.play() else c.pause()
         } else {
+            queueLoadJob?.cancel()
             isChunkingQueue = true
-            scope.launch {
+            queueLoadJob = scope.launch {
                 try {
                     c.setMediaItems(listOf(items[safeIdx]), 0, startPosMs)
                     c.prepare()
@@ -105,12 +107,14 @@ internal class PlayerQueueCoordinator(
                     var insertPos = 0
                     for (chunk in items.subList(0, safeIdx).chunked(250)) {
                         ensureActive()
+                        if (controllerProvider() !== c || !c.isConnected) break
                         c.addMediaItems(insertPos, chunk)
                         insertPos += chunk.size
                         yield()
                     }
                     for (chunk in items.subList(safeIdx + 1, items.size).chunked(250)) {
                         ensureActive()
+                        if (controllerProvider() !== c || !c.isConnected) break
                         c.addMediaItems(chunk)
                         yield()
                     }
@@ -293,12 +297,14 @@ internal class PlayerQueueCoordinator(
                         var insertPos = 0
                         for (chunk in items.subList(0, itemSafeIndex).chunked(250)) {
                             ensureActive()
+                            if (controllerProvider() !== c || !c.isConnected) break
                             c.addMediaItems(insertPos, chunk)
                             insertPos += chunk.size
                             yield()
                         }
                         for (chunk in items.subList(itemSafeIndex + 1, items.size).chunked(250)) {
                             ensureActive()
+                            if (controllerProvider() !== c || !c.isConnected) break
                             c.addMediaItems(chunk)
                             yield()
                         }
@@ -331,7 +337,18 @@ internal class PlayerQueueCoordinator(
         if (order.isNotEmpty()) {
             c.reorderAroundCurrent(order, curId)
         }
-        stateFlow.update { it.copy(shuffle = queueModel.shuffleEnabled) }
+        val activeTracks = queueModel.active.mapNotNull { trackLookup[it] }
+        if (activeTracks.isNotEmpty()) {
+            _queue.value = activeTracks
+        }
+        val nextIndex = queueModel.active.indexOf(curId).takeIf { it >= 0 }
+        stateFlow.update {
+            it.copy(
+                shuffle = queueModel.shuffleEnabled,
+                index = nextIndex ?: it.index,
+                queueSize = activeTracks.size.takeIf { sz -> sz > 0 } ?: it.queueSize
+            )
+        }
         scheduleSnapshotSave()
     }
 
@@ -339,16 +356,29 @@ internal class PlayerQueueCoordinator(
         itemCache[t.id] = t.toItem()
         trackLookup[t.id] = t
         queueModel.playNext(t.id)
-        val c = controllerProvider() ?: return
-        val curId = queueModel.currentId ?: c.currentMediaItem?.mediaId
-        if (curId != null) {
-            val order = queueModel.active.mapNotNull { itemCache[it] }
-            if (order.isNotEmpty()) {
-                c.reorderAroundCurrent(order, curId)
+        val activeTracks = queueModel.active.mapNotNull { trackLookup[it] }
+        if (activeTracks.isNotEmpty()) {
+            _queue.value = activeTracks
+        }
+        val c = controllerProvider()
+        val curId = queueModel.currentId ?: c?.currentMediaItem?.mediaId
+        val nextIndex = curId?.let { queueModel.active.indexOf(it) }?.takeIf { it >= 0 }
+        stateFlow.update {
+            it.copy(
+                index = nextIndex ?: it.index,
+                queueSize = activeTracks.size.takeIf { sz -> sz > 0 } ?: it.queueSize
+            )
+        }
+        if (c != null) {
+            if (curId != null) {
+                val order = queueModel.active.mapNotNull { itemCache[it] }
+                if (order.isNotEmpty()) {
+                    c.reorderAroundCurrent(order, curId)
+                }
+            } else {
+                c.setMediaItems(queueModel.active.mapNotNull { itemCache[it] })
+                c.prepare()
             }
-        } else {
-            c.setMediaItems(queueModel.active.mapNotNull { itemCache[it] })
-            c.prepare()
         }
         scheduleSnapshotSave()
     }
@@ -361,6 +391,13 @@ internal class PlayerQueueCoordinator(
         }
         itemCache[t.id] = t.toItem()
         trackLookup[t.id] = t
+        val activeTracks = queueModel.active.mapNotNull { trackLookup[it] }
+        if (activeTracks.isNotEmpty()) {
+            _queue.value = activeTracks
+        }
+        stateFlow.update {
+            it.copy(queueSize = activeTracks.size.takeIf { sz -> sz > 0 } ?: it.queueSize)
+        }
         controllerProvider()?.addMediaItem(t.toItem())
         scheduleSnapshotSave()
         return true

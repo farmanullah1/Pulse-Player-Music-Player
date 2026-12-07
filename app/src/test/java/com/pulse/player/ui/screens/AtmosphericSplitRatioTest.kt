@@ -42,4 +42,15 @@ class AtmosphericSplitRatioTest {
         assertFalse(didSnapFree)
         assertEquals(0.55f, freeRatio, 0.0001f)
     }
+
+    @Test
+    fun nonFiniteSplitRatioFallsBackToDefaultAndValidSnap() {
+        assertEquals(DEFAULT_UPPER_SPLIT_RATIO, clampSplitUpperRatio(Float.NaN), 0.0001f)
+        assertEquals(DEFAULT_UPPER_SPLIT_RATIO, clampSplitUpperRatio(Float.POSITIVE_INFINITY), 0.0001f)
+        assertEquals(DEFAULT_UPPER_SPLIT_RATIO, clampSplitUpperRatio(Float.NEGATIVE_INFINITY), 0.0001f)
+
+        val (snappedNan, didSnapNan) = snapSplitUpperRatio(Float.NaN)
+        assertTrue(didSnapNan)
+        assertEquals(DEFAULT_UPPER_SPLIT_RATIO, snappedNan, 0.0001f)
+    }
 }

@@ -38,7 +38,8 @@ internal class PortableFavoritesStorage(
         val existingJson = root.findFile(FavoritesRepository.PORTABLE_JSON_NAME)
         val jsonDoc = existingJson ?: root.createFile("application/json", FavoritesRepository.PORTABLE_JSON_NAME)
             ?: error("Couldn't create ${FavoritesRepository.PORTABLE_JSON_NAME} in the chosen folder.")
-        ctx.contentResolver.openOutputStream(jsonDoc.uri, "wt")?.use { out ->
+        (ctx.contentResolver.openOutputStream(jsonDoc.uri, "wt")
+            ?: ctx.contentResolver.openOutputStream(jsonDoc.uri, "w"))?.use { out ->
             out.write(json.toByteArray(Charsets.UTF_8))
             out.flush()
         } ?: error("Failed to write favorites metadata to destination folder.")
@@ -60,7 +61,8 @@ internal class PortableFavoritesStorage(
                     val destDoc = existingDoc ?: root.createFile(track.mimeType ?: "audio/mpeg", fileName)
                         ?: error("Couldn't create file $fileName in folder")
                     ctx.contentResolver.openInputStream(Uri.parse(track.uri))?.use { input ->
-                        ctx.contentResolver.openOutputStream(destDoc.uri, "wt")?.use { output ->
+                        (ctx.contentResolver.openOutputStream(destDoc.uri, "wt")
+                            ?: ctx.contentResolver.openOutputStream(destDoc.uri, "w"))?.use { output ->
                             input.copyTo(output, 64 * 1024)
                             output.flush()
                         } ?: error("couldn't open destination stream")
@@ -178,13 +180,15 @@ internal class PortableFavoritesStorage(
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             return CopyOutcome.COPIED
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     }
 
     private fun writeMediaStoreJson(resolver: ContentResolver, json: String) {
-        findMediaStoreFile(resolver, FavoritesRepository.PORTABLE_JSON_NAME)?.let { resolver.delete(it, null, null) }
+        findMediaStoreFile(resolver, FavoritesRepository.PORTABLE_JSON_NAME)?.let {
+            runCatching { resolver.delete(it, null, null) }
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, FavoritesRepository.PORTABLE_JSON_NAME)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
@@ -203,7 +207,7 @@ internal class PortableFavoritesStorage(
                 ?: error("couldn't open backup file")
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     }
@@ -272,62 +276,65 @@ internal class PortableFavoritesStorage(
             val scanned = mutableListOf<TrackEntity>()
             val scanGen = System.currentTimeMillis()
 
-            for (file in audioFiles) {
-                try {
-                    val size = file.length()
-                    if (size <= 0) continue
-                    mmr.setDataSource(file.absolutePath)
-                    val title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                        ?.ifBlank { null } ?: file.nameWithoutExtension
-                    val artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                        ?.ifBlank { null } ?: "Unknown artist"
-                    val album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                        ?.ifBlank { null } ?: FavoritesRepository.PORTABLE_FOLDER_NAME
-                    val albumArtist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
-                    val durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull() ?: 0L
-                    val trackNumber = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                        ?.toIntOrNull() ?: 0
-                    val year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
-                        ?.toIntOrNull() ?: 0
-                    val genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                        ?.ifBlank { "" } ?: ""
+            try {
+                for (file in audioFiles) {
+                    try {
+                        val size = file.length()
+                        if (size <= 0) continue
+                        mmr.setDataSource(file.absolutePath)
+                        val title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                            ?.ifBlank { null } ?: file.nameWithoutExtension
+                        val artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                            ?.ifBlank { null } ?: "Unknown artist"
+                        val album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                            ?.ifBlank { null } ?: FavoritesRepository.PORTABLE_FOLDER_NAME
+                        val albumArtist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                        val durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        val trackNumber = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                            ?.toIntOrNull() ?: 0
+                        val year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                            ?.toIntOrNull() ?: 0
+                        val genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                            ?.ifBlank { "" } ?: ""
 
-                    val fileUri = Uri.fromFile(file).toString()
-                    val trackId = "file:" + file.absolutePath.hashCode()
+                        val fileUri = Uri.fromFile(file).toString()
+                        val trackId = "file:" + file.absolutePath.hashCode()
 
-                    scanned += TrackEntity(
-                        id = trackId,
-                        uri = fileUri,
-                        displayName = file.name,
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        albumArtist = albumArtist,
-                        durationMs = durationMs,
-                        sizeBytes = size,
-                        mimeType = "audio/" + file.extension.lowercase(),
-                        folderPath = dir.absolutePath,
-                        dateAddedMs = file.lastModified(),
-                        dateModifiedMs = file.lastModified(),
-                        trackNumber = trackNumber,
-                        year = year,
-                        normTitle = norm(title),
-                        normArtist = norm(artist),
-                        normAlbum = norm(album),
-                        available = true,
-                        dataPath = file.absolutePath,
-                        scanGen = scanGen,
-                        sourceType = "FILE",
-                        stableId = file.name,
-                        volumeId = "download_primary",
-                        genre = genre
-                    )
-                } catch (e: Exception) {
-                    android.util.Log.w("ClassicBackup", "Skipped audio metadata for ${file.name}", e)
+                        scanned += TrackEntity(
+                            id = trackId,
+                            uri = fileUri,
+                            displayName = file.name,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            albumArtist = albumArtist,
+                            durationMs = durationMs,
+                            sizeBytes = size,
+                            mimeType = "audio/" + file.extension.lowercase(),
+                            folderPath = dir.absolutePath,
+                            dateAddedMs = file.lastModified(),
+                            dateModifiedMs = file.lastModified(),
+                            trackNumber = trackNumber,
+                            year = year,
+                            normTitle = norm(title),
+                            normArtist = norm(artist),
+                            normAlbum = norm(album),
+                            available = true,
+                            dataPath = file.absolutePath,
+                            scanGen = scanGen,
+                            sourceType = "FILE",
+                            stableId = file.name,
+                            volumeId = "download_primary",
+                            genre = genre
+                        )
+                    } catch (e: Exception) {
+                        android.util.Log.w("ClassicBackup", "Skipped audio metadata for ${file.name}", e)
+                    }
                 }
+            } finally {
+                runCatching { mmr.release() }
             }
-            mmr.release()
 
             if (scanned.isNotEmpty()) {
                 db.withTransaction {

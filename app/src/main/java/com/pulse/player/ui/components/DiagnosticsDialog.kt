@@ -320,10 +320,11 @@ fun DiagnosticsDialog(
                 Spacer(Modifier.height(16.dp))
 
                 // Bottom actions
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (errorLogEntries.isNotEmpty()) {
                         OutlinedButton(
@@ -337,7 +338,9 @@ fun DiagnosticsDialog(
                                 clipboard.setText(AnnotatedString(report))
                                 vm.snackbarMessage.value = "Sanitized diagnostics report copied"
                             },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("diagnostics_copy_button")
                         ) {
                             Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -347,7 +350,9 @@ fun DiagnosticsDialog(
                     if (missingCount > 0) {
                         OutlinedButton(
                             onClick = { vm.cleanMissingTracks() },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("diagnostics_clean_button")
                         ) {
                             Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -356,7 +361,9 @@ fun DiagnosticsDialog(
                     }
                     Button(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("diagnostics_close_button"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary

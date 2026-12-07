@@ -60,6 +60,7 @@ internal fun MiniSeekGraphic(style: SeekStylePreset, accent: Color) {
             .fillMaxWidth()
             .height(10.dp)
     ) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val midY = size.height / 2f
         when (style) {
             SeekStylePreset.WAVEFORM -> {

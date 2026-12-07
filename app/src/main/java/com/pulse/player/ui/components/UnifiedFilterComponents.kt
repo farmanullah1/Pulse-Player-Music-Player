@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -321,6 +322,7 @@ fun SortFilterBottomSheet(vm: MainViewModel) {
                     )
                     OutlinedButton(
                         onClick = { vm.toggleSortOrder() },
+                        modifier = Modifier.heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(
@@ -361,7 +363,10 @@ fun SortFilterBottomSheet(vm: MainViewModel) {
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (filter.activeCount > 0) {
-                    TextButton(onClick = { vm.resetFilters() }) {
+                    TextButton(
+                        onClick = { vm.resetFilters() },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Reset (${filter.activeCount})")
                     }
                 }
@@ -405,7 +410,7 @@ fun SortFilterBottomSheet(vm: MainViewModel) {
 
             Button(
                 onClick = { vm.closeSortFilterSheet() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,

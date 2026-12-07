@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Headphones
@@ -57,6 +59,7 @@ import com.pulse.player.library.StreakStats
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -164,49 +167,66 @@ fun RecapScreen(vm: MainViewModel) {
 
     LaunchedEffect(rangeMode, fromMs, toMs, anchorDate, historyRefreshNonce) {
         loading = true
-        withContext(Dispatchers.IO) {
-            val zone = ZoneId.systemDefault()
-            val rawDays = db.stats().allPlayDays()
-            streakStats = RecapAggregator.computeStreaks(rawDays, LocalDate.now(zone))
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val zone = ZoneId.systemDefault()
+                val rawDays = db.stats().allPlayDays()
+                val computedStreaks = RecapAggregator.computeStreaks(rawDays, LocalDate.now(zone))
 
-            val total = db.stats().totalMs(fromMs, toMs)
-            if (total > 0) {
-                val top = db.stats().topTracks(fromMs, toMs, 5)
-                val events = db.stats().eventsBetween(fromMs, toMs)
-                val allIds = (top.map { it.trackId } + events.map { it.trackId }).distinct()
-                val tracksMap = if (allIds.isEmpty()) {
-                    emptyMap()
+                val total = db.stats().totalMs(fromMs, toMs)
+                val computedRecap = if (total > 0) {
+                    val top = db.stats().topTracks(fromMs, toMs, 5)
+                    val events = db.stats().eventsBetween(fromMs, toMs)
+                    val allIds = (top.map { it.trackId } + events.map { it.trackId }).distinct()
+                    val tracksMap = if (allIds.isEmpty()) {
+                        emptyMap()
+                    } else {
+                        allIds.chunked(400).flatMap { db.tracks().byIds(it) }.associateBy { it.id }
+                    }
+                    val analytics = RecapAggregator.aggregateRange(
+                        mode = rangeMode,
+                        fromMs = fromMs,
+                        toMs = toMs,
+                        events = events,
+                        tracksById = tracksMap,
+                        zoneId = zone,
+                        anchorDate = anchorDate
+                    )
+                    val badges = buildList {
+                        if (total >= 100 * 3_600_000L) add("100 Hours Club")
+                        else if (total >= 10 * 3_600_000L) add("10+ Hours Club")
+                        if (db.stats().nightMs(fromMs, toMs) >= total * 0.4) add("Night Owl")
+                        if ((top.firstOrNull()?.plays ?: 0) >= 30) add("On Repeat")
+                        else if ((top.firstOrNull()?.plays ?: 0) >= 15) add("Repeat Fan")
+                        if (analytics.distinctTracks >= 100) add("Explorer")
+                        if (computedStreaks.currentDays >= 7) add("${computedStreaks.currentDays}-Day Streak")
+                    }
+                    RecapData(
+                        totalMs = total,
+                        topTracks = top.mapNotNull { t -> tracksMap[t.trackId]?.let { it to t.plays } },
+                        topArtists = db.stats().topArtists(fromMs, toMs, 5),
+                        badges = badges,
+                        analytics = analytics
+                    )
                 } else {
-                    allIds.chunked(400).flatMap { db.tracks().byIds(it) }.associateBy { it.id }
+                    null
                 }
-                val analytics = RecapAggregator.aggregateRange(
-                    mode = rangeMode,
-                    fromMs = fromMs,
-                    toMs = toMs,
-                    events = events,
-                    tracksById = tracksMap,
-                    zoneId = zone,
-                    anchorDate = anchorDate
-                )
-                val badges = buildList {
-                    if (total >= 100 * 3_600_000L) add("100 Hours Club")
-                    else if (total >= 10 * 3_600_000L) add("10+ Hours Club")
-                    if (db.stats().nightMs(fromMs, toMs) >= total * 0.4) add("Night Owl")
-                    if ((top.firstOrNull()?.plays ?: 0) >= 30) add("On Repeat")
-                    else if ((top.firstOrNull()?.plays ?: 0) >= 15) add("Repeat Fan")
-                    if (analytics.distinctTracks >= 100) add("Explorer")
-                    if (streakStats.currentDays >= 7) add("${streakStats.currentDays}-Day Streak")
-                }
-                recap = RecapData(
-                    totalMs = total,
-                    topTracks = top.mapNotNull { t -> tracksMap[t.trackId]?.let { it to t.plays } },
-                    topArtists = db.stats().topArtists(fromMs, toMs, 5),
-                    badges = badges,
-                    analytics = analytics
-                )
-            } else {
-                recap = null
+                computedStreaks to computedRecap
             }
+            streakStats = loaded.first
+            recap = loaded.second
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            streakStats = StreakStats(currentDays = vmStreak)
+            recap = null
+            ErrorDispatcher.post(
+                ErrorCategory.STORAGE,
+                "Unable to Load Listening Recap",
+                t.message ?: "Failed to load recap statistics.",
+                t.stackTraceToString()
+            )
+        } finally {
             loading = false
         }
     }
@@ -283,6 +303,7 @@ fun RecapScreen(vm: MainViewModel) {
             Box(
                 Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -397,7 +418,17 @@ fun RecapScreen(vm: MainViewModel) {
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    ctx.startActivity(Intent.createChooser(share, "Share Recap Card"))
+                                    runCatching {
+                                        ctx.startActivity(Intent.createChooser(share, "Share Recap Card"))
+                                    }.onFailure { err ->
+                                        ErrorDispatcher.post(
+                                            ErrorCategory.STORAGE,
+                                            "Unable to share recap card",
+                                            err.message ?: "No share app available.",
+                                            err.stackTraceToString()
+                                        )
+                                        vm.snackbarMessage.value = "Unable to share recap card"
+                                    }
                                 }.onFailure { err ->
                                     ErrorDispatcher.post(
                                         ErrorCategory.STORAGE,

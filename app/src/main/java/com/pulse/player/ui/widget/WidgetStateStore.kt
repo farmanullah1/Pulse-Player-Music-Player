@@ -54,15 +54,33 @@ object WidgetStateStore {
         }
     }
 
+    private fun writeArtworkAtomically(artPath: File, bmp: Bitmap) {
+        if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return
+        val tmp = File(artPath.parentFile ?: return, "${artPath.name}.tmp")
+        val ok = runCatching {
+            tmp.outputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+            }
+        }.getOrDefault(false)
+        if (ok) {
+            if (!tmp.renameTo(artPath)) {
+                runCatching { tmp.delete() }
+            }
+        } else {
+            runCatching { tmp.delete() }
+        }
+    }
+
     fun refreshCurrentArtwork(ctx: Context, scope: CoroutineScope) {
         val uri = lastArtworkUri ?: return
         lastFingerprint = null
         scope.launch(Dispatchers.IO) {
             val artPath = File(ctx.cacheDir, "widget_art.png")
-            ArtworkLoader.load(ctx, uri, 160)?.let { b ->
-                runCatching {
-                    artPath.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
-                }
+            val bmp = ArtworkLoader.load(ctx, uri, 160)
+            if (bmp != null) {
+                writeArtworkAtomically(artPath, bmp)
+            } else {
+                runCatching { artPath.delete() }
             }
             runCatching { PlayerWidget().updateAll(ctx) }
         }
@@ -99,13 +117,14 @@ object WidgetStateStore {
         scope.launch(Dispatchers.IO) {
             if (artChanged || (uri != null && !artPath.exists() && prevArtUri == null)) {
                 if (uri != null) {
-                    ArtworkLoader.load(ctx, uri, 160)?.let { b ->
-                        runCatching {
-                            artPath.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
-                        }
+                    val bmp = ArtworkLoader.load(ctx, uri, 160)
+                    if (bmp != null) {
+                        writeArtworkAtomically(artPath, bmp)
+                    } else {
+                        runCatching { artPath.delete() }
                     }
                 } else {
-                    artPath.delete()
+                    runCatching { artPath.delete() }
                 }
             }
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

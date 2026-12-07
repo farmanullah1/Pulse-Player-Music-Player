@@ -24,13 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,7 +162,7 @@ internal fun ShortQueueHintCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("browse_library_button")
+            .testTag("short_queue_browse_button")
     ) {
         Row(
             modifier = Modifier
@@ -215,7 +211,6 @@ internal fun ShortQueueHintCard(
 @Composable
 internal fun EqualizerIndicator(color: Color) {
     val reducedMotion = LocalReducedMotion.current
-    val transition = if (reducedMotion) null else rememberInfiniteTransition(label = "queue-equalizer")
     Row(
         modifier = Modifier.size(22.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -223,16 +218,12 @@ internal fun EqualizerIndicator(color: Color) {
     ) {
         val staticFractions = listOf(0.45f, 0.90f, 0.65f)
         listOf(420, 600, 500).forEachIndexed { index, duration ->
-            val heightFraction by if (transition == null) {
-                remember { mutableFloatStateOf(staticFractions[index]) }
-            } else {
-                transition.animateFloat(
-                    initialValue = 0.28f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(duration), RepeatMode.Reverse),
-                    label = "bar-$index"
-                )
-            }
+            val heightFraction = rememberQueueBarHeight(
+                animated = !reducedMotion,
+                durationMs = duration,
+                staticFraction = staticFractions[index],
+                label = "bar-$index"
+            )
             Box(
                 modifier = Modifier
                     .width(3.5.dp)
@@ -242,4 +233,27 @@ internal fun EqualizerIndicator(color: Color) {
             )
         }
     }
+}
+
+@Composable
+private fun rememberQueueBarHeight(
+    animated: Boolean,
+    durationMs: Int,
+    staticFraction: Float,
+    label: String
+): Float {
+    val heightFraction = remember(label) { Animatable(staticFraction) }
+    LaunchedEffect(animated, durationMs, staticFraction) {
+        if (animated) {
+            heightFraction.snapTo(0.28f)
+            val safeDuration = durationMs.coerceAtLeast(1)
+            while (true) {
+                heightFraction.animateTo(1f, tween(safeDuration))
+                heightFraction.animateTo(0.28f, tween(safeDuration))
+            }
+        } else {
+            heightFraction.snapTo(staticFraction)
+        }
+    }
+    return heightFraction.value
 }

@@ -114,7 +114,10 @@ class SettingsStateCoordinator(
         settings.setSleepFadeSec(safe)
         player.setSleepFadeSec(safe)
     }
-    fun setSplitPlayerUpperRatio(ratio: Float) = scope.launch { settings.setSplitPlayerUpperRatio(ratio.coerceIn(0.35f, 0.72f)) }
+    fun setSplitPlayerUpperRatio(ratio: Float) = scope.launch {
+        val safe = if (ratio.isFinite()) ratio.coerceIn(0.35f, 0.72f) else 0.40f
+        settings.setSplitPlayerUpperRatio(safe)
+    }
     fun setPlayerCoverShape(shape: String) = scope.launch { settings.setPlayerCoverShape(shape) }
     fun setPlayerBackdropBlur(blur: Float) = scope.launch { settings.setPlayerBackdropBlur(blur) }
     fun setPlayerBackdropDim(dim: Float) = scope.launch { settings.setPlayerBackdropDim(dim) }
@@ -186,11 +189,22 @@ class SettingsStateCoordinator(
             }
         }
         scope.launch {
-            val (ids, index, pos) = settings.queue.first()
-            if (ids.isNotEmpty()) {
-                val entities = db.tracks().byIds(ids).associateBy { it.id }
-                val resolvedTracks = ids.mapNotNull { entities[it]?.let { e -> TrackWithFav(e, false).toTrack() } }
-                if (resolvedTracks.isNotEmpty()) player.restore(ids, index, pos, resolvedTracks)
+            runCatching {
+                val (ids, index, pos) = settings.queue.first()
+                if (ids.isNotEmpty()) {
+                    val entities = withContext(Dispatchers.IO) { db.tracks().byIds(ids) }.associateBy { it.id }
+                    val resolvedTracks = ids.mapNotNull { entities[it]?.let { e -> TrackWithFav(e, false).toTrack() } }
+                    if (resolvedTracks.isNotEmpty()) player.restore(ids, index, pos, resolvedTracks)
+                }
+            }.onFailure { t ->
+                runCatching {
+                    com.pulse.player.data.errorlog.ErrorLogStore.recordThrowable(
+                        category = com.pulse.player.data.ErrorCategory.STORAGE,
+                        title = "Queue Restore Failed",
+                        message = t.message ?: "Unable to restore saved playback queue",
+                        throwable = t
+                    )
+                }
             }
         }
     }

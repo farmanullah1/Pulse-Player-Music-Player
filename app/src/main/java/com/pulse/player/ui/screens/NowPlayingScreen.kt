@@ -26,11 +26,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
@@ -109,25 +110,27 @@ fun NowPlayingScreen(vm: MainViewModel) {
             }
             .clip(RoundedCornerShape((backProgress * 28f).dp))
     ) {
-        if (PlayerLayoutMode.fromId(themeId) == PlayerLayoutMode.ATMOSPHERIC_QUEUE &&
-            theme.layout == PlayerLayout.ATMOSPHERIC_QUEUE
-        ) {
-            AtmosphericQueuePlayer(vm = vm, s = s, onBack = vm::closeNowPlaying)
-            return@Box
+        when {
+            PlayerLayoutMode.fromId(themeId) == PlayerLayoutMode.ATMOSPHERIC_QUEUE &&
+                theme.layout == PlayerLayout.ATMOSPHERIC_QUEUE -> {
+                AtmosphericQueuePlayer(vm = vm, s = s, onBack = vm::closeNowPlaying)
+            }
+            theme.layout == PlayerLayout.IMMERSIVE -> {
+                com.pulse.player.ui.theme.immersive.ImmersivePlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
+            }
+            theme.layout == PlayerLayout.PIXEL -> {
+                com.pulse.player.ui.theme.pixel.PixelPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
+            }
+            theme.layout == PlayerLayout.NAMIDA -> {
+                com.pulse.player.ui.theme.namida.NamidaPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
+            }
+            else -> StandardNowPlayingContent(vm = vm, s = s)
         }
-        if (theme.layout == PlayerLayout.IMMERSIVE) {
-            com.pulse.player.ui.theme.immersive.ImmersivePlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
-            return@Box
-        }
-        if (theme.layout == PlayerLayout.PIXEL) {
-            com.pulse.player.ui.theme.pixel.PixelPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
-            return@Box
-        }
-        if (theme.layout == PlayerLayout.NAMIDA) {
-            com.pulse.player.ui.theme.namida.NamidaPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
-            return@Box
-        }
+    }
+}
 
+@Composable
+private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
     val ctx = LocalContext.current
     val fav by vm.isCurrentFavorite.collectAsStateWithLifecycle()
     val artworkAccent by vm.artworkAccent.collectAsStateWithLifecycle()
@@ -174,14 +177,20 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     )
                 )
         )
-        Column(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val isCompactHeight = maxHeight < 620.dp
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (isCompactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             var headerVerticalDrag by remember { mutableFloatStateOf(0f) }
             Row(
                 modifier = Modifier
@@ -213,15 +222,6 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                IconButton(
-                    onClick = {
-                        vm.closeNowPlaying()
-                        vm.go(Screen.Customize)
-                    },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Rounded.DashboardCustomize, "Customize Player", tint = MaterialTheme.colorScheme.onSurface)
-                }
                 PlayerTopMenu(vm)
             }
 
@@ -237,7 +237,13 @@ fun NowPlayingScreen(vm: MainViewModel) {
             }
 
             if (showLyrics) {
-                LyricsView(vm = vm, mediaId = s.mediaId, modifier = Modifier.weight(1f))
+                LyricsView(
+                    vm = vm,
+                    mediaId = s.mediaId,
+                    modifier = Modifier
+                        .then(if (isCompactHeight) Modifier.height(240.dp) else Modifier.weight(1f))
+                        .fillMaxWidth()
+                )
             } else {
                 StageWithDoubleTapFeedback(
                     vm = vm,
@@ -247,7 +253,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     artworkTapAction = artworkTapAction,
                     artworkLongPressAction = artworkLongPressAction,
                     onToggleLyrics = { showLyrics = !showLyrics },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
+                    modifier = Modifier
+                        .then(if (isCompactHeight) Modifier.height(220.dp) else Modifier.weight(1f))
+                        .fillMaxWidth()
                 )
             }
 
@@ -329,8 +337,8 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            }
         }
-    }
     }
 }
 

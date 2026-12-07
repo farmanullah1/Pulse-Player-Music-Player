@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.library.SmartPlaylistEngine
 import com.pulse.player.library.SmartPlaylistEngine.Condition
@@ -57,7 +60,7 @@ import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.SmartPlaylistBuilderTarget
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmartPlaylistBuilderSheet(
     vm: MainViewModel,
@@ -167,15 +170,16 @@ fun SmartPlaylistBuilderSheet(
             )
 
             // Match Mode
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = "Match:",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
                 FilterChip(
                     selected = matchMode == Match.ALL,
@@ -281,12 +285,12 @@ fun SmartPlaylistBuilderSheet(
             }
 
             // Footer Buttons
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (existing != null) {
                     TextButton(
@@ -299,36 +303,37 @@ fun SmartPlaylistBuilderSheet(
                     ) {
                         Text("Delete")
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { vm.closeSmartPlaylistBuilder() },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Cancel")
-                    }
-                    Button(
-                        onClick = {
-                            vm.saveSmartPlaylist(
-                                id = existing?.id,
-                                name = name,
-                                rules = engineRules,
-                                sortKey = sortKey,
-                                sortOrder = if (sortDesc) -1 else 1,
-                                limitCount = parsedLimit
-                            ) {
-                                vm.closeSmartPlaylistBuilder()
-                            }
-                        },
-                        enabled = canSave,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_playlist_save_button")
-                    ) {
-                        Text("Save Smart Playlist", fontWeight = FontWeight.Bold)
-                    }
+                TextButton(
+                    onClick = { vm.closeSmartPlaylistBuilder() },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        vm.saveSmartPlaylist(
+                            id = existing?.id,
+                            name = name,
+                            rules = engineRules,
+                            sortKey = sortKey,
+                            sortOrder = if (sortDesc) -1 else 1,
+                            limitCount = parsedLimit
+                        ) {
+                            vm.closeSmartPlaylistBuilder()
+                        }
+                    },
+                    enabled = canSave,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_playlist_save_button")
+                ) {
+                    Text(
+                        "Save Smart Playlist",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

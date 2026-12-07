@@ -123,5 +123,30 @@ class QueueModelTest {
         model.move(0, 2)
         assertEquals(listOf("b", "c", "a", "d"), model.original)
     }
+
+    @Test
+    fun moveGuardsOutOfBoundsIndices() {
+        val model = QueueModel(listOf("a", "b", "c"), "b")
+        model.move(-1, 1)
+        assertEquals(listOf("a", "b", "c"), model.original)
+
+        model.move(10, 0)
+        assertEquals(listOf("a", "b", "c"), model.original)
+
+        model.move(0, 99)
+        assertEquals(listOf("b", "c", "a"), model.original)
+    }
+
+    @Test
+    fun emptyQueueNavigationAndRemovalAreSafe() {
+        val empty = QueueModel(emptyList(), null)
+        assertNull(empty.nextId(Player.REPEAT_MODE_OFF))
+        assertNull(empty.nextId(Player.REPEAT_MODE_ALL))
+        assertNull(empty.nextId(Player.REPEAT_MODE_ONE))
+        assertNull(empty.previousId())
+        assertNull(empty.remove("missing"))
+        empty.move(0, 0)
+        assertEquals(emptyList<String>(), empty.active)
+    }
 }
 

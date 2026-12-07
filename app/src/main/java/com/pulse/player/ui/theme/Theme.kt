@@ -1,5 +1,6 @@
 package com.pulse.player.ui.theme
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -19,6 +20,8 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -36,6 +39,8 @@ import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.ui.themes.MountainSunset
 import com.pulse.player.ui.themes.StarField
 import com.pulse.player.ui.themes.WavesCanvas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 // ─── Composition locals ───────────────────────────────────────────────────────
@@ -338,13 +343,15 @@ fun AppBackground(
                 wallpaperPath == "preset:starry"   -> StarField(Modifier.fillMaxSize())
                 wallpaperPath == "preset:waves"    -> WavesCanvas(Modifier.fillMaxSize())
                 wallpaperPath == "preset:mountain" -> MountainSunset(Modifier.fillMaxSize())
-                File(wallpaperPath).exists() -> {
-                    val bmp = remember(wallpaperPath) {
-                        runCatching { BitmapFactory.decodeFile(wallpaperPath) }.getOrNull()
+                else -> {
+                    val bmp by produceState<Bitmap?>(initialValue = null, key1 = wallpaperPath) {
+                        value = withContext(Dispatchers.IO) {
+                            decodeSampledWallpaper(wallpaperPath, maxDimPx = 1440)
+                        }
                     }
-                    if (bmp != null) {
+                    bmp?.takeIf { !it.isRecycled }?.let { bitmap ->
                         Image(
-                            bitmap = bmp.asImageBitmap(),
+                            bitmap = bitmap.asImageBitmap(),
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
@@ -359,4 +366,25 @@ fun AppBackground(
             content()
         }
     }
+}
+
+private fun decodeSampledWallpaper(path: String, maxDimPx: Int): Bitmap? {
+    val file = File(path)
+    if (!file.exists() || !file.isFile) return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (width <= 0 || height <= 0) return@runCatching null
+        var sampleSize = 1
+        while ((width / sampleSize) > maxDimPx || (height / sampleSize) > maxDimPx) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize.coerceAtLeast(1)
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeFile(path, opts)
+    }.getOrNull()
 }

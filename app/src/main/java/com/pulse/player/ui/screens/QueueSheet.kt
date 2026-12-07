@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -93,7 +94,9 @@ fun QueueSheet(vm: MainViewModel) {
                         text = "Play Queue (${queue.size})",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (queue.isNotEmpty()) {
                         Text(
@@ -116,12 +119,16 @@ fun QueueSheet(vm: MainViewModel) {
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             ),
                             shape = CircleShape,
-                            modifier = Modifier.testTag("queue_confirm_clear")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("queue_confirm_clear")
                         ) { Text("Confirm Clear", fontWeight = FontWeight.SemiBold) }
                     } else {
                         TextButton(
                             onClick = { confirmClear = true },
-                            modifier = Modifier.testTag("queue_clear_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("queue_clear_button")
                         ) { Text("Clear", color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -246,7 +253,7 @@ fun QueueSheet(vm: MainViewModel) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxWidth().height(400.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
                     itemsIndexed(
                         queue,
                         key = { index, track -> "${track.id}_$index" },

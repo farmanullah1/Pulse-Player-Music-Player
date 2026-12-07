@@ -155,7 +155,9 @@ fun PixelPlayerLayout(
                     modifier = Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 IconButton(onClick = vm::openTrackOptions, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurface)
@@ -172,8 +174,8 @@ fun PixelPlayerLayout(
                     shape = RoundedCornerShape(32.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Artwork(uri = s.artworkUri, size = 300.dp, radius = 32.dp, px = 512)
+                    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                        Artwork(uri = s.artworkUri, size = minOf(maxWidth, maxHeight), radius = 32.dp, px = 512)
                     }
                 }
             }

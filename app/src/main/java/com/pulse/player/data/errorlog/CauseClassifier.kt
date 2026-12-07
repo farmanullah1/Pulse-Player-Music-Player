@@ -119,21 +119,23 @@ object CauseClassifier {
         }
 
         // 3. Third-party library / SDK / external service attribution
-        val firstFrameThirdParty = firstFrame != null && !firstFrame.startsWith("at com.pulse.player.") && (
-            firstFrame.startsWith("at androidx.media3.") ||
-                firstFrame.startsWith("at com.google.") ||
-                firstFrame.startsWith("at okhttp3.") ||
-                firstFrame.startsWith("at androidx.room.") ||
-                firstFrame.startsWith("at androidx.sqlite.") ||
-                firstFrame.startsWith("at androidx.glance.")
-            )
+        val thirdPartyFrame = firstFrame?.takeIf { frame ->
+            !frame.startsWith("at com.pulse.player.") && (
+                frame.startsWith("at androidx.media3.") ||
+                    frame.startsWith("at com.google.") ||
+                    frame.startsWith("at okhttp3.") ||
+                    frame.startsWith("at androidx.room.") ||
+                    frame.startsWith("at androidx.sqlite.") ||
+                    frame.startsWith("at androidx.glance.")
+                )
+        }
 
-        if (firstFrameThirdParty) {
+        if (thirdPartyFrame != null) {
             val lib = when {
-                firstFrame!!.startsWith("at androidx.media3.") -> "Media3 / ExoPlayer"
-                firstFrame.startsWith("at okhttp3.") -> "OkHttp network client"
-                firstFrame.startsWith("at androidx.room.") || firstFrame.startsWith("at androidx.sqlite.") -> "Room / SQLite layer"
-                firstFrame.startsWith("at androidx.glance.") -> "Jetpack Glance widget runtime"
+                thirdPartyFrame.startsWith("at androidx.media3.") -> "Media3 / ExoPlayer"
+                thirdPartyFrame.startsWith("at okhttp3.") -> "OkHttp network client"
+                thirdPartyFrame.startsWith("at androidx.room.") || thirdPartyFrame.startsWith("at androidx.sqlite.") -> "Room / SQLite layer"
+                thirdPartyFrame.startsWith("at androidx.glance.") -> "Jetpack Glance widget runtime"
                 else -> "External SDK library"
             }
             return CauseClassification(

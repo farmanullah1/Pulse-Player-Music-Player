@@ -58,8 +58,8 @@ object SafScanner {
         var trackNumber = 0
         var year = 0
 
+        val mmr = MediaMetadataRetriever()
         try {
-            val mmr = MediaMetadataRetriever()
             ctx.contentResolver.openFileDescriptor(docUri, "r")?.use { pfd ->
                 mmr.setDataSource(pfd.fileDescriptor)
                 val mTitle = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
@@ -75,9 +75,10 @@ object SafScanner {
                 val mYear = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
                 if (!mYear.isNullOrBlank()) year = mYear.toIntOrNull() ?: 0
             }
-            mmr.release()
         } catch (e: Exception) {
             android.util.Log.w("SafScanner", "Metadata read failed for $name", e)
+        } finally {
+            runCatching { mmr.release() }
         }
 
         val volumeId = docId.substringBefore(':', "external_primary").ifBlank { "external_primary" }

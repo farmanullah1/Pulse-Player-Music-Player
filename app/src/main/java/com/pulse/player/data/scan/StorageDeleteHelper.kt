@@ -88,13 +88,41 @@ object StorageDeleteHelper {
         }
 
         if (mediaStorePending.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val uris = mediaStorePending.map { Uri.parse(it.uri) }
-            val pi = MediaStore.createDeleteRequest(ctx.contentResolver, uris)
-            return StorageDeletePlan.NeedsSystemConsent(
-                intentSender = pi.intentSender,
-                pendingIds = mediaStorePending.map { it.trackId },
-                alreadyDeletedIds = deletedIds.toList()
-            )
+            val validPairs = mediaStorePending.mapNotNull { target ->
+                runCatching { Uri.parse(target.uri) }.getOrNull()
+                    ?.takeIf { it.scheme == "content" }
+                    ?.let { target to it }
+            }
+            val invalidIds = mediaStorePending.map { it.trackId }.toSet() - validPairs.map { it.first.trackId }.toSet()
+            failedIds += invalidIds
+
+            if (validPairs.isNotEmpty()) {
+                val uris = validPairs.map { it.second }
+                val pi = runCatching { MediaStore.createDeleteRequest(ctx.contentResolver, uris) }.getOrNull()
+                if (pi != null) {
+                    return StorageDeletePlan.NeedsSystemConsent(
+                        intentSender = pi.intentSender,
+                        pendingIds = validPairs.map { it.first.trackId },
+                        alreadyDeletedIds = deletedIds.toList()
+                    )
+                }
+                for ((target, uri) in validPairs) {
+                    val stillExists = runCatching {
+                        ctx.contentResolver.query(
+                            uri,
+                            arrayOf(MediaStore.MediaColumns._ID),
+                            null,
+                            null,
+                            null
+                        )?.use { it.moveToFirst() } ?: false
+                    }.getOrDefault(true)
+                    if (!stillExists) {
+                        deletedIds += target.trackId
+                    } else {
+                        failedIds += target.trackId
+                    }
+                }
+            }
         }
 
         return StorageDeletePlan.Ready(deletedIds = deletedIds, failedIds = failedIds)

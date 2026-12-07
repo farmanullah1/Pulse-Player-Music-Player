@@ -175,7 +175,9 @@ internal fun BackupRestorePreviewDialog(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(
                         onClick = onDismissPreview,
-                        modifier = Modifier.testTag("compat_restore_cancel_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("compat_restore_cancel_button")
                     ) {
                         Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
                     }
@@ -185,7 +187,9 @@ internal fun BackupRestorePreviewDialog(
                             if (replaceMode) onRequestReplaceConfirm()
                             else onExecuteRestore(preview.staged, selectedCategories, false)
                         },
-                        modifier = Modifier.testTag("compat_restore_confirm_button"),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("compat_restore_confirm_button"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (replaceMode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             contentColor = if (replaceMode) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
@@ -211,13 +215,17 @@ internal fun BackupRestorePreviewDialog(
                         onDismissReplaceConfirm()
                         onExecuteRestore(preview.staged, selectedCategories, true)
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Pulse.Coral, contentColor = Color.White)
                 ) {
                     Text("Yes, Replace & Restore", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissReplaceConfirm) {
+                TextButton(
+                    onClick = onDismissReplaceConfirm,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
                 }
             },
@@ -262,6 +270,7 @@ internal fun BackupRestoreReportDialog(
                         onClick = { onSaveUnmatched(report.unmatchedPaths) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("compat_save_unmatched_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary)
                     ) {
@@ -275,6 +284,7 @@ internal fun BackupRestoreReportDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Done", fontWeight = FontWeight.Bold)
@@ -324,6 +334,7 @@ internal fun ClassicExportPreflightDialog(
         confirmButton = {
             Button(
                 onClick = onExportAll,
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -337,10 +348,16 @@ internal fun ClassicExportPreflightDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(onClick = onExportJsonOnly) {
+                TextButton(
+                    onClick = onExportJsonOnly,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("JSON Only (Metadata)")
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }

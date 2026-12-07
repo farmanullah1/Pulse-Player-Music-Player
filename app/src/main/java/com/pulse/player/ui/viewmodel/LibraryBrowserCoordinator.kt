@@ -183,16 +183,8 @@ class LibraryBrowserCoordinator(
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val albums: StateFlow<List<AlbumItem>> = combine(filteredTracks, entitySortMode) { list, sort ->
-        val grouped = list.groupBy { it.album.ifBlank { "Unknown Album" } }
-            .map { (name, group) ->
-                val firstWithArt = group.firstOrNull { it.uri.isNotBlank() }
-                AlbumItem(name, group.first().artist, firstWithArt?.uri, group.size)
-            }
-        when (sort) {
-            EntitySortMode.NAME_ASC -> grouped.sortedBy { it.name.lowercase() }
-            EntitySortMode.NAME_DESC -> grouped.sortedByDescending { it.name.lowercase() }
-            EntitySortMode.COUNT_DESC -> grouped.sortedByDescending { it.count }
-        }
+        val grouped = buildAlbumItems(list, sort)
+        grouped
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -413,6 +405,32 @@ class LibraryBrowserCoordinator(
             return tracks.filter { track ->
                 ArtistParser.split(track.artist, exceptions = effectiveExceptions)
                     .any { it.equals(artistName, ignoreCase = true) }
+            }
+        }
+
+        fun buildAlbumItems(
+            list: List<Track>,
+            sort: EntitySortMode
+        ): List<AlbumItem> {
+            val grouped = list.groupBy { it.album.trim().ifBlank { "Unknown Album" }.lowercase() }
+                .values
+                .map { group ->
+                    val displayName = group.firstOrNull { it.album.isNotBlank() }?.album?.trim() ?: "Unknown Album"
+                    val displayArtist = group.firstOrNull { it.artist.isNotBlank() }?.artist ?: group.first().artist
+                    val firstWithArt = group.firstOrNull { it.uri.isNotBlank() }
+                    AlbumItem(displayName, displayArtist, firstWithArt?.uri, group.size)
+                }
+            return when (sort) {
+                EntitySortMode.NAME_ASC -> grouped.sortedBy { it.name.lowercase() }
+                EntitySortMode.NAME_DESC -> grouped.sortedByDescending { it.name.lowercase() }
+                EntitySortMode.COUNT_DESC -> grouped.sortedByDescending { it.count }
+            }
+        }
+
+        fun tracksForAlbum(tracks: List<Track>, albumName: String): List<Track> {
+            val target = albumName.trim().ifBlank { "Unknown Album" }
+            return tracks.filter {
+                it.album.trim().ifBlank { "Unknown Album" }.equals(target, ignoreCase = true)
             }
         }
     }

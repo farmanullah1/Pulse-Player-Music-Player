@@ -70,7 +70,7 @@ internal fun DiscoveryCarouselSection(
         ) {
             itemsIndexed(
                 items = items,
-                key = { _, item -> "${testTagPrefix}_${item.track.id}" },
+                key = { index, item -> "${testTagPrefix}_${index}_${item.track.id}" },
                 contentType = { _, _ -> "discovery_track_card" }
             ) { index, item ->
                 DiscoveryTrackCard(

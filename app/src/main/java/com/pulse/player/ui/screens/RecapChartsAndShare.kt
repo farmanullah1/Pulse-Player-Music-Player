@@ -110,6 +110,7 @@ internal fun RecapActivityChartCard(
                     .height(132.dp)
                     .testTag("recap_daily_bar_canvas")
             ) {
+                if (size.width <= 1f || size.height <= 1f) return@ComposeCanvas
                 val count = buckets.size.coerceAtLeast(1)
                 val slotW = size.width / count.toFloat()
                 val barW = (slotW * 0.62f).coerceAtLeast(3f)
@@ -358,7 +359,10 @@ internal fun renderRecapSharePng(
     }
 
     val file = File(ctx.cacheDir, "recap.png")
-    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
-    bitmap.recycle()
+    try {
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
+    } finally {
+        bitmap.recycle()
+    }
     return file
 }

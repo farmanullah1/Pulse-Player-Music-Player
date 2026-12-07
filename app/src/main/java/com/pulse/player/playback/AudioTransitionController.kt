@@ -28,28 +28,30 @@ class AudioTransitionController(
         private set
     var activeReason: TransitionReason? = null
         private set
+    private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
+
     val effectiveVolume: Float
-        get() = (userVolume * fadeMultiplier * replayGainScale).coerceIn(0f, 1f)
+        get() = (userVolume * fadeMultiplier * replayGainScale).finiteOr(1f).coerceIn(0f, 1f)
 
     private var job: Job? = null
 
     private fun publish() = sink(effectiveVolume)
 
     fun setUserVolume(v: Float) {
-        userVolume = v.coerceIn(0f, 1f)
+        userVolume = v.finiteOr(1f).coerceIn(0f, 1f)
         publish()
     }
 
     fun setReplayGainScale(scale: Float) {
-        replayGainScale = scale.coerceIn(0.05f, 1f)
+        replayGainScale = scale.finiteOr(1f).coerceIn(0.05f, 1f)
         publish()
     }
 
     /** One transition at a time. A new request cancels the old one and starts from the CURRENT audible level. */
     fun fadeTo(target: Float, durationMs: Long, reason: TransitionReason, onDone: (() -> Unit)? = null) {
         job?.cancel()
-        val from = fadeMultiplier
-        val to = target.coerceIn(0f, 1f)
+        val from = fadeMultiplier.finiteOr(1f).coerceIn(0f, 1f)
+        val to = target.finiteOr(1f).coerceIn(0f, 1f)
         if (durationMs <= 0 || from == to) {
             fadeMultiplier = to
             activeReason = null
@@ -61,8 +63,9 @@ class AudioTransitionController(
         val start = clock()
         job = scope.launch {
             while (true) {
-                val t = ((clock() - start) / durationMs.toFloat()).coerceIn(0f, 1f)
-                fadeMultiplier = from + (to - from) * (t * t * (3 - 2 * t)) // smoothstep
+                val rawT = (clock() - start) / durationMs.toFloat()
+                val t = rawT.finiteOr(1f).coerceIn(0f, 1f)
+                fadeMultiplier = (from + (to - from) * (t * t * (3 - 2 * t))).finiteOr(to).coerceIn(0f, 1f) // smoothstep
                 publish()
                 if (t >= 1f) break
                 delay(16)
@@ -75,7 +78,7 @@ class AudioTransitionController(
     fun snapTo(multiplier: Float) {
         job?.cancel()
         activeReason = null
-        fadeMultiplier = multiplier.coerceIn(0f, 1f)
+        fadeMultiplier = multiplier.finiteOr(1f).coerceIn(0f, 1f)
         publish()
     }
 

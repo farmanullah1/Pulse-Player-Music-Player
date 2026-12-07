@@ -65,4 +65,43 @@ class ArchiveValidatorTest {
         val streamHash = ArchiveValidator.sha256Hex(ByteArrayInputStream(input))
         assertEquals(hash, streamHash)
     }
+
+    @Test
+    fun testReadBytesBoundedAndSha256BoundedRespectLimits() {
+        val payload = "PulseBackupPayload123".toByteArray(Charsets.UTF_8)
+        val read = ArchiveValidator.readBytesBounded(
+            stream = ByteArrayInputStream(payload),
+            maxBytes = payload.size.toLong(),
+            entryName = "test.json"
+        )
+        assertEquals(payload.toList(), read.toList())
+
+        val (hex, size) = ArchiveValidator.sha256HexBounded(
+            stream = ByteArrayInputStream(payload),
+            maxBytes = payload.size.toLong(),
+            entryName = "test.json"
+        )
+        assertEquals(ArchiveValidator.sha256Hex(payload), hex)
+        assertEquals(payload.size.toLong(), size)
+    }
+
+    @Test(expected = SecurityException::class)
+    fun testReadBytesBoundedThrowsWhenStreamExceedsLimit() {
+        val payload = ByteArray(128) { 0x42 }
+        ArchiveValidator.readBytesBounded(
+            stream = ByteArrayInputStream(payload),
+            maxBytes = 64L,
+            entryName = "oversized.json"
+        )
+    }
+
+    @Test(expected = SecurityException::class)
+    fun testSha256HexBoundedThrowsWhenStreamExceedsLimit() {
+        val payload = ByteArray(128) { 0x42 }
+        ArchiveValidator.sha256HexBounded(
+            stream = ByteArrayInputStream(payload),
+            maxBytes = 64L,
+            entryName = "oversized.bin"
+        )
+    }
 }

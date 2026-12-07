@@ -1,11 +1,8 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -106,19 +103,7 @@ fun WaveformSeekBar(
         label = "waveform_real_morph"
     )
 
-    val energyPhase by if (isPlaying && enabled && !reducedMotion) {
-        rememberInfiniteTransition(label = "waveform_pulse").animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "energy"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val energyPhase = rememberEnergyPhase(active = isPlaying && enabled && !reducedMotion)
 
     val thumbExpandFraction by animateFloatAsState(
         targetValue = if (isDragging && enabled) 1f else 0f,
@@ -182,6 +167,7 @@ fun WaveformSeekBar(
             }
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
+            if (size.width <= 1f || size.height <= 1f) return@Canvas
             val width = size.width
             val totalHeight = size.height
             val centerY = totalHeight / 2f
@@ -226,8 +212,8 @@ fun WaveformSeekBar(
             }
 
             if (enabled) {
-                val aFrac = abStartFraction?.coerceIn(0f, 1f)
-                val bFrac = abEndFraction?.coerceIn(0f, 1f)
+                val aFrac = abStartFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                val bFrac = abEndFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
                 if (aFrac != null && bFrac != null && bFrac > aFrac) {
                     val ax = width * aFrac
                     val bx = width * bFrac
@@ -273,4 +259,21 @@ fun WaveformSeekBar(
             }
         }
     }
+}
+
+@Composable
+private fun rememberEnergyPhase(active: Boolean): Float {
+    val energyPhase = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) {
+            val spec = tween<Float>(1400, easing = FastOutSlowInEasing)
+            while (true) {
+                energyPhase.snapTo(0f)
+                energyPhase.animateTo((2 * Math.PI).toFloat(), spec)
+            }
+        } else {
+            energyPhase.snapTo(0f)
+        }
+    }
+    return energyPhase.value
 }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -372,15 +374,18 @@ private fun HistorySummaryAndImportCard(
                 }
             }
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = onImportFile,
                     enabled = !importing,
                     shape = CircleShape,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("history_import_file_button")
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("history_import_file_button")
                 ) {
                     if (importing) {
                         CircularProgressIndicator(
@@ -398,11 +403,12 @@ private fun HistorySummaryAndImportCard(
                     onClick = onLogManual,
                     enabled = canLogManual && !importing,
                     shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("history_log_play_cta")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Log Play")
+                    Text("Log Play", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -501,6 +507,8 @@ private fun OriginPill(label: String, isLive: Boolean) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = if (isLive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }

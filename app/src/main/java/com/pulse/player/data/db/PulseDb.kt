@@ -308,6 +308,20 @@ abstract class PulseDb : RoomDatabase() {
             }
         }
 
+        fun backupDatabaseIfMigrationNeeded(ctx: Context, targetVersion: Int) {
+            val dbFile = ctx.getDatabasePath("pulse.db")
+            if (dbFile == null || !dbFile.exists() || dbFile.length() < 64L) return
+            val existingVersion = runCatching {
+                java.io.RandomAccessFile(dbFile, "r").use { raf ->
+                    raf.seek(60L)
+                    raf.readInt()
+                }
+            }.getOrDefault(0)
+            if (existingVersion in 1 until targetVersion) {
+                backupDatabaseBeforeMigration(ctx, existingVersion)
+            }
+        }
+
         fun backupDatabaseBeforeMigration(ctx: Context, oldVersion: Int) {
             try {
                 val dbFile = ctx.getDatabasePath("pulse.db")

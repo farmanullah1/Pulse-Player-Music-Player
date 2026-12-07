@@ -17,6 +17,7 @@ import com.pulse.player.data.scan.ArtworkLoader
 import com.pulse.player.data.scan.LibraryScanner
 import com.pulse.player.data.scan.SampleMusicHelper
 import com.pulse.player.data.scan.ScanState
+import com.pulse.player.data.scan.isFolderExcluded
 import com.pulse.player.data.settings.SettingsStore
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.Track
@@ -144,7 +145,7 @@ class PlaylistAndScanCoordinator(
 
     val hiddenFavorites: StateFlow<List<TrackSummaryWithFav>> = combine(db.favorites().observeTracks(), excludedFolders) { favTracks, excluded ->
         favTracks.filter { item ->
-            !item.available || excluded.any { ex -> item.folderPath.startsWith(ex, ignoreCase = true) }
+            !item.available || excluded.any { ex -> isFolderExcluded(item.folderPath, ex) }
         }
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 

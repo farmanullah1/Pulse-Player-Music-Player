@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,7 +120,9 @@ internal fun ActiveOutputDeviceCard(
             FilledTonalButton(
                 onClick = onConfigure,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.testTag("eq_link_device_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("eq_link_device_button")
             ) {
                 Text(if (activeRule != null || linkedProfile != null) "Configure" else "Link Rule", style = MaterialTheme.typography.labelMedium)
             }
@@ -144,7 +147,9 @@ internal fun SoundProfilesSection(
             FilledTonalButton(
                 onClick = onOpenSave,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.testTag("eq_save_profile_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("eq_save_profile_button")
             ) {
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -349,7 +354,11 @@ internal fun OutputStageCard(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(formatBalanceShort(channelBalance), style = MaterialTheme.typography.bodyMedium.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             if (abs(channelBalance) >= 0.04f) {
-                                TextButton(onClick = { onBalanceChange(0f) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Center") }
+                                TextButton(
+                                    onClick = { onBalanceChange(0f) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text("Center") }
                             }
                         }
                     }
@@ -378,7 +387,7 @@ internal fun EqCurveCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        if (w <= 0f || h <= 0f || bandLevels.isEmpty()) return@Canvas
+        if (w <= 1f || h <= 1f || bandLevels.isEmpty()) return@Canvas
         val range = (maxLevel - minLevel).coerceAtLeast(1f)
         val zeroNorm = ((0f - minLevel) / range).coerceIn(0f, 1f)
         val zeroY = h * (1f - zeroNorm)

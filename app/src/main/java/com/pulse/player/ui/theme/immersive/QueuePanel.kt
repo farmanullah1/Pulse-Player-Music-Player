@@ -1,10 +1,7 @@
 package com.pulse.player.ui.theme.immersive
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -59,20 +56,7 @@ data class QueueItem(
 @Composable
 fun EqualizerBars(color: Color, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
-    val phase by if (reduced) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        val transition = rememberInfiniteTransition(label = "eq_bars")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(1000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "eq_phase"
-        )
-    }
+    val phase = rememberImmersiveEqPhase(enabled = !reduced)
 
     Canvas(modifier = modifier) {
         val barCount = 3
@@ -102,6 +86,25 @@ fun EqualizerBars(color: Color, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+@Composable
+private fun rememberImmersiveEqPhase(enabled: Boolean): Float {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            while (true) {
+                phase.snapTo(0f)
+                phase.animateTo(
+                    targetValue = (2 * Math.PI).toFloat(),
+                    animationSpec = tween(1000, easing = FastOutSlowInEasing)
+                )
+            }
+        } else {
+            phase.snapTo(0f)
+        }
+    }
+    return phase.value
 }
 
 @Composable
@@ -215,7 +218,7 @@ fun QueuePanel(
                 )
             } else {
                 LazyColumn(state = listState) {
-                    itemsIndexed(queue, key = { _, q -> q.mediaId }, contentType = { _, _ -> "queue_item" }) { i, q ->
+                    itemsIndexed(queue, key = { i, q -> "${q.mediaId}_$i" }, contentType = { _, _ -> "queue_item" }) { i, q ->
                         QueueTrackRow(
                             t = q,
                             current = i == currentIndex,

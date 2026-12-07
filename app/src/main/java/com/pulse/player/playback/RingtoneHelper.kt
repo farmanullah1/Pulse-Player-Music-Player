@@ -18,8 +18,12 @@ object RingtoneHelper {
             val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
                 .setData(Uri.parse("package:${ctx.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
-            return RingtoneResult.NeedsPermission(uri.toString(), type)
+            return runCatching {
+                ctx.startActivity(intent)
+                RingtoneResult.NeedsPermission(uri.toString(), type)
+            }.getOrElse {
+                RingtoneResult.Failed("System settings screen unavailable to grant permission.")
+            }
         }
         return runCatching {
             RingtoneManager.setActualDefaultRingtoneUri(ctx, type, uri)

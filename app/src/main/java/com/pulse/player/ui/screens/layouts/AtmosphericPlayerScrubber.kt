@@ -366,6 +366,7 @@ internal fun ThinWhiteScrubber(
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.width <= 1f || size.height <= 1f) return@Canvas
                     val trackY = size.height / 2f
                     val strokePx = strokeDp.toPx()
                     val thumbRadius = thumbRadiusDp.toPx()
@@ -374,6 +375,8 @@ internal fun ThinWhiteScrubber(
                     val trackSpan = (trackEnd - trackStart).coerceAtLeast(0f)
                     val activeX = trackStart + trackSpan * displayProgress
                     val bufferedX = trackStart + trackSpan * maxOf(displayProgress, safeBuffered)
+                    val aFrac = abStartFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                    val bFrac = abEndFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
 
                     drawLine(
                         color = Color.White.copy(alpha = if (canScrub) 0.22f else 0.14f),
@@ -393,9 +396,9 @@ internal fun ThinWhiteScrubber(
                         )
                     }
 
-                    if (canScrub && abStartFraction != null && abEndFraction != null && abEndFraction > abStartFraction) {
-                        val abStartX = trackStart + trackSpan * abStartFraction.coerceIn(0f, 1f)
-                        val abEndX = trackStart + trackSpan * abEndFraction.coerceIn(0f, 1f)
+                    if (canScrub && aFrac != null && bFrac != null && bFrac > aFrac) {
+                        val abStartX = trackStart + trackSpan * aFrac
+                        val abEndX = trackStart + trackSpan * bFrac
                         drawLine(
                             color = ActiveAmber.copy(alpha = 0.55f),
                             start = Offset(abStartX, trackY),
@@ -416,16 +419,16 @@ internal fun ThinWhiteScrubber(
                     }
 
                     if (canScrub) {
-                        abStartFraction?.let { frac ->
-                            val markerX = trackStart + trackSpan * frac.coerceIn(0f, 1f)
+                        aFrac?.let { frac ->
+                            val markerX = trackStart + trackSpan * frac
                             drawCircle(
                                 color = ActiveAmber,
                                 radius = 3.2.dp.toPx(),
                                 center = Offset(markerX, trackY)
                             )
                         }
-                        abEndFraction?.let { frac ->
-                            val markerX = trackStart + trackSpan * frac.coerceIn(0f, 1f)
+                        bFrac?.let { frac ->
+                            val markerX = trackStart + trackSpan * frac
                             drawCircle(
                                 color = ActiveAmber,
                                 radius = 3.2.dp.toPx(),

@@ -37,22 +37,20 @@ class ArchiveBackupService(
             val checksumMap = mutableMapOf<String, String>()
             val warnings = mutableListOf<String>()
 
-            val fos = FileOutputStream(tempZip)
-            val zos = ZipOutputStream(BufferedOutputStream(fos))
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(tempZip))).use { zos ->
+                // Helper to write an entry and track checksum
+                fun writeJsonEntry(path: String, jsonString: String) {
+                    val bytes = jsonString.toByteArray(Charsets.UTF_8)
+                    val checksum = ArchiveValidator.sha256Hex(bytes)
+                    checksumMap[path] = checksum
 
-            // Helper to write an entry and track checksum
-            fun writeJsonEntry(path: String, jsonString: String) {
-                val bytes = jsonString.toByteArray(Charsets.UTF_8)
-                val checksum = ArchiveValidator.sha256Hex(bytes)
-                checksumMap[path] = checksum
-
-                val entry = ZipEntry(path)
-                entry.size = bytes.size.toLong()
-                entry.time = System.currentTimeMillis()
-                zos.putNextEntry(entry)
-                zos.write(bytes)
-                zos.closeEntry()
-            }
+                    val entry = ZipEntry(path)
+                    entry.size = bytes.size.toLong()
+                    entry.time = System.currentTimeMillis()
+                    zos.putNextEntry(entry)
+                    zos.write(bytes)
+                    zos.closeEntry()
+                }
 
             // 1. Favorites
             if (BackupCategory.FAVORITES in selectedCategories) {
@@ -320,9 +318,9 @@ class ArchiveBackupService(
             zos.write(manBytes)
             zos.closeEntry()
 
-            zos.finish()
-            zos.flush()
-            zos.close()
+                zos.finish()
+                zos.flush()
+            }
 
             // 8. Self-verification of created archive
             onProgress("Verifying archive integrity and checksums...", 0.90f)

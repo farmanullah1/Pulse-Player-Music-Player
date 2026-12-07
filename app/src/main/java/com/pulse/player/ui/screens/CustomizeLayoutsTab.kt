@@ -74,7 +74,10 @@ internal fun LayoutsTab(
     onArtworkLongPressChange: (ArtworkGestureAction) -> Unit,
     onSeekbarHeightChange: (String) -> Unit
 ) {
-    val upperPercent = (splitUpperRatio.coerceIn(0.35f, 0.72f) * 100f).roundToInt()
+    val safeSplitRatio = (if (splitUpperRatio.isFinite()) splitUpperRatio else 0.40f).coerceIn(0.35f, 0.72f)
+    val safeBlur = (if (backdropBlur.isFinite()) backdropBlur else 0.60f).coerceIn(0f, 1f)
+    val safeDim = (if (backdropDim.isFinite()) backdropDim else 0.55f).coerceIn(0.15f, 0.85f)
+    val upperPercent = (safeSplitRatio * 100f).roundToInt()
     val queuePercent = 100 - upperPercent
 
     LazyColumn(
@@ -115,7 +118,7 @@ internal fun LayoutsTab(
                     }
                     Spacer(Modifier.height(6.dp))
                     Slider(
-                        value = splitUpperRatio.coerceIn(0.35f, 0.72f),
+                        value = safeSplitRatio,
                         onValueChange = onSplitRatioChange,
                         valueRange = 0.35f..0.72f,
                         colors = SliderDefaults.colors(
@@ -137,7 +140,7 @@ internal fun LayoutsTab(
                             0.60f to "60 / 40"
                         ).forEach { (presetRatio, label) ->
                             FilterChip(
-                                selected = abs(splitUpperRatio - presetRatio) < 0.02f,
+                                selected = abs(safeSplitRatio - presetRatio) < 0.02f,
                                 onClick = { onSplitRatioChange(presetRatio) },
                                 label = { Text(label) }
                             )
@@ -254,10 +257,10 @@ internal fun LayoutsTab(
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Backdrop Blur", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                            Text("${(backdropBlur * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("${(safeBlur * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         Slider(
-                            value = backdropBlur.coerceIn(0f, 1f),
+                            value = safeBlur,
                             onValueChange = onBackdropBlurChange,
                             valueRange = 0f..1f
                         )
@@ -266,10 +269,10 @@ internal fun LayoutsTab(
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Backdrop Dim", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                            Text("${(backdropDim * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("${(safeDim * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         Slider(
-                            value = backdropDim.coerceIn(0.15f, 0.85f),
+                            value = safeDim,
                             onValueChange = onBackdropDimChange,
                             valueRange = 0.15f..0.85f
                         )

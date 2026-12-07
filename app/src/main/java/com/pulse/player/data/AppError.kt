@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import java.util.concurrent.Executors
 
 enum class ErrorCategory {
     PLAYBACK,
@@ -32,6 +33,11 @@ data class AppError(
 object ErrorDispatcher {
     private const val MAX_LOG_SIZE = 80
 
+    private val stateLock = Any()
+    private val persistExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "pulse-error-dispatcher").apply { isDaemon = true }
+    }
+
     private val _recentErrors = MutableStateFlow<List<AppError>>(emptyList())
     val recentErrors = _recentErrors.asStateFlow()
 
@@ -44,15 +50,22 @@ object ErrorDispatcher {
             message = LogSanitizer.sanitizeSingleLine(error.message, 800),
             technicalDetails = error.technicalDetails?.let { LogSanitizer.sanitizeText(it, 24_000) }
         )
-        val current = _recentErrors.value.toMutableList()
-        current.add(0, sanitized)
-        if (current.size > MAX_LOG_SIZE) {
-            current.removeAt(current.size - 1)
+        val snapshot: List<AppError>
+        synchronized(stateLock) {
+            val current = _recentErrors.value.toMutableList()
+            current.add(0, sanitized)
+            if (current.size > MAX_LOG_SIZE) {
+                current.removeAt(current.size - 1)
+            }
+            snapshot = current.toList()
+            _recentErrors.value = snapshot
         }
-        _recentErrors.value = current
         _events.tryEmit(sanitized)
-        CrashLogStore.persistErrors(current)
+        // Update structured ErrorLogStore in-memory immediately while persisting asynchronously off the main thread.
         runCatching { ErrorLogStore.recordAppError(sanitized) }
+        persistExecutor.execute {
+            runCatching { CrashLogStore.persistErrors(snapshot) }
+        }
     }
 
     fun post(
@@ -72,15 +85,21 @@ object ErrorDispatcher {
     }
 
     internal fun hydratePersisted(errors: List<AppError>) {
-        if (_recentErrors.value.isEmpty() && errors.isNotEmpty()) {
-            _recentErrors.value = errors.take(MAX_LOG_SIZE)
+        synchronized(stateLock) {
+            if (_recentErrors.value.isEmpty() && errors.isNotEmpty()) {
+                _recentErrors.value = errors.take(MAX_LOG_SIZE)
+            }
         }
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun clearLog() {
-        _recentErrors.value = emptyList()
-        _events.resetReplayCache()
-        CrashLogStore.clearPersistedErrors()
+        synchronized(stateLock) {
+            _recentErrors.value = emptyList()
+            _events.resetReplayCache()
+        }
+        persistExecutor.execute {
+            runCatching { CrashLogStore.clearPersistedErrors() }
+        }
     }
 }

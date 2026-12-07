@@ -378,7 +378,8 @@ suspend fun exportCompat(
                 error("Export self-check failed: ${checkResult.reason}")
             }
 
-            val destOut = ctx.contentResolver.openOutputStream(dest, "wt")
+            val destOut = (ctx.contentResolver.openOutputStream(dest, "wt")
+                ?: ctx.contentResolver.openOutputStream(dest, "w"))
                 ?: throw IOException("Unable to write to the selected backup destination.")
             destOut.use { out ->
                 tmp.inputStream().use { it.copyTo(out) }

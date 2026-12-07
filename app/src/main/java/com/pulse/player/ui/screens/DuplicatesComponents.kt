@@ -7,6 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -162,15 +165,16 @@ internal fun DuplicatesSummaryCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = onAutoSelectLowerQuality,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("dup_auto_select_lower_quality")
                 ) {
@@ -181,6 +185,7 @@ internal fun DuplicatesSummaryCard(
                 if (selectedCount > 0) {
                     Button(
                         onClick = onTriggerDeleteSelected,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
@@ -191,14 +196,20 @@ internal fun DuplicatesSummaryCard(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete ($selectedCount · ${formatBytesMb(selectedBytes)})")
+                        Text(
+                            "Delete ($selectedCount · ${formatBytesMb(selectedBytes)})",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
             if (selectedCount > 0) {
                 TextButton(
                     onClick = onClearSelection,
-                    modifier = Modifier.align(Alignment.End)
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .heightIn(min = 48.dp)
                 ) {
                     Text("Clear selection")
                 }
@@ -407,6 +418,7 @@ internal fun DuplicatesLegacyDeleteDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
@@ -414,7 +426,10 @@ internal fun DuplicatesLegacyDeleteDialog(
             ) { Text("Delete") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
         }
     )
 }

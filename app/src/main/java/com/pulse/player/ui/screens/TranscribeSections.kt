@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -225,17 +228,25 @@ internal fun TranscriptionErrorCard(
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Button(
                     onClick = onCheckApiKey,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Check API Key")
+                    Text("Check API Key", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -305,24 +316,30 @@ internal fun TranscriptionSuccessCard(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = {
-                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Transcription", state.result.text))
-                        onFeedback("Copied transcript to clipboard")
+                        val copied = runCatching {
+                            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                ?: return@runCatching false
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Transcription", state.result.text))
+                            true
+                        }.getOrDefault(false)
+                        onFeedback(if (copied) "Copied transcript to clipboard" else "Clipboard unavailable")
                     },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("copy_transcription_button")
                 ) {
                     Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy", maxLines = 1)
+                    Text("Copy", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -343,24 +360,24 @@ internal fun TranscriptionSuccessCard(
                             onFeedback("Unable to share transcript")
                         }
                     },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("share_transcription_button")
                 ) {
                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share", maxLines = 1)
+                    Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Button(
                     onClick = onSaveLyrics,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
-                        .weight(1.3f)
                         .heightIn(min = 48.dp)
                         .testTag("save_lyrics_button")
                 ) {
@@ -375,7 +392,8 @@ internal fun TranscriptionSuccessCard(
                         "Save Lyrics",
                         color = MaterialTheme.colorScheme.onPrimary,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -395,7 +413,7 @@ internal fun TranscribeTrackPickerDialog(
             Text("Select Song to Transcribe", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
         },
         text = {
-            Column(Modifier.height(320.dp)) {
+            Column(Modifier.heightIn(max = 320.dp)) {
                 Text(
                     "Choose a track from your library to transcribe lyrics:",
                     style = MaterialTheme.typography.bodySmall,
@@ -441,7 +459,8 @@ internal fun TranscribeTrackPickerDialog(
                                         t.artist,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -451,7 +470,10 @@ internal fun TranscribeTrackPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Close", color = MaterialTheme.colorScheme.primary)
             }
         },

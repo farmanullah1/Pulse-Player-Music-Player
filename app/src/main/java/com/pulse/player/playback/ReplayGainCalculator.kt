@@ -30,6 +30,8 @@ object ReplayGainCalculator {
         return value.coerceIn(-24f, 24f)
     }
 
+    private fun Float.finiteOrZero(): Float = if (isFinite()) this else 0f
+
     fun compute(
         mode: ReplayGainMode,
         trackGainDb: Float,
@@ -37,18 +39,24 @@ object ReplayGainCalculator {
         preampDb: Float,
         trackTrimDb: Float = 0f
     ): ReplayGainAdjustment {
+        val safeTrackGain = trackGainDb.finiteOrZero()
+        val safeAlbumGain = albumGainDb.finiteOrZero()
+        val safePreamp = preampDb.finiteOrZero()
+        val safeTrim = trackTrimDb.finiteOrZero()
         val baseDb = when (mode) {
-            ReplayGainMode.TRACK -> if (trackGainDb != 0f) trackGainDb else albumGainDb
-            ReplayGainMode.ALBUM -> if (albumGainDb != 0f) albumGainDb else trackGainDb
+            ReplayGainMode.TRACK -> if (safeTrackGain != 0f) safeTrackGain else safeAlbumGain
+            ReplayGainMode.ALBUM -> if (safeAlbumGain != 0f) safeAlbumGain else safeTrackGain
             ReplayGainMode.OFF -> 0f
         }
-        val effectivePreamp = if (mode == ReplayGainMode.OFF) 0f else preampDb
-        if (baseDb == 0f && effectivePreamp == 0f && trackTrimDb == 0f) {
+        val effectivePreamp = if (mode == ReplayGainMode.OFF) 0f else safePreamp
+        if (baseDb == 0f && effectivePreamp == 0f && safeTrim == 0f) {
             return ReplayGainAdjustment(volumeScale = 1f, loudnessBoostMb = 0, appliedDb = 0f)
         }
-        val effectiveDb = (baseDb + effectivePreamp + trackTrimDb).coerceIn(-18f, 6f)
+        val rawEffective = (baseDb + effectivePreamp + safeTrim).finiteOrZero()
+        val effectiveDb = rawEffective.coerceIn(-18f, 6f)
         return if (effectiveDb <= 0f) {
-            val scale = 10f.pow(effectiveDb / 20f).coerceIn(0.05f, 1f)
+            val rawScale = 10f.pow(effectiveDb / 20f)
+            val scale = if (rawScale.isFinite()) rawScale.coerceIn(0.05f, 1f) else 1f
             ReplayGainAdjustment(
                 volumeScale = scale,
                 loudnessBoostMb = 0,
@@ -66,12 +74,15 @@ object ReplayGainCalculator {
     }
 
     fun crossfadeGains(progress: Float, equalPower: Boolean = true): CrossfadeGains {
-        val t = progress.coerceIn(0f, 1f)
+        val safeProgress = if (progress.isFinite()) progress else 0f
+        val t = safeProgress.coerceIn(0f, 1f)
         return if (equalPower) {
             val angle = t * (PI / 2.0)
+            val rawOutgoing = cos(angle).toFloat()
+            val rawIncoming = sin(angle).toFloat()
             CrossfadeGains(
-                outgoing = cos(angle).toFloat().coerceIn(0f, 1f),
-                incoming = sin(angle).toFloat().coerceIn(0f, 1f)
+                outgoing = if (rawOutgoing.isFinite()) rawOutgoing.coerceIn(0f, 1f) else 1f,
+                incoming = if (rawIncoming.isFinite()) rawIncoming.coerceIn(0f, 1f) else 0f
             )
         } else {
             CrossfadeGains(

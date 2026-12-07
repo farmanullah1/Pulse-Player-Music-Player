@@ -56,7 +56,7 @@ fun Artwork(
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
-        if (b != null) {
+        if (b != null && !b.isRecycled) {
             Image(
                 bitmap = b.asImageBitmap(),
                 contentDescription = null,

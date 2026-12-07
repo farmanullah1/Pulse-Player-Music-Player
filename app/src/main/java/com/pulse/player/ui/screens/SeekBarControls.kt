@@ -117,14 +117,15 @@ fun FloatingSeekTooltip(
 ) {
     val reducedMotion = LocalReducedMotion.current
     var tooltipWidthPx by remember { mutableStateOf(0) }
-    val clampedFrac = fraction.coerceIn(0f, 1f)
+    val clampedFrac = (if (fraction.isFinite()) fraction else 0f).coerceIn(0f, 1f)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val maxWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
         val liftPx = with(LocalDensity.current) { 38.dp.roundToPx() }
         val desiredCenter = maxWidthPx * clampedFrac
         val maxX = (maxWidthPx - tooltipWidthPx).coerceAtLeast(0f)
-        val clampedX = (desiredCenter - tooltipWidthPx / 2f).coerceIn(0f, maxX).roundToInt()
+        val rawX = desiredCenter - tooltipWidthPx / 2f
+        val clampedX = if (rawX.isFinite() && maxX.isFinite()) rawX.coerceIn(0f, maxX).roundToInt() else 0
 
         AnimatedVisibility(
             visible = visible,
@@ -242,6 +243,7 @@ fun LinearBufferedSeekBar(
                     .fillMaxWidth()
                     .height(20.dp)
             ) {
+                if (size.width <= 1f || size.height <= 1f) return@Canvas
                 val centerY = size.height / 2f
                 val trackHeightPx = 4.dp.toPx()
                 val startX = 0f
@@ -272,8 +274,8 @@ fun LinearBufferedSeekBar(
                 }
 
                 if (enabled) {
-                    val aFrac = abStartFraction?.coerceIn(0f, 1f)
-                    val bFrac = abEndFraction?.coerceIn(0f, 1f)
+                    val aFrac = abStartFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                    val bFrac = abEndFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
                     if (aFrac != null && bFrac != null && bFrac > aFrac) {
                         drawLine(
                             color = activeColor.copy(alpha = 0.45f),
@@ -353,14 +355,16 @@ fun SeekBar(
     }
 
     fun handleDragChange(nextFrac: Float) {
-        if (!canScrub) return
+        if (!canScrub || !nextFrac.isFinite()) return
         val clamped = nextFrac.coerceIn(0f, 1f)
         drag = clamped
+        val safeA = abStartFraction?.takeIf { it.isFinite() }
+        val safeB = abEndFraction?.takeIf { it.isFinite() }
         val detent = when {
             clamped <= 0.008f -> "start"
             clamped >= 0.992f -> "end"
-            abStartFraction != null && abs(clamped - abStartFraction) < 0.015f -> "ab_a"
-            abEndFraction != null && abs(clamped - abEndFraction) < 0.015f -> "ab_b"
+            safeA != null && abs(clamped - safeA) < 0.015f -> "ab_a"
+            safeB != null && abs(clamped - safeB) < 0.015f -> "ab_b"
             else -> null
         }
         if (detent != null && detent != lastDetent) {

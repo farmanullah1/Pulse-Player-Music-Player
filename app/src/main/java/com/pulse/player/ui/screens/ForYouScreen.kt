@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.BuildConfig
 import com.pulse.player.data.scan.PartialReason
 import com.pulse.player.data.scan.ScanState
 import com.pulse.player.data.scan.audioPermission
@@ -90,6 +91,7 @@ fun ForYouScreen(vm: MainViewModel) {
     }
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
+    val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -296,26 +298,28 @@ fun ForYouScreen(vm: MainViewModel) {
                                 vm.go(Screen.Equalizer)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            WidgetTile(
-                                title = "Voice & Lyrics",
-                                value = "Transcribe",
-                                subtitle = "Audio to synced text",
-                                icon = Icons.Rounded.Mic,
-                                colors = listOf(Pulse.Coral, Pulse.Magenta),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.go(Screen.Transcribe)
-                            }
-                            WidgetTile(
-                                title = "Music Studio",
-                                value = "Create Track",
-                                subtitle = "Original audio ideas",
-                                icon = Icons.Rounded.AutoAwesome,
-                                colors = listOf(Pulse.Cyan, Pulse.Violet),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.go(Screen.GenerateMusic)
+                        if (BuildConfig.NETWORK_FEATURES_INCLUDED && !offlineOnlyMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                WidgetTile(
+                                    title = "Voice & Lyrics",
+                                    value = "Transcribe",
+                                    subtitle = "Audio to synced text",
+                                    icon = Icons.Rounded.Mic,
+                                    colors = listOf(Pulse.Coral, Pulse.Magenta),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    vm.go(Screen.Transcribe)
+                                }
+                                WidgetTile(
+                                    title = "Music Studio",
+                                    value = "Create Track",
+                                    subtitle = "Original audio ideas",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    colors = listOf(Pulse.Cyan, Pulse.Violet),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    vm.go(Screen.GenerateMusic)
+                                }
                             }
                         }
                     }
@@ -385,9 +389,13 @@ fun ForYouScreen(vm: MainViewModel) {
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(recent, key = { it.id }, contentType = { "recent_track" }) { t ->
+                            itemsIndexed(
+                                items = recent,
+                                key = { index, t -> "recent_${index}_${t.id}" },
+                                contentType = { _, _ -> "recent_track" }
+                            ) { index, t ->
                                 SquareCard(t, 132.dp) {
-                                    vm.playQueue(recent, recent.indexOf(t))
+                                    vm.playQueue(recent, index)
                                 }
                             }
                         }
@@ -404,9 +412,13 @@ fun ForYouScreen(vm: MainViewModel) {
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            items(top, key = { it.id }, contentType = { "top_pick_track" }) { t ->
+                            itemsIndexed(
+                                items = top,
+                                key = { index, t -> "top_pick_${index}_${t.id}" },
+                                contentType = { _, _ -> "top_pick_track" }
+                            ) { index, t ->
                                 SquareCard(t, 168.dp) {
-                                    vm.playQueue(top, top.indexOf(t))
+                                    vm.playQueue(top, index)
                                 }
                             }
                         }

@@ -49,6 +49,7 @@ import com.pulse.player.ui.components.PillButton
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.resolveTrackSwipeConfig
+import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -93,8 +94,8 @@ fun SongsScreen(vm: MainViewModel) {
         ) {
             item(contentType = "header") {
                 Column(
-                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -104,16 +105,16 @@ fun SongsScreen(vm: MainViewModel) {
                     ) {
                         Text(
                             text = if (showMissing) "$missingCount Missing Songs" else "${tracks.size} Songs",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (scanning) {
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "(Scanning…)",
+                                text = "Scanning…",
                                 color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -126,7 +127,7 @@ fun SongsScreen(vm: MainViewModel) {
                             Icon(
                                 imageVector = Icons.Rounded.Checklist,
                                 contentDescription = "Select songs",
-                                tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -207,7 +208,9 @@ fun SongsScreen(vm: MainViewModel) {
                                     vm.playQueue(displayTracks, 0)
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("songs_play_all_button")
                         )
                         Button(
                             onClick = {
@@ -215,7 +218,10 @@ fun SongsScreen(vm: MainViewModel) {
                                     vm.playQueue(displayTracks, Random.nextInt(displayTracks.size), shuffle = true)
                                 }
                             },
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("songs_shuffle_button"),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

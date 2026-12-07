@@ -12,7 +12,8 @@ import android.media.audiofx.Virtualizer
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.pulse.player.data.ErrorCategory
-import com.pulse.player.data.ErrorDispatcher
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
 import com.pulse.player.data.settings.SoundProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ object AudioFx {
     private var reverb: PresetReverb? = null
     private var loudness: LoudnessEnhancer? = null
 
+    private val fxLock = Any()
     private var dpDisabled = false
     private var eqDisabled = false
     private var bassDisabled = false
@@ -46,6 +48,21 @@ object AudioFx {
     private var reverbDisabled = false
     private var loudnessDisabled = false
     private var pendingLoudnessGainMb = 0
+    private val loggedUnsupportedEffects = mutableSetOf<String>()
+
+    private fun recordHalFallbackOnce(effectName: String, cause: Throwable) {
+        if (loggedUnsupportedEffects.add(effectName)) {
+            runCatching {
+                ErrorLogStore.recordThrowable(
+                    category = ErrorCategory.AUDIO_FX,
+                    title = "$effectName Unavailable",
+                    message = "$effectName could not attach on this device audio HAL; continuing safely without it.",
+                    throwable = cause,
+                    severity = ErrorSeverity.INFO
+                )
+            }
+        }
+    }
 
     @Volatile
     var limiterEnabled: Boolean = true
@@ -71,11 +88,11 @@ object AudioFx {
 
     private val availableEffectTypes: Set<UUID> by lazy {
         runCatching {
-            AudioEffect.queryEffects()?.mapNotNull { it.type }?.toSet() ?: emptySet()
+            AudioEffect.queryEffects()?.mapNotNull { it?.type }?.toSet() ?: emptySet()
         }.getOrElse { emptySet() }
     }
 
-    private fun isTypeAvailable(type: UUID): Boolean = type in availableEffectTypes
+    private fun isTypeAvailable(type: UUID?): Boolean = type != null && type in availableEffectTypes
 
     val reverbNames = listOf("None", "Small room", "Medium room", "Large room", "Medium hall", "Large hall", "Plate")
     private val reverbPresets = shortArrayOf(
@@ -88,28 +105,26 @@ object AudioFx {
         PresetReverb.PRESET_PLATE
     )
 
-    fun attach(id: Int) {
-        if (id <= 0 || id == sessionId) return
+    fun attach(id: Int) = synchronized(fxLock) {
+        if (id <= 0 || id == sessionId) return@synchronized
         release()
         sessionId = id
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !dpDisabled) {
             dp = runCatching { createDynamicsProcessing(id) }
-                .onFailure { dpDisabled = true }
+                .onFailure {
+                    dpDisabled = true
+                    recordHalFallbackOnce("DynamicsProcessing", it)
+                }
                 .getOrNull()
         }
 
         if (dp == null && !eqDisabled && isTypeAvailable(AudioEffect.EFFECT_TYPE_EQUALIZER)) {
             eq = runCatching {
-                Equalizer(0, id).apply { enabled = true }
+                Equalizer(0, id).apply { enabled = masterEnabled }
             }.onFailure {
                 eqDisabled = true
-                ErrorDispatcher.post(
-                    category = ErrorCategory.AUDIO_FX,
-                    title = "Equalizer Unsupported",
-                    message = "System hardware audio equalizer could not be initialized on this output.",
-                    technicalDetails = it.message
-                )
+                recordHalFallbackOnce("Equalizer", it)
             }.getOrNull()
         }
 
@@ -119,17 +134,12 @@ object AudioFx {
                     val targetStrength = (saved?.bass ?: 0).toShort()
                     if (targetStrength > 0) {
                         setStrength(targetStrength)
-                        enabled = true
+                        enabled = masterEnabled
                     }
                 }
             }.onFailure {
                 bassDisabled = true
-                ErrorDispatcher.post(
-                    category = ErrorCategory.AUDIO_FX,
-                    title = "Bass Boost Unsupported",
-                    message = "Hardware bass boost is not supported on this device/HAL.",
-                    technicalDetails = it.message
-                )
+                recordHalFallbackOnce("Bass Boost", it)
             }.getOrNull()
         }
 
@@ -139,17 +149,12 @@ object AudioFx {
                     val targetStrength = (saved?.virt ?: 0).toShort()
                     if (targetStrength > 0) {
                         setStrength(targetStrength)
-                        enabled = true
+                        enabled = masterEnabled
                     }
                 }
             }.onFailure {
                 virtDisabled = true
-                ErrorDispatcher.post(
-                    category = ErrorCategory.AUDIO_FX,
-                    title = "Virtualizer Unsupported",
-                    message = "Hardware audio virtualizer is not supported on this device/HAL.",
-                    technicalDetails = it.message
-                )
+                recordHalFallbackOnce("Virtualizer", it)
             }.getOrNull()
         }
 
@@ -159,17 +164,12 @@ object AudioFx {
                     val targetIdx = saved?.reverb ?: 0
                     if (targetIdx in 1 until reverbPresets.size) {
                         preset = reverbPresets[targetIdx]
-                        enabled = true
+                        enabled = masterEnabled
                     }
                 }
             }.onFailure {
                 reverbDisabled = true
-                ErrorDispatcher.post(
-                    category = ErrorCategory.AUDIO_FX,
-                    title = "Reverb Unsupported",
-                    message = "Hardware reverb is not supported on this device/HAL.",
-                    technicalDetails = it.message
-                )
+                recordHalFallbackOnce("Preset Reverb", it)
             }.getOrNull()
         }
 
@@ -185,6 +185,7 @@ object AudioFx {
                 }
             }.onFailure {
                 loudnessDisabled = true
+                recordHalFallbackOnce("Loudness Enhancer", it)
             }.getOrNull()
         }
 
@@ -239,7 +240,7 @@ object AudioFx {
         }
     }
 
-    fun release() {
+    fun release() = synchronized(fxLock) {
         runCatching { dp?.release() }
         listOf(eq, bass, virt, reverb, loudness).forEach { runCatching { it?.release() } }
         dp = null
@@ -252,10 +253,10 @@ object AudioFx {
         _status.value = AudioFxStatus()
     }
 
-    fun setReplayGainBoostMb(gainMb: Int) {
+    fun setReplayGainBoostMb(gainMb: Int) = synchronized(fxLock) {
         val safeMb = gainMb.coerceIn(0, 600)
         pendingLoudnessGainMb = safeMb
-        if (loudnessDisabled || sessionId <= 0) return
+        if (loudnessDisabled || sessionId <= 0) return@synchronized
         if (loudness == null && safeMb > 0 && isTypeAvailable(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER)) {
             loudness = runCatching { LoudnessEnhancer(sessionId) }
                 .onFailure { loudnessDisabled = true }
@@ -269,14 +270,14 @@ object AudioFx {
         }
     }
 
-    fun setLimiterEnabled(enabled: Boolean) {
+    fun setLimiterEnabled(enabled: Boolean) = synchronized(fxLock) {
         limiterEnabled = enabled
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             applyBalanceAndLimiterDp()
         }
     }
 
-    fun setChannelBalance(balance: Float) {
+    fun setChannelBalance(balance: Float) = synchronized(fxLock) {
         channelBalance = balance.coerceIn(-1f, 1f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             applyBalanceAndLimiterDp()
@@ -284,32 +285,44 @@ object AudioFx {
     }
 
     fun setMonoMode(enabled: Boolean) {
-        monoMode = enabled
+        synchronized(fxLock) {
+            monoMode = enabled
+        }
         onMonoModeChanged?.invoke(enabled)
     }
 
-    val eqSupported: Boolean get() = (dp != null && !dpDisabled) || (!eqDisabled && eq != null)
-    val tenBandSupported: Boolean get() = dp != null && !dpDisabled
+    val eqSupported: Boolean
+        get() = synchronized(fxLock) { (dp != null && !dpDisabled) || (!eqDisabled && eq != null) }
+    val tenBandSupported: Boolean
+        get() = synchronized(fxLock) { dp != null && !dpDisabled }
     val bandCount: Int
-        get() = dp?.let { 10 } ?: eq?.numberOfBands?.toInt() ?: 0
+        get() = synchronized(fxLock) { dp?.let { 10 } ?: eq?.numberOfBands?.toInt() ?: 0 }
     val levelRange: Pair<Int, Int>
-        get() = if (dp != null) {
-            -1500 to 1500
-        } else {
-            eq?.bandLevelRange?.let { it[0].toInt() to it[1].toInt() } ?: (-1500 to 1500)
+        get() = synchronized(fxLock) {
+            if (dp != null) {
+                -1500 to 1500
+            } else {
+                runCatching {
+                    eq?.bandLevelRange?.takeIf { it.size >= 2 }?.let { it[0].toInt() to it[1].toInt() }
+                }.getOrNull() ?: (-1500 to 1500)
+            }
         }
 
-    fun bandFreqHz(b: Int): Int = when {
-        dp != null -> DspMath.TEN_BAND_FREQUENCIES_HZ.getOrElse(b) { 1000 }
-        else -> runCatching { (eq?.getCenterFreq(b.toShort()) ?: 0) / 1000 }.getOrDefault(0)
+    fun bandFreqHz(b: Int): Int = synchronized(fxLock) {
+        when {
+            dp != null -> DspMath.TEN_BAND_FREQUENCIES_HZ.getOrElse(b) { 1000 }
+            else -> runCatching { (eq?.getCenterFreq(b.toShort()) ?: 0) / 1000 }.getOrDefault(0)
+        }
     }
 
-    fun bandLevel(b: Int): Int = when {
-        dp != null -> tenBandLevelsMb.getOrElse(b) { 0 }
-        else -> runCatching { eq?.getBandLevel(b.toShort())?.toInt() ?: 0 }.getOrDefault(0)
+    fun bandLevel(b: Int): Int = synchronized(fxLock) {
+        when {
+            dp != null -> tenBandLevelsMb.getOrElse(b) { 0 }
+            else -> runCatching { eq?.getBandLevel(b.toShort())?.toInt() ?: 0 }.getOrDefault(0)
+        }
     }
 
-    fun setBand(b: Int, mb: Int) {
+    fun setBand(b: Int, mb: Int) = synchronized(fxLock) {
         val (lo, hi) = levelRange
         val safeMb = mb.coerceIn(lo, hi)
         if (dp != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -325,36 +338,45 @@ object AudioFx {
         }
     }
 
-    val bassSupported: Boolean get() = !bassDisabled && (bass?.strengthSupported == true || (bass == null && isTypeAvailable(AudioEffect.EFFECT_TYPE_BASS_BOOST)))
-    fun setBass(permille: Int) {
+    val bassSupported: Boolean
+        get() = synchronized(fxLock) {
+            !bassDisabled && (bass?.strengthSupported == true || (bass == null && isTypeAvailable(AudioEffect.EFFECT_TYPE_BASS_BOOST)))
+        }
+    fun setBass(permille: Int) = synchronized(fxLock) {
+        val safe = permille.coerceIn(0, 1000)
         if (bass == null && !bassDisabled && isTypeAvailable(AudioEffect.EFFECT_TYPE_BASS_BOOST) && sessionId > 0) {
             bass = runCatching { BassBoost(0, sessionId) }.onFailure { bassDisabled = true }.getOrNull()
         }
         runCatching {
             bass?.let {
-                it.setStrength(permille.toShort())
-                it.enabled = permille > 0
+                it.setStrength(safe.toShort())
+                it.enabled = masterEnabled && safe > 0
             }
         }
     }
 
-    val virtSupported: Boolean get() = !virtDisabled && (virt?.strengthSupported == true || (virt == null && isTypeAvailable(AudioEffect.EFFECT_TYPE_VIRTUALIZER)))
-    fun setVirtualizer(permille: Int) {
+    val virtSupported: Boolean
+        get() = synchronized(fxLock) {
+            !virtDisabled && (virt?.strengthSupported == true || (virt == null && isTypeAvailable(AudioEffect.EFFECT_TYPE_VIRTUALIZER)))
+        }
+    fun setVirtualizer(permille: Int) = synchronized(fxLock) {
+        val safe = permille.coerceIn(0, 1000)
         if (virt == null && !virtDisabled && isTypeAvailable(AudioEffect.EFFECT_TYPE_VIRTUALIZER) && sessionId > 0) {
             virt = runCatching { Virtualizer(0, sessionId) }.onFailure { virtDisabled = true }.getOrNull()
         }
         runCatching {
             virt?.let {
-                it.setStrength(permille.toShort())
-                it.enabled = permille > 0
+                it.setStrength(safe.toShort())
+                it.enabled = masterEnabled && safe > 0
             }
         }
     }
 
+    @Volatile
     private var masterEnabled = true
     val isMasterEnabled: Boolean get() = masterEnabled
 
-    fun setEnabled(enabled: Boolean) {
+    fun setEnabled(enabled: Boolean) = synchronized(fxLock) {
         masterEnabled = enabled
         runCatching { dp?.enabled = enabled }
         runCatching { eq?.enabled = enabled }
@@ -363,8 +385,11 @@ object AudioFx {
         runCatching { reverb?.enabled = enabled && (reverb?.preset ?: PresetReverb.PRESET_NONE) != PresetReverb.PRESET_NONE }
     }
 
-    val reverbSupported: Boolean get() = !reverbDisabled && (reverb != null || isTypeAvailable(AudioEffect.EFFECT_TYPE_PRESET_REVERB))
-    fun setReverb(index: Int) {
+    val reverbSupported: Boolean
+        get() = synchronized(fxLock) {
+            !reverbDisabled && (reverb != null || isTypeAvailable(AudioEffect.EFFECT_TYPE_PRESET_REVERB))
+        }
+    fun setReverb(index: Int) = synchronized(fxLock) {
         if (index in reverbPresets.indices) {
             if (reverb == null && index > 0 && !reverbDisabled && isTypeAvailable(AudioEffect.EFFECT_TYPE_PRESET_REVERB)) {
                 reverb = runCatching { PresetReverb(0, 0) }.onFailure { reverbDisabled = true }.getOrNull()
@@ -391,22 +416,22 @@ object AudioFx {
         "Rock" to floatArrayOf(0.5f, 0.2f, -0.1f, 0.3f, 0.5f)
     )
 
-    fun applyPreset(name: String) {
-        val p = presets[name] ?: return
+    fun applyPreset(name: String) = synchronized(fxLock) {
+        val p = presets[name] ?: return@synchronized
         val (lo, hi) = levelRange
         val fiveBandMb = p.map { f -> (if (f >= 0) f * hi else -f * lo).toInt() }
         applyBandLevels(fiveBandMb)
     }
 
-    fun currentBandLevels(): List<Int> {
+    fun currentBandLevels(): List<Int> = synchronized(fxLock) {
         val n = bandCount
-        if (n <= 0) return List(10) { 0 }
-        return (0 until n).map { bandLevel(it) }
+        if (n <= 0) return@synchronized List(10) { 0 }
+        (0 until n).map { bandLevel(it) }
     }
 
-    fun applyBandLevels(levels: List<Int>) {
+    fun applyBandLevels(levels: List<Int>) = synchronized(fxLock) {
         val n = bandCount
-        if (n <= 0 || levels.isEmpty()) return
+        if (n <= 0 || levels.isEmpty()) return@synchronized
         val (lo, hi) = levelRange
         val mapped = DspMath.resampleBands(levels, n, lo, hi)
         for (b in 0 until n) {
@@ -414,11 +439,15 @@ object AudioFx {
         }
     }
 
-    fun currentBass(): Int = runCatching { bass?.roundedStrength?.toInt() ?: 0 }.getOrDefault(0)
-    fun currentVirtualizer(): Int = runCatching { virt?.roundedStrength?.toInt() ?: 0 }.getOrDefault(0)
-    fun currentReverb(): Int {
-        val currentPreset = runCatching { reverb?.preset }.getOrNull() ?: return 0
-        return reverbPresets.indexOf(currentPreset).coerceAtLeast(0)
+    fun currentBass(): Int = synchronized(fxLock) {
+        runCatching { bass?.roundedStrength?.toInt() ?: 0 }.getOrDefault(0)
+    }
+    fun currentVirtualizer(): Int = synchronized(fxLock) {
+        runCatching { virt?.roundedStrength?.toInt() ?: 0 }.getOrDefault(0)
+    }
+    fun currentReverb(): Int = synchronized(fxLock) {
+        val currentPreset = runCatching { reverb?.preset }.getOrNull() ?: return@synchronized 0
+        reverbPresets.indexOf(currentPreset).coerceAtLeast(0)
     }
 
     val builtInProfiles: List<SoundProfile> = listOf(

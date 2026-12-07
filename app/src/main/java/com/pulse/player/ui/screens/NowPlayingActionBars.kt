@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.AudioSignalPathBadge
@@ -51,6 +52,20 @@ internal fun NowPlayingStatusBadges(
     audioEffectsActive: Boolean
 ) {
     val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val currentTrack = remember(s.mediaId, allTracks, s.title, s.artist, s.album, s.durationMs, fav) {
+        val id = s.mediaId
+        (if (!id.isNullOrBlank()) allTracks.firstOrNull { it.id == id } ?: vm.currentPlayingTrack() else null)
+            ?: Track(
+                id = id ?: "current",
+                uri = "",
+                title = s.title,
+                artist = s.artist,
+                album = s.album,
+                durationMs = s.durationMs,
+                isFavorite = fav
+            )
+    }
     val sleepVisible = (s.sleepRemainingMs > 0 || s.sleepEndOfTrack) && "sleep_timer" !in hiddenElements
     Spacer(Modifier.height(8.dp))
     Row(
@@ -77,8 +92,8 @@ internal fun NowPlayingStatusBadges(
         }
         if ("signal_path" !in hiddenElements) {
             AudioSignalPathBadge(
-                track = Track(id = s.mediaId ?: "current", uri = s.artworkUri ?: "", title = s.title, artist = s.artist, album = s.album, durationMs = s.durationMs, isFavorite = fav),
-                eqActive = true
+                track = currentTrack,
+                eqActive = AudioFx.isMasterEnabled
             )
         }
         if (s.appliedReplayGainDb != 0f) {

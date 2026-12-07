@@ -12,6 +12,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Offline, atomic local repository unifying fatal crash reports and non-fatal runtime errors.
@@ -24,6 +26,11 @@ object ErrorLogStore {
     const val MAX_ENTRIES = 150
 
     private val lock = Any()
+    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "pulse-errorlog-io").apply { isDaemon = true }
+    }
+    @Volatile
+    private var lastWriteTask: Future<*>? = null
     @Volatile
     private var appFilesDir: File? = null
 
@@ -35,6 +42,7 @@ object ErrorLogStore {
     }
 
     fun installDir(dir: File?) {
+        awaitPendingWrites()
         synchronized(lock) {
             appFilesDir = dir
             if (dir != null) {
@@ -42,6 +50,11 @@ object ErrorLogStore {
                 _entries.value = loaded
             }
         }
+    }
+
+    fun awaitPendingWrites() {
+        val pending = lastWriteTask ?: return
+        runCatching { pending.get() }
     }
 
     fun hydrateLegacyIfNeeded(crashes: List<CrashRecord>, errors: List<AppError>) {
@@ -66,7 +79,7 @@ object ErrorLogStore {
             val existing = loadExistingLocked()
             val merged = mergeEntry(existing, entry, MAX_ENTRIES)
             _entries.value = merged
-            persistLocked(merged)
+            writeSnapshotSyncLocked(appFilesDir, merged)
             merged.first()
         }
     }
@@ -77,7 +90,7 @@ object ErrorLogStore {
             val existing = loadExistingLocked()
             val merged = mergeEntry(existing, entry, MAX_ENTRIES)
             _entries.value = merged
-            persistLocked(merged)
+            persistAsyncLocked(merged)
             merged.first()
         }
     }
@@ -111,7 +124,7 @@ object ErrorLogStore {
             val existing = loadExistingLocked()
             val merged = mergeEntry(existing, built, MAX_ENTRIES)
             _entries.value = merged
-            persistLocked(merged)
+            if (isFatal) writeSnapshotSyncLocked(appFilesDir, merged) else persistAsyncLocked(merged)
             merged.first()
         }
     }
@@ -123,7 +136,7 @@ object ErrorLogStore {
                 if (entry.id == id) entry.copy(status = newStatus) else entry
             }
             _entries.value = updated
-            persistLocked(updated)
+            persistAsyncLocked(updated)
         }
     }
 
@@ -135,7 +148,7 @@ object ErrorLogStore {
                 if (entry.id == id) entry.copy(userNotes = cleanNotes) else entry
             }
             _entries.value = updated
-            persistLocked(updated)
+            persistAsyncLocked(updated)
         }
     }
 
@@ -144,7 +157,7 @@ object ErrorLogStore {
             val current = loadExistingLocked()
             val updated = current.filterNot { it.id == id }
             _entries.value = updated
-            persistLocked(updated)
+            persistAsyncLocked(updated)
         }
     }
 
@@ -153,11 +166,12 @@ object ErrorLogStore {
             val current = loadExistingLocked()
             val updated = current.filter { it.status.isUnresolved }
             _entries.value = updated
-            persistLocked(updated)
+            persistAsyncLocked(updated)
         }
     }
 
     fun clearAll() {
+        awaitPendingWrites()
         synchronized(lock) {
             _entries.value = emptyList()
             appFilesDir?.let { dir ->
@@ -361,24 +375,46 @@ object ErrorLogStore {
     }
 
     private fun loadExistingLocked(): List<ErrorLogEntry> {
-        val dir = appFilesDir ?: return _entries.value
+        val mem = _entries.value
+        if (mem.isNotEmpty()) return mem
+        val dir = appFilesDir ?: return mem
         val file = File(dir, STORE_FILE)
-        return if (file.exists()) readFromFile(file) else _entries.value
+        return if (file.exists()) readFromFile(file) else mem
     }
 
     private fun persistLocked(entries: List<ErrorLogEntry>) {
+        writeSnapshotSyncLocked(appFilesDir, entries)
+    }
+
+    private fun persistAsyncLocked(entries: List<ErrorLogEntry>) {
         val dir = appFilesDir ?: return
-        runCatching {
-            val arr = JSONArray()
-            entries.take(MAX_ENTRIES).forEach { e ->
-                arr.put(entryToJson(e))
-            }
-            val tmp = File(dir, TMP_FILE)
-            val target = File(dir, STORE_FILE)
-            tmp.writeText(arr.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(target)) {
-                target.writeText(arr.toString(), Charsets.UTF_8)
-                tmp.delete()
+        val snapshot = entries.take(MAX_ENTRIES)
+        lastWriteTask = ioExecutor.submit {
+            writeSnapshotToDir(dir, snapshot)
+        }
+    }
+
+    private fun writeSnapshotSyncLocked(dir: File?, entries: List<ErrorLogEntry>) {
+        if (dir == null) return
+        writeSnapshotToDir(dir, entries.take(MAX_ENTRIES))
+    }
+
+    private val fileWriteLock = Any()
+
+    private fun writeSnapshotToDir(dir: File, entries: List<ErrorLogEntry>) {
+        synchronized(fileWriteLock) {
+            runCatching {
+                val arr = JSONArray()
+                entries.forEach { e ->
+                    arr.put(entryToJson(e))
+                }
+                val tmp = File(dir, TMP_FILE)
+                val target = File(dir, STORE_FILE)
+                tmp.writeText(arr.toString(), Charsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(arr.toString(), Charsets.UTF_8)
+                    tmp.delete()
+                }
             }
         }
     }

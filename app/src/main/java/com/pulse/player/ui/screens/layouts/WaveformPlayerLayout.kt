@@ -1,10 +1,7 @@
 package com.pulse.player.ui.screens.layouts
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -32,8 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,71 +76,66 @@ fun WaveformPlayerLayout(
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
     val reducedMotion = LocalReducedMotion.current
-    val wavePhase by if (s.isPlaying && !reducedMotion) {
-        val infiniteTransition = rememberInfiniteTransition(label = "waveform_anim")
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 6.28318f, // 2 * PI
-            animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val wavePhase = rememberWaveformAnimPhase(active = s.isPlaying && !reducedMotion)
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Waveform Visualizer & Artwork Deck
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompact = maxHeight < 640.dp
+        val artSize = if (isCompact) 116.dp else 160.dp
+        val waveformHeight = if (isCompact) 64.dp else 90.dp
+
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .pointerInput(s.mediaId) {
-                    detectTapGestures(
-                        onDoubleTap = { vm.toggleFavoriteCurrent() },
-                        onLongPress = { onOpenPicker() }
-                    )
-                },
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            // Waveform Visualizer & Artwork Deck
+            Box(
+                modifier = Modifier
+                    .then(if (isCompact) Modifier else Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .pointerInput(s.mediaId) {
+                        detectTapGestures(
+                            onDoubleTap = { vm.toggleFavoriteCurrent() },
+                            onLongPress = { onOpenPicker() }
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                // Circular album artwork with neon glow ring
-                Box(
-                    modifier = Modifier
-                        .size(160.dp)
-                        .shadow(24.dp, CircleShape)
-                        .clip(CircleShape)
-                        .border(3.dp, Brush.sweepGradient(listOf(Pulse.Cyan, Pulse.Magenta, Pulse.Cyan)), CircleShape),
-                    contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Artwork(
-                        uri = s.artworkUri,
-                        size = 160.dp,
-                        radius = 80.dp,
-                        px = 320
-                    )
-                }
+                    // Circular album artwork with neon glow ring
+                    Box(
+                        modifier = Modifier
+                            .size(artSize)
+                            .shadow(24.dp, CircleShape)
+                            .clip(CircleShape)
+                            .border(3.dp, Brush.sweepGradient(listOf(Pulse.Cyan, Pulse.Magenta, Pulse.Cyan)), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Artwork(
+                            uri = s.artworkUri,
+                            size = artSize,
+                            radius = artSize / 2,
+                            px = if (isCompact) 240 else 320
+                        )
+                    }
 
-                Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(if (isCompact) 12.dp else 20.dp))
 
-                // Multi-bar Live Waveform Canvas
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(90.dp)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                    // Multi-bar Live Waveform Canvas
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(waveformHeight)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Canvas(Modifier.fillMaxSize()) {
+                        if (size.width <= 1f || size.height <= 1f) return@Canvas
                         val barCount = 36
                         val totalSpacing = size.width / barCount
                         val barWidth = totalSpacing * 0.65f
@@ -276,5 +271,25 @@ fun WaveformPlayerLayout(
                 Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
             }
         }
+        }
     }
+}
+
+@Composable
+private fun rememberWaveformAnimPhase(active: Boolean): Float {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (!active) {
+            phase.snapTo(0f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            phase.snapTo(0f)
+            phase.animateTo(
+                targetValue = 6.28318f,
+                animationSpec = tween(2200, easing = LinearEasing)
+            )
+        }
+    }
+    return phase.value
 }

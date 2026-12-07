@@ -11,6 +11,9 @@ import java.util.UUID
 class SettingsStore(private val ctx: Context) {
     private val K = SettingsKeys
 
+    private fun Float.safeCoerceIn(min: Float, max: Float, fallback: Float): Float =
+        if (isFinite()) coerceIn(min, max) else fallback
+
     val themeMode: Flow<ThemeMode> = ctx.dataStore.data.map {
         runCatching { ThemeMode.valueOf(it[K.theme] ?: "DARK") }.getOrDefault(ThemeMode.DARK)
     }
@@ -186,16 +189,16 @@ class SettingsStore(private val ctx: Context) {
     }
     val sleepFadeSec: Flow<Int> = ctx.dataStore.data.map { (it[K.sleepFadeSec] ?: 10).coerceIn(0, 30) }
     val splitPlayerUpperRatio: Flow<Float> = ctx.dataStore.data.map {
-        (it[K.splitPlayerUpperRatio] ?: 0.40f).coerceIn(0.35f, 0.72f)
+        (it[K.splitPlayerUpperRatio] ?: 0.40f).safeCoerceIn(0.35f, 0.72f, 0.40f)
     }
     val playerCoverShape: Flow<String> = ctx.dataStore.data.map {
         it[K.playerCoverShape] ?: "ROUNDED"
     }
     val playerBackdropBlur: Flow<Float> = ctx.dataStore.data.map {
-        (it[K.playerBackdropBlur] ?: 0.60f).coerceIn(0f, 1f)
+        (it[K.playerBackdropBlur] ?: 0.60f).safeCoerceIn(0f, 1f, 0.60f)
     }
     val playerBackdropDim: Flow<Float> = ctx.dataStore.data.map {
-        (it[K.playerBackdropDim] ?: 0.55f).coerceIn(0.10f, 0.90f)
+        (it[K.playerBackdropDim] ?: 0.55f).safeCoerceIn(0.10f, 0.90f, 0.55f)
     }
     val playerArtworkGlow: Flow<Boolean> = ctx.dataStore.data.map {
         it[K.playerArtworkGlow] ?: true
@@ -220,11 +223,11 @@ class SettingsStore(private val ctx: Context) {
     suspend fun setCrossfadeSeconds(sec: Int) = ctx.dataStore.edit { it[K.crossfadeSecs] = sec.coerceIn(0, 12) }
     suspend fun setSleepFadeSec(sec: Int) = ctx.dataStore.edit { it[K.sleepFadeSec] = sec.coerceIn(0, 30) }
     suspend fun setSplitPlayerUpperRatio(ratio: Float) = ctx.dataStore.edit {
-        it[K.splitPlayerUpperRatio] = ratio.coerceIn(0.35f, 0.72f)
+        it[K.splitPlayerUpperRatio] = ratio.safeCoerceIn(0.35f, 0.72f, 0.40f)
     }
     suspend fun setPlayerCoverShape(shape: String) = ctx.dataStore.edit { it[K.playerCoverShape] = shape }
-    suspend fun setPlayerBackdropBlur(blur: Float) = ctx.dataStore.edit { it[K.playerBackdropBlur] = blur.coerceIn(0f, 1f) }
-    suspend fun setPlayerBackdropDim(dim: Float) = ctx.dataStore.edit { it[K.playerBackdropDim] = dim.coerceIn(0.10f, 0.90f) }
+    suspend fun setPlayerBackdropBlur(blur: Float) = ctx.dataStore.edit { it[K.playerBackdropBlur] = blur.safeCoerceIn(0f, 1f, 0.60f) }
+    suspend fun setPlayerBackdropDim(dim: Float) = ctx.dataStore.edit { it[K.playerBackdropDim] = dim.safeCoerceIn(0.10f, 0.90f, 0.55f) }
     suspend fun setPlayerArtworkGlow(enabled: Boolean) = ctx.dataStore.edit { it[K.playerArtworkGlow] = enabled }
     suspend fun setPlayerSwipeSkip(enabled: Boolean) = ctx.dataStore.edit { it[K.playerSwipeSkip] = enabled }
     suspend fun setPlayerSeekbarHeight(height: String) = ctx.dataStore.edit { it[K.playerSeekbarHeight] = height }
@@ -306,7 +309,7 @@ class SettingsStore(private val ctx: Context) {
             .getOrDefault(ReplayGainMode.OFF)
     }
     val replayGainPreampDb: Flow<Float> = ctx.dataStore.data.map { prefs ->
-        (prefs[K.replayGainPreampDb] ?: 0f).coerceIn(-6f, 6f)
+        (prefs[K.replayGainPreampDb] ?: 0f).safeCoerceIn(-6f, 6f, 0f)
     }
     val crossfadeEqualPower: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
         prefs[K.crossfadeEqualPower] ?: true
@@ -318,7 +321,7 @@ class SettingsStore(private val ctx: Context) {
         prefs[K.smartAlbumGapless] ?: true
     }
     val eqChannelBalance: Flow<Float> = ctx.dataStore.data.map { prefs ->
-        (prefs[K.eqChannelBalance] ?: 0f).coerceIn(-1f, 1f)
+        (prefs[K.eqChannelBalance] ?: 0f).safeCoerceIn(-1f, 1f, 0f)
     }
     val eqMonoMode: Flow<Boolean> = ctx.dataStore.data.map { prefs ->
         prefs[K.eqMonoMode] ?: false
@@ -337,7 +340,7 @@ class SettingsStore(private val ctx: Context) {
         it[K.replayGainMode] = mode.name
     }
     suspend fun setReplayGainPreampDb(db: Float) = ctx.dataStore.edit {
-        it[K.replayGainPreampDb] = db.coerceIn(-6f, 6f)
+        it[K.replayGainPreampDb] = db.safeCoerceIn(-6f, 6f, 0f)
     }
     suspend fun setCrossfadeEqualPower(enabled: Boolean) = ctx.dataStore.edit {
         it[K.crossfadeEqualPower] = enabled
@@ -349,7 +352,7 @@ class SettingsStore(private val ctx: Context) {
         it[K.smartAlbumGapless] = enabled
     }
     suspend fun setEqChannelBalance(balance: Float) = ctx.dataStore.edit {
-        it[K.eqChannelBalance] = balance.coerceIn(-1f, 1f)
+        it[K.eqChannelBalance] = balance.safeCoerceIn(-1f, 1f, 0f)
     }
     suspend fun setEqMonoMode(enabled: Boolean) = ctx.dataStore.edit {
         it[K.eqMonoMode] = enabled

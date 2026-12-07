@@ -72,7 +72,7 @@ fun AlbumsScreen(vm: MainViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -84,9 +84,9 @@ fun AlbumsScreen(vm: MainViewModel) {
             ) {
                 Text(
                     text = "${albums.size} Albums",
-                    style = MaterialTheme.typography.headlineSmall.merge(TabularMono),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             UnifiedFilterBar(vm = vm, isTrackTab = false)
@@ -132,7 +132,7 @@ fun AlbumsScreen(vm: MainViewModel) {
                         }
                     }
                 } else {
-                    items(albums, key = { it.name }, contentType = { "album" }) { album ->
+                    items(albums, key = { it.name.lowercase() }, contentType = { "album" }) { album ->
                         var menuOpen by remember(album.name) { mutableStateOf(false) }
 
                         Surface(

@@ -89,4 +89,31 @@ class MediaLibraryTreeResolverTest {
         assertEquals(listOf("t1"), found.map { it.mediaId })
         assertNotNull(resolver.getItem(MediaLibraryTreeResolver.FAVORITES_ID))
     }
+
+    @Test
+    fun `malformed browse ids and large pagination pages do not crash`() = runTest {
+        val ds = FakeDataSource(
+            tracks = listOf(
+                entity("t1", "Signal", "Nova", "%ZZ"),
+                entity("t2", "Echo", "%", "Coast")
+            )
+        )
+        val resolver = MediaLibraryTreeResolver(ds)
+
+        val albumChildren = resolver.getChildren("album:%ZZ")
+        assertEquals(listOf("t1"), albumChildren.map { it.mediaId })
+
+        val artistChildren = resolver.getChildren("artist:%")
+        assertEquals(listOf("t2"), artistChildren.map { it.mediaId })
+
+        val invalidPlaylist = resolver.getChildren("playlist:not_a_number")
+        assertTrue(invalidPlaylist.isEmpty())
+
+        val overflowPage = resolver.getChildren(
+            MediaLibraryTreeResolver.SONGS_ID,
+            page = Int.MAX_VALUE / 2,
+            pageSize = 100
+        )
+        assertTrue(overflowPage.isEmpty())
+    }
 }

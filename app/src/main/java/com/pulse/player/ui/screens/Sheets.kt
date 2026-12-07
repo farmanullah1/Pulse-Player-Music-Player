@@ -63,6 +63,7 @@ import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.backup.classic.FavoritesRepository
 import com.pulse.player.data.backup.classic.MatchResult
 import com.pulse.player.playback.RingtoneHelper
+import com.pulse.player.playback.RingtoneResult
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.formatTime
@@ -269,9 +270,13 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                 },
                 TrackActionItem("Set as ringtone", Icons.Rounded.Notifications) {
                     runCatching {
-                        RingtoneHelper.setRingtone(ctx, Uri.parse(track.uri), RingtoneManager.TYPE_RINGTONE)
-                    }.onSuccess { ok ->
-                        vm.snackbarMessage.value = if (ok) "Ringtone updated" else "Could not set ringtone for this file"
+                        RingtoneHelper.trySetRingtone(ctx, Uri.parse(track.uri), RingtoneManager.TYPE_RINGTONE)
+                    }.onSuccess { result ->
+                        vm.snackbarMessage.value = when (result) {
+                            RingtoneResult.Done -> "Ringtone updated"
+                            is RingtoneResult.NeedsPermission -> "Grant Modify System Settings permission, then try again"
+                            is RingtoneResult.Failed -> result.reason
+                        }
                     }.onFailure { err ->
                         ErrorDispatcher.post(ErrorCategory.STORAGE, "Ringtone Error", err.message ?: "Failed to set ringtone", err.stackTraceToString())
                         vm.snackbarMessage.value = "Could not set ringtone"
@@ -343,7 +348,8 @@ fun CreatePlaylistDialog(vm: MainViewModel) {
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Playlist name") },
-                singleLine = true
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
@@ -353,13 +359,14 @@ fun CreatePlaylistDialog(vm: MainViewModel) {
                     vm.createPlaylistOpen.value = false
                 },
                 enabled = name.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Create")
             }
         },
         dismissButton = {
-            TextButton(onClick = { vm.createPlaylistOpen.value = false }) {
+            TextButton(onClick = { vm.createPlaylistOpen.value = false }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -409,13 +416,14 @@ fun ImportPreviewDialog(vm: MainViewModel, preview: FavoritesRepository.Preview)
         confirmButton = {
             Button(
                 onClick = { vm.applyImport(preview, emptyMap(), replace) },
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Apply Import")
             }
         },
         dismissButton = {
-            TextButton(onClick = { vm.dismissImportPreview() }) {
+            TextButton(onClick = { vm.dismissImportPreview() }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -457,7 +465,7 @@ fun SongDetailsDialog(track: Track, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) { Text("Close") }
+            Button(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
         }
     )
 }

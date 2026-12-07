@@ -17,9 +17,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.pulse.player.data.ErrorCategory
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +36,19 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class PlayerController(
     private val ctx: Context,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main)
+    private val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, t ->
+            runCatching {
+                ErrorLogStore.recordThrowable(
+                    category = ErrorCategory.PLAYBACK,
+                    title = "Player Controller Error",
+                    message = t.message ?: t::class.java.simpleName,
+                    throwable = t,
+                    severity = ErrorSeverity.ERROR
+                )
+            }
+        }
+    )
 ) {
     private var mc: MediaController? = null
     private var future: ListenableFuture<MediaController>? = null
@@ -116,10 +133,17 @@ class PlayerController(
                 }
             }
         }
-        attach()
+        // Service binding starts lazily on MainActivity.onStart() or explicit playback/restore actions.
     }
 
     fun attach() {
+        attempts = 0
+        attachInternal()
+    }
+
+    private fun attachInternal() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         if (future != null) return
         val token = SessionToken(ctx, ComponentName(ctx, MusicPlaybackService::class.java))
         val f = MediaController.Builder(ctx, token).setListener(object : MediaController.Listener {
@@ -133,6 +157,7 @@ class PlayerController(
                 if (future === f) {
                     mc = c
                     attempts = 0
+                    _state.update { it.copy(error = null) }
                     c.addListener(listener)
 
                     val ext = pendingExternalItem
@@ -228,7 +253,7 @@ class PlayerController(
         val wait = 500L shl attempts++
         reconnectJob = scope.launch {
             delay(wait)
-            attach()
+            attachInternal()
         }
     }
 
@@ -406,10 +431,15 @@ class PlayerController(
         _state.update { it.copy(queueNotice = null) }
     }
 
-    fun playTrack(t: Track) = queueCoordinator.playTrack(t)
+    fun playTrack(t: Track) {
+        queueCoordinator.playTrack(t)
+        if (mc == null) attach()
+    }
 
-    fun playQueue(tracks: List<Track>, startIdx: Int = 0, shuffle: Boolean = false) =
+    fun playQueue(tracks: List<Track>, startIdx: Int = 0, shuffle: Boolean = false) {
         queueCoordinator.playQueue(tracks, startIdx, shuffle)
+        if (mc == null) attach()
+    }
 
     fun playExternal(uri: Uri) {
         val extId = "ext:${uri.hashCode()}"
@@ -555,9 +585,10 @@ class PlayerController(
     }
 
     fun applyPlaybackParameters(speed: Float, lockPitch: Boolean, pitchSemitones: Float) {
-        val safeSpeed = speed.coerceIn(0.5f, 2.0f)
-        val safeSemi = pitchSemitones.coerceIn(-6f, 6f)
-        val finalPitch = TrackAudioProfileCodec.computePitchFactor(safeSpeed, lockPitch, safeSemi)
+        val safeSpeed = if (speed.isFinite()) speed.coerceIn(0.5f, 2.0f) else 1f
+        val safeSemi = if (pitchSemitones.isFinite()) pitchSemitones.coerceIn(-6f, 6f) else 0f
+        val rawPitch = TrackAudioProfileCodec.computePitchFactor(safeSpeed, lockPitch, safeSemi)
+        val finalPitch = rawPitch.takeIf { it.isFinite() && it > 0f } ?: 1f
         _state.update { it.copy(speed = safeSpeed, pitchLocked = lockPitch, pitchSemitones = safeSemi) }
         mc?.playbackParameters = PlaybackParameters(safeSpeed, finalPitch)
         PlaybackEngine.updateGlobalBaselinePlaybackParameters(safeSpeed, lockPitch, safeSemi)
@@ -634,7 +665,11 @@ class PlayerController(
     fun removeTrackIds(ids: Set<String>) = queueCoordinator.removeTrackIds(ids)
 
     fun skipToQueueIndex(i: Int) {
-        mc?.seekTo(i, 0L)
+        mc?.let { c ->
+            if (i in 0 until c.mediaItemCount) {
+                c.seekTo(i, 0L)
+            }
+        }
     }
 
     fun playAt(i: Int) {
@@ -651,6 +686,7 @@ class PlayerController(
 
     fun startSleep(minutes: Int) {
         cancelSleep()
+        if (minutes <= 0) return
         if (PlaybackEngine.isAttached()) {
             pendingSleepMinutes = null
             PlaybackEngine.sleep.start(minutes)
@@ -702,9 +738,13 @@ class PlayerController(
 
     fun snapshot(): Triple<List<String>, Int, Long>? = queueCoordinator.snapshot()
 
-    fun restore(ids: List<String>, index: Int, pos: Long, tracks: List<Track>) =
+    fun restore(ids: List<String>, index: Int, pos: Long, tracks: List<Track>) {
         queueCoordinator.restore(ids, index, pos, tracks)
+        if (mc == null && tracks.isNotEmpty()) attach()
+    }
 
-    fun restoreFromSnapshot(restored: Restored, tracksMap: Map<String, Track>) =
+    fun restoreFromSnapshot(restored: Restored, tracksMap: Map<String, Track>) {
         queueCoordinator.restoreFromSnapshot(restored, tracksMap)
+        if (mc == null && tracksMap.isNotEmpty()) attach()
+    }
 }

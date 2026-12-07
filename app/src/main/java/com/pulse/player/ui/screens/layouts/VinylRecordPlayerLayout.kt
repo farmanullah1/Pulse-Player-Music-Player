@@ -96,7 +96,7 @@ fun VinylRecordPlayerLayout(
     )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isCompactHeight = maxHeight < 600.dp
+        val isCompactHeight = maxHeight < 650.dp
         val platterSize = if (isCompactHeight) 248.dp else 310.dp
         val discSize = if (isCompactHeight) 208.dp else 260.dp
 
@@ -135,10 +135,11 @@ fun VinylRecordPlayerLayout(
                 ) {
                     // Brushed platter background
                     Canvas(Modifier.fillMaxSize()) {
+                        if (size.width <= 1f || size.height <= 1f) return@Canvas
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(Color(0xFF23202A), Color(0xFF110F15)),
-                                radius = size.minDimension / 1.8f
+                                radius = (size.minDimension / 1.8f).coerceAtLeast(1f)
                             )
                         )
                     }
@@ -155,6 +156,7 @@ fun VinylRecordPlayerLayout(
                     ) {
                         // Vinyl Grooves & Reflection
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            if (size.width <= 1f || size.height <= 1f) return@Canvas
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val maxR = size.minDimension / 2f
                             val stroke = Stroke(width = 1.2f)
@@ -210,12 +212,13 @@ fun VinylRecordPlayerLayout(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 18.dp, end = 20.dp)
-                            .size(width = 60.dp, height = 150.dp)
+                            .padding(top = 12.dp, end = 12.dp)
+                            .size(width = 56.dp, height = if (isCompactHeight) 112.dp else 134.dp)
                             .graphicsLayer { rotationZ = tonearmAngle },
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Canvas(Modifier.fillMaxSize()) {
+                            if (size.width <= 1f || size.height <= 1f) return@Canvas
                             // Tonearm base pivot
                             drawCircle(
                                 color = Color(0xFFD4AF37),

@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -206,7 +208,7 @@ fun ErrorLogScreen(vm: MainViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SummaryStatChip("Open", unresolvedCount, if (unresolvedCount > 0) tokens.error else tokens.success, Modifier.weight(1f))
@@ -226,7 +228,9 @@ fun ErrorLogScreen(vm: MainViewModel) {
                             "PII Safe",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = tokens.success
+                            color = tokens.success,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -560,11 +564,11 @@ private fun ErrorLogEntryCard(
             .clickable(onClick = onClick)
             .testTag("error_log_card_${entry.id}")
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .heightIn(min = 96.dp)
+                    .fillMaxHeight()
                     .background(sevColor)
             )
             Column(

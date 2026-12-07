@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.ui.theme.Pulse
 
@@ -167,7 +169,11 @@ fun ThemePreviewCard(
                         text = theme.name,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                     )
                     Box(
                         modifier = Modifier
@@ -246,21 +252,22 @@ fun ThemePreviewCard(
 @Composable
 private fun ImmersiveCardBackground(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val cx = size.width * 0.5f
         val cy = size.height * 0.4f
         drawCircle(
             color = Color(0xFFFF9500).copy(alpha = 0.25f),
-            radius = size.width * 0.45f,
+            radius = (size.width * 0.45f).coerceAtLeast(1f),
             center = androidx.compose.ui.geometry.Offset(cx - 30f, cy - 20f)
         )
         drawCircle(
             color = Color(0xFFFF2A6D).copy(alpha = 0.20f),
-            radius = size.width * 0.5f,
+            radius = (size.width * 0.5f).coerceAtLeast(1f),
             center = androidx.compose.ui.geometry.Offset(cx + 40f, cy + 30f)
         )
         drawCircle(
             color = Color(0xFF9B7BFF).copy(alpha = 0.22f),
-            radius = size.width * 0.4f,
+            radius = (size.width * 0.4f).coerceAtLeast(1f),
             center = androidx.compose.ui.geometry.Offset(cx, cy + 10f)
         )
     }
@@ -269,10 +276,11 @@ private fun ImmersiveCardBackground(modifier: Modifier = Modifier) {
 @Composable
 private fun PixelCardBackground(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier = modifier) {
-        val barWidth = size.width * 0.12f
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val barWidth = (size.width * 0.12f).coerceAtLeast(1f)
         for (i in 0..6) {
             val x = i * (size.width / 6f)
-            val h = size.height * (0.30f + (i % 3) * 0.20f)
+            val h = (size.height * (0.30f + (i % 3) * 0.20f)).coerceAtLeast(1f)
             drawRoundRect(
                 color = Color(0xFF295A7E).copy(alpha = 0.25f + i * 0.04f),
                 topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
@@ -286,14 +294,15 @@ private fun PixelCardBackground(modifier: Modifier = Modifier) {
 @Composable
 private fun NamidaCardBackground(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val barCount = 12
         val slotW = size.width / barCount.toFloat()
-        val barW = slotW * 0.6f
+        val barW = (slotW * 0.6f).coerceAtLeast(1f)
         for (i in 0 until barCount) {
             val x = i * slotW + (slotW - barW) / 2f
             val phase = i * 0.8f
             val sinVal = kotlin.math.sin(phase.toDouble()).toFloat()
-            val h = size.height * (0.20f + kotlin.math.abs(sinVal) * 0.60f)
+            val h = (size.height * (0.20f + kotlin.math.abs(sinVal) * 0.60f)).coerceAtLeast(1f)
             drawRoundRect(
                 color = Color(0xFFF1D6B6).copy(alpha = 0.35f),
                 topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
@@ -307,6 +316,7 @@ private fun NamidaCardBackground(modifier: Modifier = Modifier) {
 @Composable
 private fun AtmosphericQueueCardBackground(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         drawRect(
             brush = Brush.verticalGradient(
                 listOf(Color(0xFF183B38), Color(0xFF071312), Color.Black)
@@ -318,13 +328,13 @@ private fun AtmosphericQueueCardBackground(modifier: Modifier = Modifier) {
                 color = Color(0xFF8EAEA0).copy(alpha = 0.18f),
                 start = androidx.compose.ui.geometry.Offset(x, size.height * 0.18f),
                 end = androidx.compose.ui.geometry.Offset(x - size.width * 0.16f, size.height),
-                strokeWidth = size.width * 0.035f
+                strokeWidth = (size.width * 0.035f).coerceAtLeast(1f)
             )
         }
         drawOval(
             brush = Brush.radialGradient(listOf(Color(0xFFBBD8C8).copy(alpha = 0.18f), Color.Transparent)),
             topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.10f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.65f, size.height * 0.34f)
+            size = androidx.compose.ui.geometry.Size((size.width * 0.65f).coerceAtLeast(1f), (size.height * 0.34f).coerceAtLeast(1f))
         )
     }
 }

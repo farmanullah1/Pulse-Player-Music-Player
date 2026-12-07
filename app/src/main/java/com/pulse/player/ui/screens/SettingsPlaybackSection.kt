@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -321,7 +322,9 @@ internal fun SettingsPlaybackSection(
                                 OutlinedButton(
                                     onClick = { vm.cancelLoudnessScan() },
                                     shape = CircleShape,
-                                    modifier = Modifier.testTag("settings_cancel_loudness_button")
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_cancel_loudness_button")
                                 ) {
                                     Text("Cancel")
                                 }
@@ -336,7 +339,8 @@ internal fun SettingsPlaybackSection(
                                 if (loudnessScanState !is LoudnessScanState.Idle) {
                                     OutlinedButton(
                                         onClick = { vm.resetLoudnessScanState() },
-                                        shape = CircleShape
+                                        shape = CircleShape,
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
                                         Text("Clear")
                                     }
@@ -349,7 +353,9 @@ internal fun SettingsPlaybackSection(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    modifier = Modifier.testTag("settings_scan_loudness_button")
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_scan_loudness_button")
                                 ) {
                                     androidx.compose.material3.Icon(
                                         Icons.Rounded.GraphicEq,

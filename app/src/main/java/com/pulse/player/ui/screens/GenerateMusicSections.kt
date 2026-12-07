@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,7 +78,11 @@ internal fun MusicLengthSelectorCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 FilterChip(
                     selected = selectedModel == "lyria-3-clip-preview",
                     onClick = { onSelectModel("lyria-3-clip-preview") },
@@ -86,7 +91,9 @@ internal fun MusicLengthSelectorCard(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier.testTag("model_clip_chip")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("model_clip_chip")
                 )
                 FilterChip(
                     selected = selectedModel == "lyria-3-pro-preview",
@@ -96,7 +103,9 @@ internal fun MusicLengthSelectorCard(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier.testTag("model_pro_chip")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("model_pro_chip")
                 )
             }
         }
@@ -131,7 +140,10 @@ internal fun MusicPromptStudioCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (promptText.isNotBlank()) {
-                    TextButton(onClick = { onPromptChange("") }) {
+                    TextButton(
+                        onClick = { onPromptChange("") },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text(
                             "Clear",
                             color = MaterialTheme.colorScheme.primary,
@@ -182,16 +194,21 @@ internal fun MusicPromptStudioCard(
             ) {
                 inspirations.forEach { tag ->
                     Surface(
+                        onClick = { onPromptChange(tag) },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.clickable { onPromptChange(tag) }
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text(
-                            text = tag,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
@@ -302,17 +319,25 @@ internal fun MusicGenerationErrorCard(
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Button(
                     onClick = onCheckApiKey,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Check API Key")
+                    Text("Check API Key", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -414,35 +439,42 @@ internal fun MusicGenerationSuccessCard(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = onPlay,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
-                        .weight(1.2f)
                         .heightIn(min = 48.dp)
                         .testTag("play_generated_track_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(6.dp))
-                    Text("Play Now", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Play Now",
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
                     onClick = onAddToPlaylist,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add", maxLines = 1)
+                    Text("Add", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -469,13 +501,12 @@ internal fun MusicGenerationSuccessCard(
                             onShareError("Unable to share generated song")
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share", maxLines = 1)
+                    Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

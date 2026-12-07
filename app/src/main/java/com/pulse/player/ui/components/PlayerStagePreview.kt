@@ -71,7 +71,8 @@ fun PlayerStagePreview(
 ) {
     val buttonPreset = remember(buttonPresetId) { ButtonPresetRegistry.fromId(buttonPresetId) }
     val cardRadius = cornerRadiusDp.coerceIn(6, 24).dp
-    val boundedSplit = splitUpperRatio.coerceIn(0.35f, 0.72f)
+    val safeSplit = if (splitUpperRatio.isFinite()) splitUpperRatio else 0.40f
+    val boundedSplit = safeSplit.coerceIn(0.35f, 0.72f)
     val upperPercent = (boundedSplit * 100f).toInt().coerceIn(35, 72)
     val sheetPercent = 100 - upperPercent
     val showLyricsTab = "lyrics_preview" !in hiddenPlayerElements
@@ -111,14 +112,16 @@ fun PlayerStagePreview(
                 PlayerLayout.SHEET_QUEUE -> MountainSunset(Modifier.fillMaxSize())
                 else -> Unit
             }
+            val safeBlur = (if (backdropBlur.isFinite()) backdropBlur else 0.60f).coerceIn(0f, 1f)
+            val safeDim = (if (backdropDim.isFinite()) backdropDim else 0.55f).coerceIn(0.15f, 0.85f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                backdropColors.first().copy(alpha = (backdropBlur.coerceIn(0f, 1f) * 0.25f)),
-                                Color.Black.copy(alpha = (backdropDim.coerceIn(0.15f, 0.85f) * 0.42f))
+                                backdropColors.first().copy(alpha = (safeBlur * 0.25f)),
+                                Color.Black.copy(alpha = (safeDim * 0.42f))
                             )
                         )
                     )

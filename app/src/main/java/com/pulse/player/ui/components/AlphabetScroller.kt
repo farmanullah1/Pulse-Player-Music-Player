@@ -51,7 +51,7 @@ fun AlphaScroller(
     var h by remember { mutableIntStateOf(1) }
 
     fun jump(y: Float) {
-        if (letters.isEmpty()) return
+        if (!y.isFinite() || h <= 0 || letters.isEmpty()) return
         val i = ((y / h) * letters.size).toInt().coerceIn(0, letters.lastIndex)
         val c = letters[i]
         if (c != active) {

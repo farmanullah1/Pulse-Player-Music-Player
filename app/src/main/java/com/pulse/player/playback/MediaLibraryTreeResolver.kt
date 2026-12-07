@@ -148,14 +148,16 @@ class MediaLibraryTreeResolver(private val dataSource: MediaBrowseDataSource) {
                 }
             }
             parentId.startsWith(PREFIX_ALBUM) -> {
-                val albumName = URLDecoder.decode(parentId.removePrefix(PREFIX_ALBUM), "UTF-8")
+                val rawAlbum = parentId.removePrefix(PREFIX_ALBUM)
+                val albumName = runCatching { URLDecoder.decode(rawAlbum, "UTF-8") }.getOrElse { rawAlbum }
                 dataSource.availableTracks()
                     .filter { it.album.ifBlank { "Unknown Album" }.equals(albumName, ignoreCase = true) }
                     .sortedWith(compareBy<TrackEntity> { it.trackNumber }.thenBy { it.title.lowercase() })
                     .map(::toPlayableMediaItem)
             }
             parentId.startsWith(PREFIX_ARTIST) -> {
-                val artistName = URLDecoder.decode(parentId.removePrefix(PREFIX_ARTIST), "UTF-8")
+                val rawArtist = parentId.removePrefix(PREFIX_ARTIST)
+                val artistName = runCatching { URLDecoder.decode(rawArtist, "UTF-8") }.getOrElse { rawArtist }
                 val splitEnabled = dataSource.splitMultiArtistsEnabled()
                 val exceptions = ArtistParser.DEFAULT_EXCEPTIONS + dataSource.artistSplitExceptions().map { norm(it) }
                 dataSource.availableTracks()
@@ -180,9 +182,10 @@ class MediaLibraryTreeResolver(private val dataSource: MediaBrowseDataSource) {
         }
 
         if (pageSize <= 0 || page < 0) return raw
-        val from = page * pageSize
-        if (from >= raw.size) return emptyList()
-        val to = (from + pageSize).coerceAtMost(raw.size)
+        val fromLong = page.toLong() * pageSize.toLong()
+        if (fromLong >= raw.size) return emptyList()
+        val from = fromLong.toInt()
+        val to = minOf(raw.size.toLong(), fromLong + pageSize.toLong()).toInt()
         return raw.subList(from, to)
     }
 

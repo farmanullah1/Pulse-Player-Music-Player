@@ -116,4 +116,25 @@ class NavigationStateCoordinatorTest {
         nav.closeDrivingMode()
         assertFalse(nav.drivingModeOpen.value)
     }
+
+    @Test
+    fun `navigating or switching home tab clears selection and open overlays`() {
+        val nav = NavigationStateCoordinator(
+            currentPlayingTrack = { sampleTrack("active") },
+            allTrackIds = { listOf("a", "b") }
+        )
+
+        nav.toggleSelect("a")
+        nav.openQueue()
+        nav.openSortFilterSheet()
+        assertTrue(nav.selectMode.value)
+        assertTrue(nav.queueOpen.value)
+        assertTrue(nav.sortFilterSheetOpen.value)
+
+        nav.go(Screen.Settings)
+        assertFalse(nav.selectMode.value)
+        assertTrue(nav.selected.value.isEmpty())
+        assertFalse(nav.queueOpen.value)
+        assertFalse(nav.sortFilterSheetOpen.value)
+    }
 }

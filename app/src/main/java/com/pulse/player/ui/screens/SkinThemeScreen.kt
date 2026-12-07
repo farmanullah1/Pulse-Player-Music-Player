@@ -115,7 +115,11 @@ fun SkinThemeScreen(vm: MainViewModel) {
                         BitmapFactory.decodeStream(input, null, opts)
                     }
                     if (bmp != null) {
-                        out.outputStream().use { o -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, o) }
+                        try {
+                            out.outputStream().use { o -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, o) }
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
                         vm.setWallpaper(out.absolutePath)
                         vm.snackbarMessage.value = "Wallpaper updated"
                     } else {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -81,6 +83,7 @@ fun PulseDrawer(
     recycleBinCount: Int = 0,
     crashCount: Int = 0,
     errorCount: Int = 0,
+    offlineOnlyMode: Boolean = false,
     onThemeMode: (ThemeMode) -> Unit,
     onSelectHomeTab: (String) -> Unit = {},
     onNavigate: (Screen) -> Unit,
@@ -174,11 +177,14 @@ fun PulseDrawer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val options = listOf(
                     Triple(ThemeMode.SYSTEM, "Auto", Icons.Rounded.BrightnessAuto),
@@ -188,7 +194,7 @@ fun PulseDrawer(
                 )
                 options.forEach { (mode, label, icon) ->
                     val selected = themeMode == mode
-                    Column(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -206,9 +212,9 @@ fun PulseDrawer(
                                 RoundedCornerShape(12.dp)
                             )
                             .clickable { onThemeMode(mode) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             icon,
@@ -218,7 +224,8 @@ fun PulseDrawer(
                         )
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -261,7 +268,7 @@ fun PulseDrawer(
                     add(DrawerItemData("Monthly Recap", Icons.Rounded.History, Screen.Recap))
                     add(DrawerItemData("Listening History", Icons.Rounded.UploadFile, Screen.ListeningHistory))
                     add(DrawerItemData("Backup & Transfer", Icons.Rounded.Backup, Screen.Backup))
-                    if (BuildConfig.NETWORK_FEATURES_INCLUDED) {
+                    if (BuildConfig.NETWORK_FEATURES_INCLUDED && !offlineOnlyMode) {
                         add(DrawerItemData("Voice & Lyrics", Icons.Rounded.Mic, Screen.Transcribe))
                         add(DrawerItemData("Music Studio", Icons.Rounded.AutoAwesome, Screen.GenerateMusic))
                     }

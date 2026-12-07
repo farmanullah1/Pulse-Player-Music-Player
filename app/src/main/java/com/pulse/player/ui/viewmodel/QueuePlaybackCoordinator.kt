@@ -129,12 +129,12 @@ class QueuePlaybackCoordinator(
     }
 
     fun playAlbum(albumName: String, shuffle: Boolean = false) {
-        val list = tracks.value.filter { it.album.equals(albumName, ignoreCase = true) }
+        val list = LibraryBrowserCoordinator.tracksForAlbum(tracks.value, albumName)
         if (list.isNotEmpty()) player.playQueue(list, 0, shuffle)
     }
 
     fun queueAlbumNext(albumName: String) {
-        val list = tracks.value.filter { it.album.equals(albumName, ignoreCase = true) }
+        val list = LibraryBrowserCoordinator.tracksForAlbum(tracks.value, albumName)
         list.asReversed().forEach { player.playNext(it) }
         if (list.isNotEmpty()) onSnackbar("Queued ${list.size} tracks from $albumName")
     }

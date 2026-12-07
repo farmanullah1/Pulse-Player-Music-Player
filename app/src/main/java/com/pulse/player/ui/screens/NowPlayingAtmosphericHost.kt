@@ -1,5 +1,6 @@
 package com.pulse.player.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +66,10 @@ internal fun AtmosphericQueuePlayer(vm: MainViewModel, s: PlaybackUiState, onBac
     val artworkTapAction by vm.artworkTapAction.collectAsStateWithLifecycle()
     val artworkLongPressAction by vm.artworkLongPressAction.collectAsStateWithLifecycle()
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = showLyrics) {
+        showLyrics = false
+    }
 
     val libraryById = remember(library) { library.associateBy { it.id } }
     val currentStored = remember(s.mediaId, libraryById) { s.mediaId?.let { libraryById[it] } }

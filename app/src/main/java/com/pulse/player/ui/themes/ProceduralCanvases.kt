@@ -3,10 +3,7 @@ package com.pulse.player.ui.themes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -40,6 +37,36 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
+private fun rememberLoopFloat(
+    enabled: Boolean,
+    label: String,
+    initialValue: Float,
+    targetValue: Float,
+    durationMs: Int,
+    repeatMode: RepeatMode,
+    staticValue: Float
+): Float {
+    val value = remember(label) { Animatable(staticValue) }
+    LaunchedEffect(enabled, initialValue, targetValue, durationMs, repeatMode, staticValue) {
+        if (enabled && durationMs >= 16) {
+            value.snapTo(initialValue)
+            val spec = tween<Float>(durationMs.coerceAtLeast(32), easing = LinearEasing)
+            while (true) {
+                value.animateTo(targetValue, spec)
+                if (repeatMode == RepeatMode.Reverse) {
+                    value.animateTo(initialValue, spec)
+                } else {
+                    value.snapTo(initialValue)
+                }
+            }
+        } else {
+            value.snapTo(staticValue)
+        }
+    }
+    return value.value
+}
+
+@Composable
 fun StarField(modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
     val powerSave = LocalPowerSaveMode.current
@@ -48,16 +75,15 @@ fun StarField(modifier: Modifier = Modifier) {
     val stars = remember {
         List(90) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat() * 1.6f + 0.4f) }
     }
-    val twinkle by if (durationScale <= 0f) {
-        remember { mutableFloatStateOf(0.8f) }
-    } else {
-        rememberInfiniteTransition(label = "tw").animateFloat(
-            initialValue = if (intensity == 1) 0.58f else 0.4f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween((2400 * durationScale).roundToInt()), RepeatMode.Reverse),
-            label = "t"
-        )
-    }
+    val twinkle = rememberLoopFloat(
+        enabled = durationScale > 0.01f,
+        label = "tw",
+        initialValue = if (intensity == 1) 0.58f else 0.4f,
+        targetValue = 1f,
+        durationMs = (2400f * durationScale).roundToInt().coerceAtLeast(32),
+        repeatMode = RepeatMode.Reverse,
+        staticValue = 0.8f
+    )
     Canvas(modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
         stars.forEachIndexed { i, (x, y, r) ->
@@ -77,16 +103,15 @@ fun WavesCanvas(modifier: Modifier = Modifier) {
     val intensity = LocalAnimationIntensity.current
     val durationScale = VisualMotionPolicy.durationScaleForIntensity(intensity, reduced, powerSave)
     val ampScale = VisualMotionPolicy.amplitudeScaleForIntensity(intensity, reduced, powerSave).coerceAtLeast(0.4f)
-    val phase by if (durationScale <= 0f) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        rememberInfiniteTransition(label = "w").animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween((6000 * durationScale).roundToInt(), easing = LinearEasing)),
-            label = "p"
-        )
-    }
+    val phase = rememberLoopFloat(
+        enabled = durationScale > 0.01f,
+        label = "w",
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        durationMs = (6000f * durationScale).roundToInt().coerceAtLeast(32),
+        repeatMode = RepeatMode.Restart,
+        staticValue = 0f
+    )
     Canvas(modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
         listOf(0.55f to 0.35f, 0.65f to 0.25f, 0.75f to 0.18f).forEachIndexed { i, (yy, a) ->
@@ -114,16 +139,15 @@ fun MountainSunset(modifier: Modifier = Modifier) {
     val powerSave = LocalPowerSaveMode.current
     val intensity = LocalAnimationIntensity.current
     val durationScale = VisualMotionPolicy.durationScaleForIntensity(intensity, reduced, powerSave)
-    val sunPulse by if (durationScale <= 0f) {
-        remember { mutableFloatStateOf(0.5f) }
-    } else {
-        rememberInfiniteTransition(label = "sunset").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween((5200 * durationScale).roundToInt(), easing = LinearEasing), RepeatMode.Reverse),
-            label = "sun_pulse"
-        )
-    }
+    val sunPulse = rememberLoopFloat(
+        enabled = durationScale > 0.01f,
+        label = "sunset",
+        initialValue = 0f,
+        targetValue = 1f,
+        durationMs = (5200f * durationScale).roundToInt().coerceAtLeast(32),
+        repeatMode = RepeatMode.Reverse,
+        staticValue = 0.5f
+    )
     val glowRadiusFactor = if (durationScale <= 0f) 0.19f else 0.18f + sunPulse * 0.05f * VisualMotionPolicy.amplitudeScaleForIntensity(intensity, reduced, powerSave)
     Canvas(modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
@@ -167,8 +191,9 @@ fun VinylDisc(s: PlaybackUiState, modifier: Modifier = Modifier) {
     val intensity = LocalAnimationIntensity.current
     val durationScale = VisualMotionPolicy.durationScaleForIntensity(intensity, reduced, powerSave)
     LaunchedEffect(s.isPlaying, durationScale) {
-        if (s.isPlaying && durationScale > 0f) {
-            while (true) rot.animateTo(rot.value + 360f, tween((6000 * durationScale).roundToInt(), easing = LinearEasing))
+        if (s.isPlaying && durationScale > 0.01f) {
+            val spinMs = (6000f * durationScale).roundToInt().coerceAtLeast(32)
+            while (true) rot.animateTo(rot.value + 360f, tween(spinMs, easing = LinearEasing))
         }
     }
     val arm by animateFloatAsState(if (s.isPlaying) 0f else -25f, spring(), label = "arm")
@@ -211,8 +236,9 @@ fun AcousticDisc(s: PlaybackUiState, modifier: Modifier = Modifier) {
     val intensity = LocalAnimationIntensity.current
     val durationScale = VisualMotionPolicy.durationScaleForIntensity(intensity, reduced, powerSave)
     LaunchedEffect(s.isPlaying, durationScale) {
-        if (s.isPlaying && durationScale > 0f) {
-            while (true) rot.animateTo(rot.value + 360f, tween((12000 * durationScale).roundToInt(), easing = LinearEasing))
+        if (s.isPlaying && durationScale > 0.01f) {
+            val spinMs = (12000f * durationScale).roundToInt().coerceAtLeast(32)
+            while (true) rot.animateTo(rot.value + 360f, tween(spinMs, easing = LinearEasing))
         }
     }
     Box(modifier.size(300.dp), Alignment.Center) {

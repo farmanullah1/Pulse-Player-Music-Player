@@ -91,6 +91,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
     val miniPlayerPartyMode by vm.miniPlayerPartyMode.collectAsStateWithLifecycle()
+    val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val diagnosticsOpen by vm.diagnosticsOpen.collectAsStateWithLifecycle()
@@ -199,6 +200,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         recycleBinCount = recycleBinCount,
                                         crashCount = fatalErrorCount,
                                         errorCount = unresolvedErrorCount,
+                                        offlineOnlyMode = offlineOnlyMode,
                                         onThemeMode = vm::setThemeMode,
                                         onSelectHomeTab = { tab ->
                                             vm.selectHomeTab(tab)
@@ -329,6 +331,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
 
                     if (showBottomBar) {
                         PulseBottomBar(
+                            tabs = homeTabsList,
                             activeTab = activeHomeTab,
                             showTopDivider = !hasMiniPlayer,
                             onSelectTab = vm::selectHomeTab
@@ -420,17 +423,19 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         if (diagnosticsOpen) {
             DiagnosticsDialog(vm = vm, onDismiss = vm::closeDiagnostics)
         }
-        pendingRecoveryCrash?.let { crash ->
-            CrashRecoveryAlertDialog(
-                crash = crash,
-                onOpenCrashLogs = vm::openCrashLogs,
-                onCopyReport = {
-                    clipboard.setText(AnnotatedString(vm.formatCrashReport(crash)))
-                    vm.snackbarMessage.value = "Crash report copied"
-                    vm.dismissCrashRecovery()
-                },
-                onDismiss = vm::dismissCrashRecovery
-            )
+        if (onboardingCompleted == true) {
+            pendingRecoveryCrash?.let { crash ->
+                CrashRecoveryAlertDialog(
+                    crash = crash,
+                    onOpenCrashLogs = vm::openCrashLogs,
+                    onCopyReport = {
+                        clipboard.setText(AnnotatedString(vm.formatCrashReport(crash)))
+                        vm.snackbarMessage.value = "Crash report copied"
+                        vm.dismissCrashRecovery()
+                    },
+                    onDismiss = vm::dismissCrashRecovery
+                )
+            }
         }
         if (onboardingCompleted == false) {
             OnboardingOverlay(vm)

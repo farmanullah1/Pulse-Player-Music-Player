@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,116 +93,110 @@ fun PlayerLayoutBottomSheet(
         dragHandle = null,
         modifier = modifier
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
+            item(key = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DashboardCustomize,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(14.dp))
+
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Player Layout",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Change player appearance live while playing",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { vm.closePlayerLayoutPicker() },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            item(key = "preview") {
+                val reducedMotion = LocalReducedMotion.current
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .testTag("layout_sheet_live_preview")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DashboardCustomize,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(Modifier.width(14.dp))
-
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Player Layout",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Change player appearance live while playing",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                IconButton(
-                    onClick = { vm.closePlayerLayoutPicker() },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                    AnimatedContent(
+                        targetState = currentLayout,
+                        transitionSpec = {
+                            val ms = if (reducedMotion) 0 else 180
+                            fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))
+                        },
+                        label = "layout-sheet-preview"
+                    ) { layoutMode ->
+                        PlayerStagePreview(
+                            layoutMode = layoutMode,
+                            themeColors = activeTheme.colors,
+                            buttonPresetId = buttonPresetId,
+                            customButtonOrder = customButtonOrder,
+                            hiddenPlayerElements = hiddenPlayerElements,
+                            seekStyle = seekStyle,
+                            cornerRadiusDp = cornerRadiusDp,
+                            trackTitle = playerState.title.ifBlank { "Pulse Horizon" },
+                            trackArtist = playerState.artist.ifBlank { "Pulse Studio" },
+                            artworkUri = playerState.artworkUri,
+                            isPlaying = playerState.isPlaying,
+                            isFavorite = isFavorite,
+                            splitUpperRatio = splitUpperRatio,
+                            coverShape = coverShape,
+                            backdropBlur = backdropBlur,
+                            backdropDim = backdropDim,
+                            artworkGlow = artworkGlow,
+                            seekbarHeight = seekbarHeight,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // Compact Live Preview Stage inside Layout Picker
-            val reducedMotion = LocalReducedMotion.current
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("layout_sheet_live_preview")
-            ) {
-                AnimatedContent(
-                    targetState = currentLayout,
-                    transitionSpec = {
-                        val ms = if (reducedMotion) 0 else 180
-                        fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))
-                    },
-                    label = "layout-sheet-preview"
-                ) { layoutMode ->
-                    PlayerStagePreview(
-                        layoutMode = layoutMode,
-                        themeColors = activeTheme.colors,
-                        buttonPresetId = buttonPresetId,
-                        customButtonOrder = customButtonOrder,
-                        hiddenPlayerElements = hiddenPlayerElements,
-                        seekStyle = seekStyle,
-                        cornerRadiusDp = cornerRadiusDp,
-                        trackTitle = playerState.title.ifBlank { "Pulse Horizon" },
-                        trackArtist = playerState.artist.ifBlank { "Pulse Studio" },
-                        artworkUri = playerState.artworkUri,
-                        isPlaying = playerState.isPlaying,
-                        isFavorite = isFavorite,
-                        splitUpperRatio = splitUpperRatio,
-                        coverShape = coverShape,
-                        backdropBlur = backdropBlur,
-                        backdropDim = backdropDim,
-                        artworkGlow = artworkGlow,
-                        seekbarHeight = seekbarHeight,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Layouts list
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(
-                    items = PlayerLayoutMode.entries,
-                    key = { it.id },
-                    contentType = { "player_layout_mode" }
-                ) { mode ->
+            items(
+                items = PlayerLayoutMode.entries,
+                key = { it.id },
+                contentType = { "player_layout_mode" }
+            ) { mode ->
                     val isSelected = mode == currentLayout
                     val containerBg by animateColorAsState(
                         targetValue = if (isSelected) {
@@ -302,73 +298,68 @@ fun PlayerLayoutBottomSheet(
                             }
                         }
                     }
-                }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        vm.closePlayerLayoutPicker()
-                        vm.go(Screen.SkinTheme)
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Rounded.Palette, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Skins", maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = {
-                        vm.closePlayerLayoutPicker()
-                        vm.go(Screen.Customize)
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Rounded.DashboardCustomize, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Studio", maxLines = 1)
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Helpful gesture tips card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
+            item(key = "actions") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Gesture,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Tip: Swipe left/right across the player or long-press the artwork anytime to switch styles.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 16.sp
-                    )
+                    OutlinedButton(
+                        onClick = {
+                            vm.closePlayerLayoutPicker()
+                            vm.go(Screen.SkinTheme)
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.Palette, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Skins", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            vm.closePlayerLayoutPicker()
+                            vm.go(Screen.Customize)
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.DashboardCustomize, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+
+            item(key = "tip") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Gesture,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Tip: Swipe left/right across the player or long-press the artwork anytime to switch styles.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
         }
     }
 }

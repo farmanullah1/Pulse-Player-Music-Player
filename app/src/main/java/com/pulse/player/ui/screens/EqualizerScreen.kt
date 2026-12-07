@@ -160,12 +160,28 @@ fun EqualizerScreen(vm: MainViewModel) {
                     ) {
                         Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Audio effects are unavailable on this device output or emulator HAL.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Playback continues normally without DSP processing. You can check detailed effect status and logs in System Diagnostics.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = { vm.openDiagnostics() }) {
+                            Text("Playback continues normally without hardware DSP, while software Mono Downmix remains available below. Check full status in System Diagnostics.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = { vm.openDiagnostics() },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("eq_open_diagnostics_button")
+                            ) {
                                 Text("Open Diagnostics", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
+                }
+                item(key = "output_stage_controls") {
+                    OutputStageCard(
+                        fxStatus = fxStatus,
+                        limiterEnabled = limiterEnabled,
+                        monoMode = monoMode,
+                        channelBalance = channelBalance,
+                        onLimiterChange = vm::setEqLimiterEnabled,
+                        onMonoChange = vm::setEqMonoMode,
+                        onBalanceChange = vm::setEqChannelBalance
+                    )
                 }
                 return@LazyColumn
             }
@@ -183,7 +199,12 @@ fun EqualizerScreen(vm: MainViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Equalizer bypassed (direct audio output)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { enabled = true; AudioFx.setEnabled(true) }) {
+                            TextButton(
+                                onClick = { enabled = true; AudioFx.setEnabled(true) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("eq_turn_on_button")
+                            ) {
                                 Text("Turn On", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }

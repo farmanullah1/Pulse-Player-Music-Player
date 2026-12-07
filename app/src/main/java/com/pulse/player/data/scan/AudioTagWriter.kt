@@ -265,6 +265,22 @@ object AudioBinaryTagPatcher {
 }
 
 object AudioTagWriter {
+    private const val MAX_TAG_PATCH_BYTES = 64L * 1024L * 1024L
+
+    internal fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Long = MAX_TAG_PATCH_BYTES): ByteArray? {
+        val buffer = ByteArray(64 * 1024)
+        val out = ByteArrayOutputStream()
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
     fun writeTags(ctx: Context, track: Track, edit: AudioTagEdit): TagWriteResult {
         val ext = detectExtension(track)
         if (!AudioBinaryTagPatcher.supportsExtension(ext)) {
@@ -278,6 +294,9 @@ object AudioTagWriter {
         if (dataPath != null) {
             val file = File(dataPath)
             if (file.exists() && file.canRead() && file.canWrite()) {
+                if (file.length() > MAX_TAG_PATCH_BYTES) {
+                    return TagWriteResult.Unsupported("File exceeds 64 MB safe tag-editing limit; saved to library database.")
+                }
                 val patched = runCatching {
                     val original = file.readBytes()
                     AudioBinaryTagPatcher.patchBytes(original, ext, edit)
@@ -301,20 +320,38 @@ object AudioTagWriter {
         // Attempt 2: ContentResolver read+write descriptor (works after SAF or createWriteRequest consent)
         if (uri != null) {
             try {
-                val original = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return TagWriteResult.Error("Unable to open audio stream")
+                val original = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    readBoundedBytes(stream, MAX_TAG_PATCH_BYTES)
+                } ?: return TagWriteResult.Error("Unable to open audio stream or file exceeds 64 MB safe limit")
                 val patched = AudioBinaryTagPatcher.patchBytes(original, ext, edit)
                     ?: return TagWriteResult.Unsupported("Container not supported for binary tag patch")
-                ctx.contentResolver.openOutputStream(uri, "rwt")?.use { out ->
-                    out.write(patched)
-                    out.flush()
-                } ?: ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                    java.io.FileOutputStream(pfd.fileDescriptor).use { fos ->
-                        fos.channel.truncate(0L)
-                        fos.write(patched)
-                        fos.flush()
+                val outStream = try {
+                    ctx.contentResolver.openOutputStream(uri, "rwt")
+                } catch (sec: SecurityException) {
+                    throw sec
+                } catch (_: Throwable) {
+                    null
+                } ?: try {
+                    ctx.contentResolver.openOutputStream(uri, "rw")
+                } catch (sec: SecurityException) {
+                    throw sec
+                } catch (_: Throwable) {
+                    null
+                }
+                if (outStream != null) {
+                    outStream.use { out ->
+                        out.write(patched)
+                        out.flush()
                     }
-                } ?: return TagWriteResult.Unsupported("Read-only storage URI; saved in library database.")
+                } else {
+                    ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                        java.io.FileOutputStream(pfd.fileDescriptor).use { fos ->
+                            fos.channel.truncate(0L)
+                            fos.write(patched)
+                            fos.flush()
+                        }
+                    } ?: return TagWriteResult.Unsupported("Read-only storage URI; saved in library database.")
+                }
                 updateMediaStoreColumns(ctx, uri, edit)
                 return TagWriteResult.Success
             } catch (sec: SecurityException) {

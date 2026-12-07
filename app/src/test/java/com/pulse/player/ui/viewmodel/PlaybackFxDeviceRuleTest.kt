@@ -80,4 +80,15 @@ class PlaybackFxDeviceRuleTest {
         )
         assertTrue(emptyPlan.summaryLabels.isEmpty())
     }
+
+    @Test
+    fun resolveDeviceDspPlan_ignoresNonFiniteChannelBalanceAndNullRules() {
+        assertNull(DeviceDspRuleResolver.resolve(null, profiles, "builtin_flat"))
+
+        val nanRule = DeviceDspRule(
+            deviceKey = "bt:headset",
+            channelBalanceOverride = Float.NaN
+        )
+        assertNull(DeviceDspRuleResolver.resolve(nanRule, profiles, "builtin_flat"))
+    }
 }

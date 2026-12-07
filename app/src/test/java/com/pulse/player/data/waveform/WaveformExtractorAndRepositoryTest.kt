@@ -84,4 +84,19 @@ class WaveformExtractorAndRepositoryTest {
         // Too short
         assertNull(WaveformExtractor.decodePeaks(byteArrayOf('P'.code.toByte(), 'W'.code.toByte(), 'F'.code.toByte(), 1)))
     }
+
+    @Test
+    fun resamplePeaks_sanitizesNonFiniteInputsAcrossSameSingleAndMultiSize() {
+        val sameSize = WaveformExtractor.resamplePeaks(floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, 0.5f), 3)
+        assertEquals(3, sameSize.size)
+        assertTrue(sameSize.all { it.isFinite() && it in WaveformExtractor.MIN_PEAK..WaveformExtractor.MAX_PEAK })
+
+        val single = WaveformExtractor.resamplePeaks(floatArrayOf(Float.NaN), 4)
+        assertEquals(4, single.size)
+        assertTrue(single.all { it == WaveformExtractor.MIN_PEAK })
+
+        val upsampled = WaveformExtractor.resamplePeaks(floatArrayOf(Float.NaN, 0.9f, Float.NEGATIVE_INFINITY), 8)
+        assertEquals(8, upsampled.size)
+        assertTrue(upsampled.all { it.isFinite() && it in WaveformExtractor.MIN_PEAK..WaveformExtractor.MAX_PEAK })
+    }
 }

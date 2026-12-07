@@ -144,15 +144,20 @@ fun NowPlayingSpectrumVisualizer(
                         .weight(1f)
                         .height(canvasHeight)
                 ) {
+                    if (size.width <= 1f || size.height <= 1f) return@Canvas
                     val count = SpectrumEnergyMath.BAND_COUNT
                     fun bandValue(i: Int): Float {
+                        val safeAmp = if (amplitudeScale.isFinite()) amplitudeScale else 0f
                         val base = when {
                             !motionAllowed -> if (isPlaying) 0.24f + (i % 4) * 0.08f else 0.12f
                             !isPlaying -> 0.10f
-                            i < liveBands.size -> (liveBands[i] * amplitudeScale).coerceAtLeast(0.10f)
+                            i < liveBands.size -> {
+                                val band = liveBands[i].let { if (it.isFinite()) it else 0f }
+                                (band * safeAmp).coerceAtLeast(0.10f)
+                            }
                             else -> 0.10f
                         }
-                        return base.coerceIn(0.08f, 1f)
+                        return if (base.isFinite()) base.coerceIn(0.08f, 1f) else 0.10f
                     }
 
                     val gradientBrush = Brush.horizontalGradient(
@@ -307,7 +312,7 @@ fun NowPlayingSpectrumVisualizer(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("spectrum_style_cycle_button")
                     ) {
                         Row(

@@ -72,9 +72,9 @@ open class PulseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLogStore.install(this)
-        // Back up before any migration runs; covers both 3→4 and any future path.
+        // Only copy the DB if an older schema version exists on disk and actually needs migration.
         try {
-            PulseDb.backupDatabaseBeforeMigration(this, 3)
+            PulseDb.backupDatabaseIfMigrationNeeded(this, targetVersion = 7)
         } catch (e: Exception) {
             Log.w("PulseApp", "Could not create the pre-migration database backup", e)
             ErrorDispatcher.post(

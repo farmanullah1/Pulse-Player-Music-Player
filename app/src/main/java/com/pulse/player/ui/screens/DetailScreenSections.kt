@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,7 @@ internal fun DetailCollectionHeader(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
+                if (size.width <= 1f || size.height <= 1f) return@drawBehind
                 val r = (size.width * 0.55f).coerceAtLeast(1f)
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -261,10 +263,17 @@ internal fun RenamePlaylistDialog(
             )
         },
         confirmButton = {
-            Button(onClick = { onConfirm(newName) }, enabled = newName.isNotBlank()) { Text("Save") }
+            Button(
+                onClick = { onConfirm(newName) },
+                enabled = newName.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
         }
     )
 }

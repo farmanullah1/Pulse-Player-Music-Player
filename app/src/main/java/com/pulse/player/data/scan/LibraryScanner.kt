@@ -183,7 +183,7 @@ class LibraryScanner(
                     if (duration < durFloor || size < sizeFloor) continue
 
                     val folder = if (iR >= 0) c.getString(iR).orEmpty().trimEnd('/') else "Music"
-                    if (excluded.any { folder.startsWith(it, ignoreCase = true) }) continue
+                    if (excluded.any { isFolderExcluded(folder, it) }) continue
 
                     val trackId = IdentityModel.mediaStoreId(id)
                     val dateModifiedMs = c.getLong(iDm) * 1000
@@ -226,7 +226,7 @@ class LibraryScanner(
                             folderPath = folder,
                             dateAddedMs = c.getLong(iDa) * 1000,
                             dateModifiedMs = dateModifiedMs,
-                            trackNumber = c.getInt(iTr) % 1000,
+                            trackNumber = (c.getInt(iTr) % 1000).coerceAtLeast(0),
                             year = c.getInt(iY),
                             normTitle = norm(title),
                             normArtist = norm(artist),
@@ -331,7 +331,15 @@ class LibraryScanner(
         val batch = ArrayList<TrackEntity>(500)
 
         suspend fun scanDir(dir: DocumentFile, path: String) {
-            dir.listFiles().forEach { file ->
+            if (!dir.exists()) return
+            val children = try {
+                dir.listFiles()
+            } catch (sec: SecurityException) {
+                throw sec
+            } catch (_: Throwable) {
+                emptyArray()
+            }
+            children.forEach { file ->
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (file.isDirectory) {
                     scanDir(file, "$path/${file.name.orEmpty()}")
@@ -402,13 +410,34 @@ class LibraryScanner(
             }
         }
 
-        scanDir(root, root.name.orEmpty().ifBlank { "Music" })
-        val missingIds = existingMeta.keys.filter { it !in seenIds }
-        db.withTransaction {
-            if (batch.isNotEmpty()) db.tracks().upsertAll(batch)
-            if (missingIds.isNotEmpty()) db.tracks().markUnavailableBatch(missingIds)
+        try {
+            scanDir(root, root.name.orEmpty().ifBlank { "Music" })
+            val missingIds = existingMeta.keys.filter { it !in seenIds }
+            db.withTransaction {
+                if (batch.isNotEmpty()) db.tracks().upsertAll(batch)
+                if (missingIds.isNotEmpty()) db.tracks().markUnavailableBatch(missingIds)
+            }
+            count
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            ErrorDispatcher.post(
+                category = ErrorCategory.STORAGE,
+                title = "Folder Permission Revoked",
+                message = "Access to the selected folder was revoked or is no longer available.",
+                technicalDetails = e.message
+            )
+            0
+        } catch (e: Exception) {
+            Log.w("LibraryScanner", "SAF folder scan failed", e)
+            ErrorDispatcher.post(
+                category = ErrorCategory.STORAGE,
+                title = "Folder Scan Failed",
+                message = "Could not finish scanning the selected folder.",
+                technicalDetails = e.message
+            )
+            0
         }
-        count
     }
 }
 
@@ -427,4 +456,12 @@ internal fun guessCodecFromMime(mime: String): String = when {
     mime.contains("aiff",  ignoreCase = true) -> "AIFF"
     mime.contains("alac",  ignoreCase = true) -> "ALAC"
     else -> ""
+}
+
+internal fun isFolderExcluded(folderPath: String, excludedPrefix: String): Boolean {
+    val cleanPrefix = excludedPrefix.trimEnd('/')
+    if (cleanPrefix.isEmpty()) return false
+    val cleanFolder = folderPath.trimEnd('/')
+    return cleanFolder.equals(cleanPrefix, ignoreCase = true) ||
+        cleanFolder.startsWith("$cleanPrefix/", ignoreCase = true)
 }

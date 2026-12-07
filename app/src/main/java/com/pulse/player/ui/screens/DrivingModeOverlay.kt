@@ -167,7 +167,9 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                                 text = "DRIVING MODE",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -355,7 +357,7 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                         )
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -369,7 +371,9 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                             Text(
                                 text = if (isFavorite) "Favourited" else "Favourite",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -385,7 +389,7 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -399,7 +403,9 @@ fun DrivingModeOverlay(vm: MainViewModel) {
                             Text(
                                 text = "Queue (${ps.queueSize})",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -432,12 +438,13 @@ private fun DrivingModeProgressSection(
         val primaryCol = MaterialTheme.colorScheme.primary
         val bufferedCol = primaryCol.copy(alpha = 0.35f)
         val trackCol = MaterialTheme.colorScheme.surfaceContainerHighest
-        val bufferedFrac = ps.bufferedFraction
+        val bufferedFrac = if (ps.bufferedFraction.isFinite()) ps.bufferedFraction.coerceIn(0f, 1f) else 0f
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(10.dp)
         ) {
+            if (size.width <= 1f || size.height <= 1f) return@Canvas
             val radius = CornerRadius(size.height / 2f, size.height / 2f)
             drawRoundRect(
                 color = trackCol,

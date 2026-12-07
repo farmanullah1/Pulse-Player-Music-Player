@@ -4,10 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -113,8 +109,9 @@ fun MiniPlayer(
     var dragDy by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(s.isPlaying, durationScale) {
-        if (s.isPlaying && durationScale > 0f) {
-            while (true) rot.animateTo(rot.value + 360f, tween((8000 * durationScale).roundToInt(), easing = LinearEasing))
+        if (s.isPlaying && durationScale > 0.01f) {
+            val spinMs = (8000f * durationScale).roundToInt().coerceAtLeast(32)
+            while (true) rot.animateTo(rot.value + 360f, tween(spinMs, easing = LinearEasing))
         }
     }
 
@@ -130,19 +127,10 @@ fun MiniPlayer(
     }
     val spectrumBands by SpectrumBus.bands.collectAsStateWithLifecycle()
     val partyEnergy = if (partyActive) SpectrumEnergyMath.overallEnergy(spectrumBands) else 0f
-    val breathePhase by if (partyActive) {
-        rememberInfiniteTransition(label = "party_breathe").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween((1500 * durationScale.coerceAtLeast(1f)).roundToInt(), easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "party_phase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val breathePhase = rememberPartyBreathePhase(
+        active = partyActive,
+        durationMs = (1500f * durationScale.coerceAtLeast(1f)).roundToInt().coerceAtLeast(32)
+    )
 
     val targetTint = if (s.artworkUri.isNullOrBlank()) {
         MaterialTheme.colorScheme.primary
@@ -232,6 +220,7 @@ fun MiniPlayer(
                 if (partyActive && s.trackError == null) {
                     val glowStrength = (0.30f + breathePhase * 0.26f + partyEnergy * 0.44f).coerceIn(0.25f, 0.95f)
                     Canvas(modifier = Modifier.fillMaxSize()) {
+                        if (size.width <= 1f || size.height <= 1f) return@Canvas
                         val cornerPx = 24.dp.toPx()
                         val strokePx = (1.6f + glowStrength * 2.2f).dp.toPx()
                         val partyBrush = Brush.horizontalGradient(
@@ -418,9 +407,11 @@ private fun MiniPlayerProgressBar(
     modifier: Modifier = Modifier
 ) {
     val position by pos.collectAsStateWithLifecycle()
-    val playProgress = if (durationMs > 0L) (position / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    val bufProgress = bufferedFraction.coerceIn(0f, 1f)
+    val rawPlayProgress = if (durationMs > 0L) position / durationMs.toFloat() else 0f
+    val playProgress = if (rawPlayProgress.isFinite()) rawPlayProgress.coerceIn(0f, 1f) else 0f
+    val bufProgress = if (bufferedFraction.isFinite()) bufferedFraction.coerceIn(0f, 1f) else 0f
     Canvas(modifier = modifier.clip(RoundedCornerShape(2.dp))) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val radius = CornerRadius(size.height / 2f, size.height / 2f)
         drawRoundRect(
             color = trackColor,
@@ -445,4 +436,22 @@ private fun MiniPlayerProgressBar(
             )
         }
     }
+}
+
+@Composable
+private fun rememberPartyBreathePhase(active: Boolean, durationMs: Int): Float {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(active, durationMs) {
+        if (active && durationMs >= 16) {
+            phase.snapTo(0f)
+            val spec = tween<Float>(durationMs.coerceAtLeast(32), easing = LinearEasing)
+            while (true) {
+                phase.animateTo(1f, spec)
+                phase.animateTo(0f, spec)
+            }
+        } else {
+            phase.snapTo(0f)
+        }
+    }
+    return phase.value
 }

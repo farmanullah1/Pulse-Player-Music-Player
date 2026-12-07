@@ -262,9 +262,9 @@ interface TrackDao {
 
     /** All distinct non-empty genres with track count and total duration. */
     @Query(
-        "SELECT genre AS genre, COUNT(*) AS trackCount, SUM(durationMs) AS totalMs " +
-        "FROM tracks WHERE available = 1 AND genre != '' AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = tracks.id) " +
-        "GROUP BY genre ORDER BY genre COLLATE NOCASE"
+        "SELECT TRIM(genre) AS genre, COUNT(*) AS trackCount, SUM(durationMs) AS totalMs " +
+        "FROM tracks WHERE available = 1 AND TRIM(genre) != '' AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = tracks.id) " +
+        "GROUP BY TRIM(genre) COLLATE NOCASE ORDER BY TRIM(genre) COLLATE NOCASE"
     )
     fun observeGenres(): Flow<List<GenreStat>>
 
@@ -272,7 +272,7 @@ interface TrackDao {
     @Query(
         "SELECT $SUMMARY_COLS, (f.trackId IS NOT NULL) AS isFavorite FROM tracks t " +
         "LEFT JOIN favorites f ON f.trackId = t.id " +
-        "WHERE t.available = 1 AND t.genre = :genre AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = t.id) " +
+        "WHERE t.available = 1 AND TRIM(t.genre) = TRIM(:genre) COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = t.id) " +
         "ORDER BY t.title COLLATE NOCASE ASC, t.id ASC LIMIT :limit OFFSET :offset"
     )
     suspend fun forGenrePage(genre: String, limit: Int, offset: Int): List<TrackSummaryWithFav>

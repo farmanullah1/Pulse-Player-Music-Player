@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.data.backup.BackupOperationState
 import com.pulse.player.ui.theme.Pulse
@@ -120,29 +124,36 @@ internal fun LazyListScope.quickTransferTabItems(
                     Text("Export to Download/Pulse ($favCount)", fontWeight = FontWeight.Bold)
                 }
 
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TextButton(
                         onClick = onExportCustomFolder,
-                        enabled = favCount > 0 && !archiveOp.inProgress
+                        enabled = favCount > 0 && !archiveOp.inProgress,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             "Export to custom folder…",
                             color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     TextButton(
                         onClick = onExportJsonOnly,
-                        enabled = favCount > 0 && !archiveOp.inProgress
+                        enabled = favCount > 0 && !archiveOp.inProgress,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             "Export JSON only",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -178,6 +189,7 @@ internal fun LazyListScope.quickTransferTabItems(
                     OutlinedButton(
                         onClick = onPickPortableFolder,
                         enabled = !archiveOp.inProgress,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -186,11 +198,18 @@ internal fun LazyListScope.quickTransferTabItems(
                     ) {
                         Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(6.dp))
-                        Text("Pick Folder", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Pick Folder",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onImportJson,
                         enabled = !archiveOp.inProgress,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -199,7 +218,13 @@ internal fun LazyListScope.quickTransferTabItems(
                     ) {
                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(6.dp))
-                        Text("Import JSON", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Import JSON",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

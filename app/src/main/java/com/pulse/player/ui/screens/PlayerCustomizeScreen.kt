@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -278,6 +279,7 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
             text = { Text("Reset just the active tab or restore every appearance and player customization to defaults?") },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         when (selectedTab) {
                             0 -> {
@@ -325,6 +327,7 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TextButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
                         onClick = {
                             vm.setPlayerLayout(PlayerLayoutMode.ATMOSPHERIC_QUEUE)
                             vm.setSplitPlayerUpperRatio(0.40f)
@@ -355,7 +358,10 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             showResetDialog = false
                         }
                     ) { Text("Reset All", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+                    TextButton(
+                        onClick = { showResetDialog = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Cancel") }
                 }
             }
         )

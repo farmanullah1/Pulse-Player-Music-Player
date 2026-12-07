@@ -9,22 +9,23 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -69,24 +70,32 @@ fun SplitLyricsPlayerLayout(
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Upper Half: Synchronized Scrolling Lyrics
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompact = maxHeight < 580.dp
+
+        Column(
             modifier = Modifier
-                .weight(1.3f)
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LyricsView(
-                vm = vm,
-                mediaId = s.mediaId,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+            // Upper Half: Synchronized Scrolling Lyrics
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (isCompact) Modifier.heightIn(min = 140.dp, max = 210.dp)
+                        else Modifier.weight(1.3f)
+                    )
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LyricsView(
+                    vm = vm,
+                    mediaId = s.mediaId,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
         Spacer(Modifier.height(8.dp))
 
@@ -235,5 +244,6 @@ fun SplitLyricsPlayerLayout(
             }
         }
         Spacer(Modifier.height(8.dp))
+        }
     }
 }

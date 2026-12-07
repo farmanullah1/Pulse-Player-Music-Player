@@ -88,17 +88,44 @@ class ArchiveRestoreService(
                     }
 
                     if (!entry.isDirectory) {
-                        totalUncompressedBytes += entry.size
-                        if (totalUncompressedBytes > ArchiveValidator.MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                        val remainingBudget = ArchiveValidator.MAX_TOTAL_UNCOMPRESSED_BYTES - totalUncompressedBytes
+                        val entryCap = minOf(ArchiveValidator.MAX_ENTRY_SIZE_BYTES, remainingBudget.coerceAtLeast(0L))
+                        if (entry.size > ArchiveValidator.MAX_ENTRY_SIZE_BYTES) {
+                            return@withContext Result.failure(
+                                SecurityException("Entry $sanitized exceeds maximum allowed size (25MB)")
+                            )
+                        }
+                        if (entry.size > remainingBudget) {
                             return@withContext Result.failure(
                                 SecurityException("Total archive size exceeds limit (100MB)")
                             )
                         }
 
                         if (sanitized == "manifest.json" || sanitized == "metadata.inf") {
-                            manifestText = zf.getInputStream(entry).bufferedReader().readText()
+                            val bytes = zf.getInputStream(entry).use {
+                                ArchiveValidator.readBytesBounded(it, entryCap, sanitized)
+                            }
+                            totalUncompressedBytes += bytes.size.toLong()
+                            manifestText = bytes.toString(Charsets.UTF_8)
                         } else if (sanitized == "checksums.json") {
-                            checksumsText = zf.getInputStream(entry).bufferedReader().readText()
+                            val bytes = zf.getInputStream(entry).use {
+                                ArchiveValidator.readBytesBounded(it, entryCap, sanitized)
+                            }
+                            totalUncompressedBytes += bytes.size.toLong()
+                            checksumsText = bytes.toString(Charsets.UTF_8)
+                        } else if (entry.size >= 0L) {
+                            totalUncompressedBytes += entry.size
+                        } else {
+                            // Unknown entry.size (-1L): verify actual decompressed length safely
+                            val (_, actualBytes) = zf.getInputStream(entry).use {
+                                ArchiveValidator.sha256HexBounded(it, entryCap, sanitized)
+                            }
+                            totalUncompressedBytes += actualBytes
+                        }
+                        if (totalUncompressedBytes > ArchiveValidator.MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                            return@withContext Result.failure(
+                                SecurityException("Total archive size exceeds limit (100MB)")
+                            )
                         }
                     }
                 }
@@ -115,7 +142,13 @@ class ArchiveRestoreService(
                             val expectedDigest = chkObj.getString(key)
                             val zipEntry = zf.getEntry(key)
                             if (zipEntry != null) {
-                                val actualDigest = zf.getInputStream(zipEntry).use { isStream -> ArchiveValidator.sha256Hex(isStream) }
+                                val (actualDigest, _) = zf.getInputStream(zipEntry).use { isStream ->
+                                    ArchiveValidator.sha256HexBounded(
+                                        isStream,
+                                        ArchiveValidator.MAX_ENTRY_SIZE_BYTES,
+                                        key
+                                    )
+                                }
                                 if (!expectedDigest.equals(actualDigest, ignoreCase = true)) {
                                     allOk = false
                                     warnings += "Integrity mismatch for $key"
@@ -238,7 +271,13 @@ class ArchiveRestoreService(
                                 db.favorites().clear()
                             }
 
-                            val text = zf.getInputStream(favEntry).bufferedReader().readText()
+                            val text = zf.getInputStream(favEntry).use {
+                                ArchiveValidator.readBytesBounded(
+                                    it,
+                                    ArchiveValidator.MAX_ENTRY_SIZE_BYTES,
+                                    BackupCategory.FAVORITES.internalPath
+                                ).toString(Charsets.UTF_8)
+                            }
                             val root = JSONObject(text)
                             val items = root.optJSONArray("items") ?: JSONArray()
                             var favImported = 0
@@ -284,7 +323,13 @@ class ArchiveRestoreService(
                                 db.playlists().clearAllPlaylistTracks()
                             }
 
-                            val text = zf.getInputStream(playlistEntry).bufferedReader().readText()
+                            val text = zf.getInputStream(playlistEntry).use {
+                                ArchiveValidator.readBytesBounded(
+                                    it,
+                                    ArchiveValidator.MAX_ENTRY_SIZE_BYTES,
+                                    BackupCategory.PLAYLISTS.internalPath
+                                ).toString(Charsets.UTF_8)
+                            }
                             val root = JSONObject(text)
                             val playlists = root.optJSONArray("playlists") ?: JSONArray()
                             var plImported = 0
@@ -345,7 +390,13 @@ class ArchiveRestoreService(
                                 db.stats().clearAllEvents()
                             }
 
-                            val text = zf.getInputStream(statsEntry).bufferedReader().readText()
+                            val text = zf.getInputStream(statsEntry).use {
+                                ArchiveValidator.readBytesBounded(
+                                    it,
+                                    ArchiveValidator.MAX_ENTRY_SIZE_BYTES,
+                                    BackupCategory.STATISTICS.internalPath
+                                ).toString(Charsets.UTF_8)
+                            }
                             val root = JSONObject(text)
                             val eventsArr = root.optJSONArray("events") ?: JSONArray()
                             val toInsert = mutableListOf<PlayEventEntity>()
@@ -375,7 +426,13 @@ class ArchiveRestoreService(
                         onProgress("Restoring Settings...", 0.90f)
                         val settingsEntry = zf.getEntry(BackupCategory.SETTINGS.internalPath)
                         if (settingsEntry != null) {
-                            val text = zf.getInputStream(settingsEntry).bufferedReader().readText()
+                            val text = zf.getInputStream(settingsEntry).use {
+                                ArchiveValidator.readBytesBounded(
+                                    it,
+                                    ArchiveValidator.MAX_ENTRY_SIZE_BYTES,
+                                    BackupCategory.SETTINGS.internalPath
+                                ).toString(Charsets.UTF_8)
+                            }
                             val root = JSONObject(text)
 
                             root.optString("themeMode", "").takeIf { it.isNotBlank() }?.let {

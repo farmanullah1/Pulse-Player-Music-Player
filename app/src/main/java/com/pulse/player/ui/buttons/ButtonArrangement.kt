@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -150,7 +151,7 @@ internal fun SecondaryButton(
     active: Boolean = false
 ) {
     val tokens = LocalPulseTokens.current
-    IconButton(onClick = onClick, modifier = modifier.size(40.dp).semantics { contentDescription = cd }) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp).semantics { contentDescription = cd }) {
         Icon(icon, contentDescription = null, tint = if (active) tokens.accent else tokens.textSecondary, modifier = Modifier.size(22.dp))
     }
 }
@@ -288,7 +289,7 @@ private fun ExpandedArrangement(a: PlaybackActions) {
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             SecondaryButton(if (a.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", a.onFavorite, active = a.isFavorite)
-            SecondaryButton(Icons.Rounded.MoreHoriz, "Queue", a.onQueue)
+            SecondaryButton(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", a.onQueue)
             SecondaryButton(Icons.Rounded.MoreHoriz, "More options", a.onMore)
         }
     }
@@ -302,12 +303,12 @@ private fun CompactArrangement(a: PlaybackActions) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SecondaryButton(Icons.Rounded.Shuffle, "Shuffle", a.onShuffle, active = a.isShuffled, modifier = Modifier.size(36.dp))
-        TransportButton(Icons.Rounded.SkipPrevious, "Previous", a.onPrevious, modifier = Modifier.size(40.dp))
+        SecondaryButton(Icons.Rounded.Shuffle, "Shuffle", a.onShuffle, active = a.isShuffled)
+        TransportButton(Icons.Rounded.SkipPrevious, "Previous", a.onPrevious)
         PlayPauseButton(a.isPlaying, a.onPlayPause, size = 56.dp)
-        TransportButton(Icons.Rounded.SkipNext, "Next", a.onNext, modifier = Modifier.size(40.dp))
+        TransportButton(Icons.Rounded.SkipNext, "Next", a.onNext)
         RepeatButton(a.repeatMode, a.onRepeat, size = 20.dp)
-        SecondaryButton(if (a.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", a.onFavorite, active = a.isFavorite, modifier = Modifier.size(36.dp))
+        SecondaryButton(if (a.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", a.onFavorite, active = a.isFavorite)
     }
 }
 
@@ -325,7 +326,7 @@ internal fun RepeatButton(mode: Int, onClick: () -> Unit, size: Dp = 22.dp, modi
         else -> "Repeat: One"
     }
     val tokens = LocalPulseTokens.current
-    IconButton(onClick = onClick, modifier = modifier.size(40.dp).semantics { contentDescription = cd }) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp).semantics { contentDescription = cd }) {
         Icon(icon, contentDescription = null, tint = if (mode != 0) tokens.accent else tokens.textSecondary, modifier = Modifier.size(size))
     }
 }

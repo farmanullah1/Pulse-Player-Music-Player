@@ -45,6 +45,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -135,9 +136,9 @@ fun FoldersScreen(vm: MainViewModel) {
                         } else {
                             "${folders.size} Folders"
                         },
-                        style = MaterialTheme.typography.headlineSmall.merge(TabularMono),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -150,7 +151,10 @@ fun FoldersScreen(vm: MainViewModel) {
                             contentColor = MaterialTheme.colorScheme.primary
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                        modifier = Modifier.heightIn(min = 48.dp).pressScale()
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .pressScale()
+                            .testTag("folders_add_button")
                     ) {
                         Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -348,6 +352,7 @@ fun FoldersScreen(vm: MainViewModel) {
                         vm.excludeFolder(target.path)
                         pendingExclude = null
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -355,7 +360,10 @@ fun FoldersScreen(vm: MainViewModel) {
                 ) { Text("Exclude") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingExclude = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { pendingExclude = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -382,11 +390,23 @@ private fun EmptyFoldersCard(safLauncherClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            "Tap Add Folder above to include audio stored anywhere on your device.",
+            "Add a folder to include audio stored anywhere on your device.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+        Spacer(Modifier.size(4.dp))
+        OutlinedButton(
+            onClick = safLauncherClick,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("folders_empty_add_button"),
+            shape = CircleShape
+        ) {
+            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Choose Music Folder", fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

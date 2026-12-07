@@ -9,10 +9,14 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackAudioProfileEntity
+import com.pulse.player.data.errorlog.ErrorLogStore
+import com.pulse.player.data.errorlog.ErrorSeverity
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.ui.widget.WidgetStateStore
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,9 +100,12 @@ object PlaybackEngine {
         }
     }
 
+    private fun Float.safeIn(min: Float, max: Float, fallback: Float): Float =
+        if (isFinite()) coerceIn(min, max) else fallback
+
     fun setReplayGainConfig(mode: ReplayGainMode, preampDb: Float) {
         replayGainMode = mode
-        replayGainPreampDb = preampDb.coerceIn(-6f, 6f)
+        replayGainPreampDb = preampDb.safeIn(-6f, 6f, 0f)
         applyReplayGainForTrack(exo?.currentMediaItem?.mediaId)
     }
 
@@ -114,9 +121,9 @@ object PlaybackEngine {
     fun updateGlobalBaselinePlaybackParameters(speed: Float, pitchLocked: Boolean, pitchSemitones: Float) {
         if (!isTrackProfileOverrideActive) {
             baselineAudio = baselineAudio.copy(
-                speed = speed.coerceIn(0.5f, 2.0f),
+                speed = speed.safeIn(0.5f, 2.0f, 1f),
                 pitchLocked = pitchLocked,
-                pitchSemitones = pitchSemitones.coerceIn(-6f, 6f)
+                pitchSemitones = pitchSemitones.safeIn(-6f, 6f, 0f)
             )
         }
     }
@@ -155,7 +162,18 @@ object PlaybackEngine {
         deckFactory: (() -> ExoPlayer)? = null
     ) {
         detach()
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val engineExceptionHandler = CoroutineExceptionHandler { _, t ->
+            runCatching {
+                ErrorLogStore.recordThrowable(
+                    category = ErrorCategory.PLAYBACK,
+                    title = "Playback Engine Error",
+                    message = t.message ?: t::class.java.simpleName,
+                    throwable = t,
+                    severity = ErrorSeverity.ERROR
+                )
+            }
+        }
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + engineExceptionHandler)
         scope = s
         dbRef = db
         exo = player
@@ -225,8 +243,8 @@ object PlaybackEngine {
                 val speed = player.playbackParameters.speed
                 if (!isCrossfadeHandoff) {
                     cancelCrossfadeDeck(restoreVolume = true)
+                    applyTrackAudioProfileForTrack(id)
                 }
-                applyTrackAudioProfileForTrack(id)
                 if (id != null) {
                     tracker.onTrackStarted(id, dur, player.isPlaying, speed)
                     if (!isCrossfadeHandoff && crossfadeMs > 0 && player.isPlaying) {
@@ -275,12 +293,6 @@ object PlaybackEngine {
                 cancelCrossfadeDeck(restoreVolume = true)
                 errors.onError(e)
                 tracker.onTrackLeft(userAction = false)
-                com.pulse.player.data.ErrorDispatcher.post(
-                    com.pulse.player.data.ErrorCategory.PLAYBACK,
-                    "Playback Error",
-                    e.localizedMessage ?: "Unable to play this track.",
-                    e.stackTraceToString()
-                )
             }
 
             override fun onEvents(p: Player, events: Player.Events) {
@@ -327,10 +339,11 @@ object PlaybackEngine {
                     isTrackProfileOverrideActive = true
                 }
                 activeTrackAudioProfile.value = profile
-                currentTrackGainDb = profile.gainDb.coerceIn(-6f, 6f)
-                val targetSpeed = profile.speed.coerceIn(0.5f, 2.0f)
-                val targetSemi = profile.pitchSemitones.coerceIn(-6f, 6f)
-                val targetPitch = TrackAudioProfileCodec.computePitchFactor(targetSpeed, true, targetSemi)
+                currentTrackGainDb = profile.gainDb.safeIn(-6f, 6f, 0f)
+                val targetSpeed = profile.speed.safeIn(0.5f, 2.0f, 1f)
+                val targetSemi = profile.pitchSemitones.safeIn(-6f, 6f, 0f)
+                val rawPitch = TrackAudioProfileCodec.computePitchFactor(targetSpeed, true, targetSemi)
+                val targetPitch = rawPitch.takeIf { it.isFinite() && it > 0f } ?: 1f
                 exo?.playbackParameters = PlaybackParameters(targetSpeed, targetPitch)
                 trackPlaybackParamSync.value = TrackPlaybackParamSync(
                     version = ++paramSyncSeq,
@@ -357,12 +370,15 @@ object PlaybackEngine {
         if (!isTrackProfileOverrideActive) return
         val restore = baselineAudio
         isTrackProfileOverrideActive = false
-        val targetPitch = TrackAudioProfileCodec.computePitchFactor(
-            restore.speed,
+        val safeSpeed = restore.speed.safeIn(0.5f, 2.0f, 1f)
+        val safeSemi = restore.pitchSemitones.safeIn(-6f, 6f, 0f)
+        val rawPitch = TrackAudioProfileCodec.computePitchFactor(
+            safeSpeed,
             restore.pitchLocked,
-            restore.pitchSemitones
+            safeSemi
         )
-        exo?.playbackParameters = PlaybackParameters(restore.speed, targetPitch)
+        val targetPitch = rawPitch.takeIf { it.isFinite() && it > 0f } ?: 1f
+        exo?.playbackParameters = PlaybackParameters(safeSpeed, targetPitch)
         trackPlaybackParamSync.value = TrackPlaybackParamSync(
             version = ++paramSyncSeq,
             trackId = nextTrackId,
@@ -605,6 +621,9 @@ object PlaybackEngine {
         cancelCrossfadeDeck(restoreVolume = false)
         trackerTickerJob?.cancel()
         trackerTickerJob = null
+        if (::sleep.isInitialized) {
+            sleep.cancel()
+        }
         if (::tracker.isInitialized) {
             tracker.onDestroy()
         }

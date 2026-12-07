@@ -3,12 +3,8 @@ package com.pulse.player.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,19 +105,7 @@ fun AuroraBackground(
     val bg = MaterialTheme.colorScheme.background
     val secondary = MaterialTheme.colorScheme.secondary
     val scrim = if (isDark) Color.Black.copy(alpha = 0.85f) else bg.copy(alpha = 0.72f)
-    val t by if (reduced) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        rememberInfiniteTransition(label = "aurora").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(14000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "t"
-        )
-    }
+    val t = rememberAuroraDrift(enabled = !reduced)
     val a1Target = if (isDark) accent.darkened(0.55f) else accent.copy(alpha = 0.24f)
     val a2Target = if (isDark) Pulse.Violet.copy(alpha = .55f) else secondary.copy(alpha = 0.18f)
     val a1 by animateColorAsState(a1Target, tween(500), label = "a1")
@@ -240,29 +225,38 @@ fun HeartButton(
 }
 
 @Composable
+private fun rememberAuroraDrift(enabled: Boolean): Float {
+    val value = remember { Animatable(0f) }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            value.snapTo(0f)
+            val spec = tween<Float>(14000, easing = LinearEasing)
+            while (true) {
+                value.animateTo(1f, spec)
+                value.animateTo(0f, spec)
+            }
+        } else {
+            value.snapTo(0f)
+        }
+    }
+    return value.value
+}
+
+@Composable
 fun PlayingBars(
     color: Color = MaterialTheme.colorScheme.primary,
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val t = rememberInfiniteTransition(label = "bars")
     val reduced = LocalReducedMotion.current
+    val animated = active && !reduced
     Row(
         modifier = modifier.size(20.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         listOf(500, 650, 800).forEach { d ->
-            val h by if (active && !reduced) {
-                t.animateFloat(
-                    initialValue = 0.25f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(d), RepeatMode.Reverse),
-                    label = "b"
-                )
-            } else {
-                remember { mutableFloatStateOf(0.6f) }
-            }
+            val h = rememberPlayingBarHeight(animated = animated, durationMs = d)
             Box(
                 Modifier
                     .width(4.dp)
@@ -272,6 +266,24 @@ fun PlayingBars(
             )
         }
     }
+}
+
+@Composable
+private fun rememberPlayingBarHeight(animated: Boolean, durationMs: Int): Float {
+    val h = remember { Animatable(0.6f) }
+    LaunchedEffect(animated, durationMs) {
+        if (animated) {
+            h.snapTo(0.25f)
+            val safeDuration = durationMs.coerceAtLeast(1)
+            while (true) {
+                h.animateTo(1f, tween(safeDuration))
+                h.animateTo(0.25f, tween(safeDuration))
+            }
+        } else {
+            h.snapTo(0.6f)
+        }
+    }
+    return h.value
 }
 
 @Composable
@@ -455,7 +467,7 @@ fun SectionHeader(
         }
         Spacer(Modifier.weight(1f))
         action?.let {
-            TextButton(onAction) {
+            TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }

@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -422,18 +423,24 @@ internal fun UpperPlayerSection(
                             if (showInlineThumb && uiState.codec.isNotBlank()) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .clickable(onClick = onOpenAudioControls)
-                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(onClick = onOpenAudioControls),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = uiState.codec,
-                                        color = ActiveAmber,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.labelSmall.merge(TabularMono)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = uiState.codec,
+                                            color = ActiveAmber,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.labelSmall.merge(TabularMono)
+                                        )
+                                    }
                                 }
                             }
                         }

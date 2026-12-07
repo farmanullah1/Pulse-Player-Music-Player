@@ -1,6 +1,5 @@
 package com.pulse.player.ui.theme.immersive
 
-import android.provider.Settings
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -58,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -105,15 +103,8 @@ internal object PulseIcons {
 
 @Composable
 fun rememberReducedMotion(): Boolean {
-    val ctx = LocalContext.current
-    return remember {
-        try {
-            Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        } catch (e: Exception) {
-            android.util.Log.w("ImmersiveComponents", "Failed to read animator_duration_scale", e)
-            false
-        }
-    }
+    return com.pulse.player.ui.theme.LocalReducedMotion.current ||
+        com.pulse.player.ui.theme.LocalPowerSaveMode.current
 }
 
 fun fmt(ms: Long): String = formatTime(ms)

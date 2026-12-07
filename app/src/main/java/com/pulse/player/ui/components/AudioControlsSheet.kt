@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,7 +81,7 @@ fun AudioControlsSheet(vm: MainViewModel) {
     val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarksFor(ps.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
     val trackProfile by vm.observeTrackAudioProfile(ps.mediaId).collectAsStateWithLifecycle(initialValue = null)
-    var bookmarkLabel by remember { mutableStateOf("") }
+    var bookmarkLabel by remember(ps.mediaId) { mutableStateOf("") }
     var draftGainDb by remember(ps.mediaId, trackProfile) { mutableFloatStateOf(trackProfile?.gainDb ?: 0f) }
     var includeCurrentEq by remember(ps.mediaId, trackProfile) {
         mutableStateOf(trackProfile?.eqJson?.isNotBlank() ?: true)
@@ -243,7 +244,10 @@ fun AudioControlsSheet(vm: MainViewModel) {
                             fontWeight = FontWeight.Bold
                         )
                         if (ps.pitchSemitones != 0f) {
-                            TextButton(onClick = { vm.player.setPitchSemitones(0f) }) {
+                            TextButton(
+                                onClick = { vm.player.setPitchSemitones(0f) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
                                 Text("Reset")
                             }
                         }
@@ -456,10 +460,13 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Sleep Timer Fade-Out", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    TextButton(onClick = {
-                        vm.closeAudioControls()
-                        vm.openSleepSheet()
-                    }) {
+                    TextButton(
+                        onClick = {
+                            vm.closeAudioControls()
+                            vm.openSleepSheet()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Icon(Icons.Rounded.Bedtime, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (ps.sleepRemainingMs > 0) formatTime(ps.sleepRemainingMs) else "Timer")
@@ -530,26 +537,37 @@ fun AudioControlsSheet(vm: MainViewModel) {
                         onClick = { vm.player.setAbLoopA(pos) },
                         enabled = hasActiveTrack,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (abStart != null) "A: ${formatTime(abStart)}" else "Set A")
+                        Text(
+                            text = if (abStart != null) "A: ${formatTime(abStart)}" else "Set A",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = { vm.player.setAbLoopB(pos) },
                         enabled = hasActiveTrack,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (abEnd != null) "B: ${formatTime(abEnd)}" else "Set B")
+                        Text(
+                            text = if (abEnd != null) "B: ${formatTime(abEnd)}" else "Set B",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     TextButton(
                         onClick = { vm.player.clearAbLoop() },
                         enabled = ps.abLoopStartMs != null || ps.abLoopEndMs != null,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Clear A-B loop", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Clear")
+                        Text("Clear", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -133,10 +133,10 @@ object MusicCopier {
         var year = 0
         var sizeBytes = 0L
 
+        val mmr = MediaMetadataRetriever()
         try {
             ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 sizeBytes = pfd.statSize
-                val mmr = MediaMetadataRetriever()
                 mmr.setDataSource(pfd.fileDescriptor)
                 val mTitle = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 if (!mTitle.isNullOrBlank()) title = mTitle
@@ -150,10 +150,11 @@ object MusicCopier {
                 if (!mTrk.isNullOrBlank()) trackNumber = (mTrk.toIntOrNull() ?: 0) % 1000
                 val mYear = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
                 if (!mYear.isNullOrBlank()) year = mYear.toIntOrNull() ?: 0
-                mmr.release()
             }
         } catch (e: Exception) {
             android.util.Log.w("MusicCopier", "Metadata read fallback for $displayName", e)
+        } finally {
+            runCatching { mmr.release() }
         }
 
         return TrackEntity(

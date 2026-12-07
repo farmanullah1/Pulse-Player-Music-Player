@@ -82,9 +82,14 @@ class QueueModel(original: List<String>, startId: String?) {
 }
 
 fun MediaController.reorderAroundCurrent(order: List<MediaItem>, currentId: String) {
+    if (order.isEmpty()) return
     val cur = currentMediaItemIndex
     val idx = order.indexOfFirst { it.mediaId == currentId }
-    require(idx >= 0) { "currentId $currentId not found in order" }
+    if (idx < 0) {
+        setMediaItemsChunked(order, 0, 0L)
+        prepare()
+        return
+    }
     if (cur < 0 || mediaItemCount == 0) {
         setMediaItemsChunked(order, idx, currentPosition.coerceAtLeast(0L))
         prepare()

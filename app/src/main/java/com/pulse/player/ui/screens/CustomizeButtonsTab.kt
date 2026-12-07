@@ -13,14 +13,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.ui.buttons.ButtonPresets
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
@@ -209,7 +214,9 @@ internal fun ButtonsTab(
                 }
                 TextButton(
                     onClick = { showAddDialog = true },
-                    modifier = Modifier.testTag("add_button_action")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("add_button_action")
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -218,8 +225,7 @@ internal fun ButtonsTab(
             }
         }
 
-        items(placedButtons, key = { it }) { btn ->
-            val idx = placedButtons.indexOf(btn)
+        itemsIndexed(placedButtons, key = { idx, btn -> "${idx}_$btn" }) { idx, btn ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(12.dp)
@@ -234,7 +240,7 @@ internal fun ButtonsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(btn, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(btn, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -268,9 +274,12 @@ internal fun ButtonsTab(
                         TextButton(
                             onClick = {
                                 val next = placedButtons.toMutableList()
-                                next.remove(btn)
-                                onUpdateOrder(next)
-                            }
+                                if (idx in next.indices) {
+                                    next.removeAt(idx)
+                                    onUpdateOrder(next)
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text("Hide", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                         }
@@ -291,7 +300,7 @@ internal fun ButtonsTab(
             onDismissRequest = { showAddDialog = false },
             title = { Text("Add Button to Player") },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text("Select a playback tool or library action from the catalog:")
                     Spacer(Modifier.height(12.dp))
                     availableToAdd.forEach { action ->
@@ -300,7 +309,9 @@ internal fun ButtonsTab(
                                 onUpdateOrder(placedButtons + action)
                                 showAddDialog = false
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(action, modifier = Modifier.fillMaxWidth())
                         }
@@ -311,7 +322,10 @@ internal fun ButtonsTab(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Done") }
+                TextButton(
+                    onClick = { showAddDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Done") }
             }
         )
     }
@@ -325,7 +339,7 @@ internal fun ElementsTab(
 ) {
     val elementDefs = remember {
         listOf(
-            Triple("signal_path", "Audio Signal Path Badge", "Format, sample rate (44.1/48 kHz), and bit depth"),
+            Triple("signal_path", "Audio Signal Path Badge", "Detected format, lossless tier, and sound FX status"),
             Triple("sleep_timer", "Sleep Timer Chip", "Countdown pill when sleep timer is active"),
             Triple("favorite_heart", "Favorite Heart Button", "Direct one-tap toggle for song favorites"),
             Triple("waveform_seek", "Waveform / Scrubber Labels", "Audio progress bar and elapsed/total timestamps"),

@@ -74,9 +74,9 @@ fun ArtistsScreen(vm: MainViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "${artists.size} Artists",
-                    style = MaterialTheme.typography.headlineSmall.merge(TabularMono),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 UnifiedFilterBar(vm = vm, isTrackTab = false)
@@ -112,7 +112,7 @@ fun ArtistsScreen(vm: MainViewModel) {
                 }
             }
         } else {
-            items(artists, key = { it.name }, contentType = { "artist" }) { artist ->
+            items(artists, key = { it.name.lowercase() }, contentType = { "artist" }) { artist ->
                 var menuOpen by remember(artist.name) { mutableStateOf(false) }
 
                 Surface(

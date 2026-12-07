@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
 
@@ -107,7 +109,8 @@ class LibraryBackupCoordinator(
 
     fun refreshStats() = scope.launch(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val startOfDay = now - (now % 86_400_000L)
+        val zone = ZoneId.systemDefault()
+        val startOfDay = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         val todayMs = db.stats().totalMs(startOfDay, now)
         todayMinutes.value = (todayMs / 60_000L).toInt()
 
@@ -315,12 +318,24 @@ class LibraryBackupCoordinator(
     }
 
     fun smartInspect(uri: Uri, fileName: String) = scope.launch {
+        smartInspectInternal(uri, fileName)
+    }
+
+    private suspend fun smartInspectInternal(uri: Uri, fileName: String) {
         archiveOperation.value = BackupOperationState(inProgress = true, stage = "Sniffing backup format...")
         when (sniff(app, uri)) {
             Sniffed.REAL_WAV -> postBackupFailure("Invalid Backup Format", "This is a real audio file, not a backup.", stack = "Sniffed: REAL_WAV")
             Sniffed.JSON -> {
                 archiveOperation.value = BackupOperationState(inProgress = false)
-                previewFavoritesImport(uri, fileName)
+                val res = favoritesRepo.preview(uri, fileName)
+                if (res.isSuccess) {
+                    importPreview.value = res.getOrNull()
+                } else {
+                    val err = res.exceptionOrNull()
+                    val msg = "Import preview failed: ${err?.message ?: "Unknown error"}"
+                    exportStatus.value = msg
+                    ErrorDispatcher.post(ErrorCategory.BACKUP, "Import Preview Failed", msg, err?.stackTraceToString())
+                }
             }
             Sniffed.ZIP -> {
                 archiveOperation.value = BackupOperationState(inProgress = true, stage = "Reading backup archive...")
@@ -330,7 +345,7 @@ class LibraryBackupCoordinator(
                         val sz = SafeZip(temp)
                         if (!sz.isRecognizedBackup()) {
                             postBackupFailure("Invalid Backup Archive", "This ZIP is not a recognised backup.")
-                            return@launch
+                            return
                         }
                         val staged = stage(app, sz)
                         sz.close()
@@ -350,14 +365,21 @@ class LibraryBackupCoordinator(
 
     fun inspectSampleReferenceBackup() = scope.launch {
         archiveOperation.value = BackupOperationState(inProgress = true, stage = "Loading reference sample backup...")
+        var tempFile: File? = null
         try {
-            val tempFile = File.createTempFile("sample_ref_", ".wav", app.cacheDir)
-            app.assets.open("ManualBackup_20261028_172204175.wav").use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
+            val file = withContext(Dispatchers.IO) {
+                File.createTempFile("sample_ref_", ".wav", app.cacheDir).also { dest ->
+                    app.assets.open("ManualBackup_20261028_172204175.wav").use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
             }
-            smartInspect(Uri.fromFile(tempFile), "ManualBackup_20261028_172204175.wav")
+            tempFile = file
+            smartInspectInternal(Uri.fromFile(file), "ManualBackup_20261028_172204175.wav")
         } catch (e: Exception) {
             postBackupFailure("Sample Backup Error", "Could not open reference backup: ${e.message}", stack = e.stackTraceToString())
+        } finally {
+            runCatching { tempFile?.delete() }
         }
     }
 
@@ -379,9 +401,11 @@ class LibraryBackupCoordinator(
 
     fun saveUnmatchedReport(destUri: Uri, lines: List<String>) = scope.launch {
         try {
-            app.contentResolver.openOutputStream(destUri)?.use { out ->
-                out.write(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
-                out.flush()
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openOutputStream(destUri)?.use { out ->
+                    out.write(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
             }
             archiveOperation.value = BackupOperationState(inProgress = false, completedMessage = "Unmatched list saved successfully.")
         } catch (e: Exception) {

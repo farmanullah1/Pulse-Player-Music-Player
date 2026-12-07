@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import com.pulse.player.ui.theme.LocalDarkTheme
 import com.pulse.player.ui.theme.TabularMono
 import kotlin.math.roundToInt
 
@@ -63,14 +65,15 @@ internal fun QueueSection(
     onResetOrCycleRatio: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val surfaceColor = Color(0xFFFFFFFF)
-    val titleColor = Color(0xFF18181B)
-    val subtitleColor = Color(0xFF6B7280)
-    val activeTileBg = Color(0xFFFFF8E8)
-    val activeRowBg = ActiveAmber.copy(alpha = 0.10f)
-    val activeRowBorder = ActiveAmber.copy(alpha = 0.26f)
-    val menuIconTint = Color(0xFF9CA3AF)
-    val dividerColor = Color.Black.copy(alpha = 0.06f)
+    val isDark = LocalDarkTheme.current
+    val surfaceColor = if (isDark) Color(0xFF17181D) else Color(0xFFFFFFFF)
+    val titleColor = if (isDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subtitleColor = if (isDark) Color(0xFFA1A1AA) else Color(0xFF6B7280)
+    val activeTileBg = if (isDark) ActiveAmber.copy(alpha = 0.16f) else Color(0xFFFFF8E8)
+    val activeRowBg = ActiveAmber.copy(alpha = if (isDark) 0.14f else 0.10f)
+    val activeRowBorder = ActiveAmber.copy(alpha = 0.28f)
+    val menuIconTint = if (isDark) Color(0xFF71717A) else Color(0xFF9CA3AF)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
     val listState = rememberLazyListState()
     val activeIndex = remember(tracks) { tracks.indexOfFirst { it.isPlaying } }
@@ -169,7 +172,9 @@ internal fun QueueSection(
                         shape = CircleShape,
                         color = if (isDraggingSplit) ActiveAmber.copy(alpha = 0.22f) else subtitleColor.copy(alpha = 0.10f),
                         border = if (isDraggingSplit) BorderStroke(1.dp, ActiveAmber.copy(alpha = 0.55f)) else null,
-                        modifier = Modifier.testTag("split_ratio_cycle_pill")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("split_ratio_cycle_pill")
                     ) {
                         Text(
                             text = "$upperPercent / $sheetPercent",

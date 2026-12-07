@@ -3,14 +3,18 @@ package com.pulse.player.ui.screens.layouts
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -51,35 +55,43 @@ fun ModernArtPlayerLayout(
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompact = maxHeight < 580.dp
+
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .pointerInput(s.mediaId) {
-                    detectTapGestures(
-                        onDoubleTap = { vm.toggleFavoriteCurrent() },
-                        onLongPress = { onOpenPicker() }
-                    )
-                },
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            PlayerThemeHost(vm, s, dominantColor)
-        }
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (isCompact) Modifier.heightIn(min = 180.dp, max = 250.dp)
+                        else Modifier.weight(1f)
+                    )
+                    .fillMaxWidth()
+                    .pointerInput(s.mediaId) {
+                        detectTapGestures(
+                            onDoubleTap = { vm.toggleFavoriteCurrent() },
+                            onLongPress = { onOpenPicker() }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                PlayerThemeHost(vm, s, dominantColor)
+            }
 
-        s.trackError?.let { err ->
-            PlaybackErrorBanner(
-                error = err,
-                onRetry = vm.player::retry,
-                onSkip = vm.player::skip,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
+            s.trackError?.let { err ->
+                PlaybackErrorBanner(
+                    error = err,
+                    onRetry = vm.player::retry,
+                    onSkip = vm.player::skip,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
 
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (isCompact) 10.dp else 16.dp))
 
         Text(
             text = s.title.ifBlank { "No track selected" },
@@ -140,6 +152,7 @@ fun ModernArtPlayerLayout(
             IconButton(onClick = { vm.go(Screen.Equalizer) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
             }
+        }
         }
     }
 }

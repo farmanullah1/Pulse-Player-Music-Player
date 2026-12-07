@@ -75,14 +75,20 @@ internal fun LyricsTapSyncStudio(
                     text = "Tap-to-Sync Studio",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = primaryAccent
+                    color = primaryAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                val lineDisplay = if (draftLines.isEmpty()) 0 else (tapSyncCursor + 1).coerceIn(1, draftLines.size)
                 Text(
-                    text = "Line ${(tapSyncCursor + 1).coerceAtMost(draftLines.size)} of ${draftLines.size}",
+                    text = "Line $lineDisplay of ${draftLines.size}",
                     style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = secondaryInk
+                    color = secondaryInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.width(8.dp))
             TextButton(
                 onClick = onCancel,
                 modifier = Modifier

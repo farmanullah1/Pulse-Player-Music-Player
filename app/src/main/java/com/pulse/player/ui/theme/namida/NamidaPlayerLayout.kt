@@ -60,7 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.AudioSignalPathBadge
@@ -102,8 +102,6 @@ fun NamidaPlayerLayout(
 
     val frac = if (s.durationMs > 0L) (pos.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
 
-    val cfg = LocalConfiguration.current
-    val isWide = cfg.screenWidthDp >= 600
     val isDark = LocalDarkTheme.current
 
     val accentColor = if (isDark) Color(0xFFF1D6B6) else Color(0xFF5D4028)
@@ -125,12 +123,14 @@ fun NamidaPlayerLayout(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        val isWide = maxWidth >= 600.dp
         val compactHeight = maxHeight < 650.dp
         val artFraction = when {
             maxHeight < 560.dp -> 0.46f
             maxHeight < 680.dp -> 0.64f
             else -> 0.85f
         }
+        val portraitArtSize = minOf((maxWidth - 48.dp) * artFraction, 320.dp).coerceAtLeast(160.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -150,7 +150,9 @@ fun NamidaPlayerLayout(
                     modifier = Modifier.weight(1f),
                     color = accentColor.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 IconButton(onClick = vm::openTrackOptions, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.MoreVert, "More", tint = accentColor)
@@ -177,7 +179,9 @@ fun NamidaPlayerLayout(
                             shape = RoundedCornerShape(28.dp),
                             colors = CardDefaults.cardColors(containerColor = accentColor.copy(0.08f))
                         ) {
-                            Artwork(uri = s.artworkUri, size = 320.dp, radius = 28.dp, px = 512)
+                            BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                                Artwork(uri = s.artworkUri, size = minOf(maxWidth, maxHeight), radius = 28.dp, px = 512)
+                            }
                         }
                     }
 
@@ -228,16 +232,14 @@ fun NamidaPlayerLayout(
                 Spacer(Modifier.height(if (compactHeight) 4.dp else 8.dp))
                 Card(
                     modifier = Modifier
-                        .fillMaxWidth(artFraction)
-                        .widthIn(max = 320.dp)
-                        .aspectRatio(1f)
+                        .size(portraitArtSize)
                         .align(Alignment.CenterHorizontally)
                         .shadow(20.dp, RoundedCornerShape(24.dp)),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = accentColor.copy(0.08f))
                 ) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Artwork(uri = s.artworkUri, size = 300.dp, radius = 24.dp, px = 512)
+                        Artwork(uri = s.artworkUri, size = portraitArtSize, radius = 24.dp, px = 512)
                     }
                 }
 
@@ -382,10 +384,11 @@ private fun TrackHeader(
                     style = MaterialTheme.typography.bodyMedium,
                     color = accentColor.copy(alpha = 0.72f),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(8.dp))
-                AudioSignalPathBadge(track)
+                AudioSignalPathBadge(track, eqActive = AudioFx.isMasterEnabled)
             }
         }
         IconButton(onClick = onToggleFav, modifier = Modifier.size(48.dp)) {

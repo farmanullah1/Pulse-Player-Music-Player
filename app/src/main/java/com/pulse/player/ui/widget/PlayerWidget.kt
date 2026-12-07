@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class PlayerWidget : GlanceAppWidget() {
@@ -62,11 +63,15 @@ class PlayerWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val sp = WidgetStateStore.read(context)
-        val artFile = File(context.cacheDir, "widget_art.png")
-        val artBitmap = if (artFile.exists()) {
-            runCatching { BitmapFactory.decodeFile(artFile.path) }.getOrNull()
-        } else null
+        val (sp, artBitmap) = withContext(Dispatchers.IO) {
+            val prefs = WidgetStateStore.read(context)
+            val artFile = File(context.cacheDir, "widget_art.png")
+            val bmp = if (artFile.exists()) {
+                runCatching { BitmapFactory.decodeFile(artFile.path) }.getOrNull()
+                    ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+            } else null
+            prefs to bmp
+        }
 
         provideContent {
             GlanceTheme {
@@ -339,29 +344,40 @@ class PlayerWidget : GlanceAppWidget() {
 
 object WidgetControls {
     suspend fun send(ctx: Context, block: (MediaController) -> Unit) = withContext(Dispatchers.Main) {
-        val token = SessionToken(ctx, ComponentName(ctx, MusicPlaybackService::class.java))
-        val c = MediaController.Builder(ctx, token).buildAsync().await()
-        block(c)
-        delay(300)
-        c.release()
+        withTimeoutOrNull(4_000L) {
+            val token = SessionToken(ctx, ComponentName(ctx, MusicPlaybackService::class.java))
+            val c = MediaController.Builder(ctx, token).buildAsync().await()
+            try {
+                block(c)
+                delay(300)
+            } finally {
+                runCatching { c.release() }
+            }
+        }
     }
 }
 
 class PlayPauseCb : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetControls.send(context) { if (it.isPlaying) it.pause() else it.play() }
+        runCatching {
+            WidgetControls.send(context) { if (it.isPlaying) it.pause() else it.play() }
+        }
     }
 }
 
 class NextCb : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetControls.send(context) { it.seekToNextMediaItem() }
+        runCatching {
+            WidgetControls.send(context) { it.seekToNextMediaItem() }
+        }
     }
 }
 
 class PrevCb : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetControls.send(context) { it.seekToPreviousMediaItem() }
+        runCatching {
+            WidgetControls.send(context) { it.seekToPreviousMediaItem() }
+        }
     }
 }
 

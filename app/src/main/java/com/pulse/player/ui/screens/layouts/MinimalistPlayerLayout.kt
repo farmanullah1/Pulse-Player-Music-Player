@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -77,50 +80,55 @@ fun MinimalistPlayerLayout(
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Spacer(Modifier.height(8.dp))
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompact = maxHeight < 640.dp
+        val artSize = if (isCompact) 136.dp else 190.dp
 
-        // Center Artwork & Typographic focal card
-        Box(
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .pointerInput(s.mediaId) {
-                    detectTapGestures(
-                        onDoubleTap = { vm.toggleFavoriteCurrent() },
-                        onLongPress = { onOpenPicker() }
-                    )
-                },
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (isCompact) Arrangement.Top else Arrangement.SpaceBetween
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Compact refined artwork
-                Box(
-                    modifier = Modifier
-                        .size(190.dp)
-                        .shadow(16.dp, RoundedCornerShape(24.dp))
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Artwork(
-                        uri = s.artworkUri,
-                        size = 190.dp,
-                        radius = 24.dp,
-                        px = 384
-                    )
-                }
+            Spacer(Modifier.height(8.dp))
 
-                Spacer(Modifier.height(24.dp))
+            // Center Artwork & Typographic focal card
+            Box(
+                modifier = Modifier
+                    .then(if (isCompact) Modifier else Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .pointerInput(s.mediaId) {
+                        detectTapGestures(
+                            onDoubleTap = { vm.toggleFavoriteCurrent() },
+                            onLongPress = { onOpenPicker() }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    // Compact refined artwork
+                    Box(
+                        modifier = Modifier
+                            .size(artSize)
+                            .shadow(16.dp, RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(24.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Artwork(
+                            uri = s.artworkUri,
+                            size = artSize,
+                            radius = 24.dp,
+                            px = if (isCompact) 280 else 384
+                        )
+                    }
+
+                    Spacer(Modifier.height(if (isCompact) 12.dp else 24.dp))
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -291,6 +299,10 @@ fun MinimalistPlayerLayout(
                     Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
+            if (isCompact) {
+                Spacer(Modifier.height(12.dp))
+            }
+        }
         }
     }
 }

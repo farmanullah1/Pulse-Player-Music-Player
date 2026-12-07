@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.library.SmartPlaylistEngine.Condition
 import com.pulse.player.library.SmartPlaylistEngine.Operator
@@ -137,11 +139,17 @@ internal fun SmartConditionCard(
                 Box(Modifier.weight(1f)) {
                     OutlinedButton(
                         onClick = { fieldMenuOpen = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                     ) {
-                        Text(fieldOption.label, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(
+                            fieldOption.label,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     DropdownMenu(
@@ -170,11 +178,17 @@ internal fun SmartConditionCard(
                 Box(Modifier.weight(1f)) {
                     OutlinedButton(
                         onClick = { opMenuOpen = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                     ) {
-                        Text(operatorLabel(condition.op), modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(
+                            operatorLabel(condition.op),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     DropdownMenu(

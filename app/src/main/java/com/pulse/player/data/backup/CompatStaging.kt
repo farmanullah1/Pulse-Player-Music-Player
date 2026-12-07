@@ -126,7 +126,7 @@ suspend fun stage(ctx: Context, zip: SafeZip): StagedBackup = withContext(Dispat
         val stream = runCatching { zip.open(n) }.getOrNull()
         if (stream != null) {
             val entrySize = zip.zip.getEntry(n)?.size ?: -1L
-            val valid = checkSnapshotStream(stream, entrySize)
+            val valid = stream.use { s -> checkSnapshotStream(s, entrySize) }
             if (valid) {
                 ok++
             } else {

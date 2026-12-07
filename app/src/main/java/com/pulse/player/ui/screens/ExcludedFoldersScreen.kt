@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.scan.isFolderExcluded
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.theme.Pulse
@@ -98,7 +99,10 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                     }
                 }
                 if (sorted.isNotEmpty()) {
-                    TextButton(onClick = { showClearConfirm = true }) {
+                    TextButton(
+                        onClick = { showClearConfirm = true },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Clear All", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -197,7 +201,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
 
                                 hiddenFavorites.forEach { t ->
                                     val matchedFolder = sorted.firstOrNull { ex ->
-                                        t.folderPath.startsWith(ex, ignoreCase = true)
+                                        isFolderExcluded(t.folderPath, ex)
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
@@ -273,7 +277,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
 
                 items(sorted, key = { it }) { folderPath ->
                     val hiddenFavCount = hiddenFavorites.count {
-                        it.folderPath.startsWith(folderPath, ignoreCase = true)
+                        isFolderExcluded(it.folderPath, folderPath)
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -359,13 +363,17 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                     onClick = {
                         showClearConfirm = false
                         vm.clearExcludedFolders()
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Restore All", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
+                TextButton(
+                    onClick = { showClearConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             },
@@ -405,6 +413,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         vm.excludeFolder(folder.path)
@@ -465,7 +474,10 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showExcludePicker = false }) {
+                TextButton(
+                    onClick = { showExcludePicker = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close")
                 }
             },

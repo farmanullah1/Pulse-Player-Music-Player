@@ -123,10 +123,12 @@ object WaveformExtractor {
         val target = targetCount.coerceAtLeast(1)
         if (peaks.isEmpty()) return FloatArray(target) { MIN_PEAK }
         if (peaks.size == target) {
-            return FloatArray(target) { peaks[it].coerceIn(MIN_PEAK, MAX_PEAK) }
+            return FloatArray(target) { i ->
+                peaks[i].let { if (it.isFinite()) it.coerceIn(MIN_PEAK, MAX_PEAK) else MIN_PEAK }
+            }
         }
         if (peaks.size == 1) {
-            val single = peaks[0].coerceIn(MIN_PEAK, MAX_PEAK)
+            val single = peaks[0].let { if (it.isFinite()) it.coerceIn(MIN_PEAK, MAX_PEAK) else MIN_PEAK }
             return FloatArray(target) { single }
         }
         return FloatArray(target) { i ->
@@ -134,8 +136,10 @@ object WaveformExtractor {
             val lo = srcPos.toInt().coerceIn(0, peaks.lastIndex)
             val hi = (lo + 1).coerceIn(0, peaks.lastIndex)
             val frac = (srcPos - lo).coerceIn(0f, 1f)
-            val interpolated = peaks[lo] * (1f - frac) + peaks[hi] * frac
-            interpolated.coerceIn(MIN_PEAK, MAX_PEAK)
+            val pLo = peaks[lo].let { if (it.isFinite()) it else MIN_PEAK }
+            val pHi = peaks[hi].let { if (it.isFinite()) it else MIN_PEAK }
+            val interpolated = pLo * (1f - frac) + pHi * frac
+            if (interpolated.isFinite()) interpolated.coerceIn(MIN_PEAK, MAX_PEAK) else MIN_PEAK
         }
     }
 
@@ -281,7 +285,11 @@ object WaveformExtractor {
                 outIdx >= 0 -> {
                     try {
                         val outBuf = codec.getOutputBuffer(outIdx)
-                        if (outBuf != null && bufferInfo.size > 0) {
+                        if (outBuf != null &&
+                            bufferInfo.offset >= 0 &&
+                            bufferInfo.size > 0 &&
+                            bufferInfo.offset.toLong() + bufferInfo.size.toLong() <= outBuf.capacity().toLong()
+                        ) {
                             outBuf.position(bufferInfo.offset)
                             outBuf.limit(bufferInfo.offset + bufferInfo.size)
                             val stats = accumulateBufferEnergy(outBuf, isPcmFloat)
@@ -299,8 +307,8 @@ object WaveformExtractor {
         }
 
         if (sampleCount == 0) return 0f
-        val rms = sqrt(sumSq / sampleCount).toFloat()
-        return rms * 0.65f + peakAbs * 0.35f
+        val rms = sqrt(sumSq / sampleCount).toFloat().let { if (it.isFinite()) it else 0f }
+        return (rms * 0.65f + peakAbs * 0.35f).let { if (it.isFinite()) it else 0f }
     }
 
     private data class BufferStats(val sumSq: Double, val peakAbs: Float, val count: Int)
@@ -315,7 +323,8 @@ object WaveformExtractor {
             val stride = max(1, floats.remaining() / 256)
             var idx = 0
             while (idx < floats.remaining()) {
-                val v = floats.get(idx).coerceIn(-1f, 1f)
+                val raw = floats.get(idx)
+                val v = if (raw.isFinite()) raw.coerceIn(-1f, 1f) else 0f
                 val a = abs(v)
                 if (a > peakAbs) peakAbs = a
                 sumSq += (v * v).toDouble()

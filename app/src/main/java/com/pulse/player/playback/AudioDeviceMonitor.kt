@@ -66,7 +66,8 @@ object AudioDeviceMonitor {
             }
         }
         callback = cb
-        am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper()))
+        runCatching { am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper())) }
+            .onFailure { callback = null }
     }
 
     fun refreshDevices(ctx: Context? = null) {

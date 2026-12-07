@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,14 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pulse.player.data.db.LyricsEntity
-import com.pulse.player.data.lyrics.LrcParser
+import com.pulse.player.data.lyrics.Lrc
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.PlaybackErrorBanner
@@ -63,16 +63,18 @@ import com.pulse.player.ui.screens.Screen
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.themes.PlayerThemes
 import com.pulse.player.ui.viewmodel.MainViewModel
+import com.pulse.player.ui.viewmodel.ResolvedLyrics
 
 @Composable
 fun LyricsContent(
-    lyrics: LyricsEntity?,
+    resolved: ResolvedLyrics,
     posMs: Long,
     onImport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lines = resolved.lines
     when {
-        lyrics == null -> {
+        lines.isEmpty() -> {
             Column(
                 modifier = modifier.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -84,16 +86,16 @@ fun LyricsContent(
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Spacer(Modifier.height(16.dp))
-                FilledTonalButton(onClick = onImport) {
+                FilledTonalButton(
+                    onClick = onImport,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Import .lrc or .txt")
                 }
             }
         }
-        lyrics.synced -> {
-            val lines = remember(lyrics.trackId, lyrics.importedAtMs) {
-                LrcParser.parse(lyrics.text).orEmpty()
-            }
-            val active = LrcParser.activeIndex(lines, posMs)
+        resolved.isSynced -> {
+            val active = Lrc.activeIndex(lines, posMs)
             val st = rememberLazyListState()
 
             LaunchedEffect(active) {
@@ -127,13 +129,19 @@ fun LyricsContent(
         }
         else -> {
             LazyColumn(modifier = modifier, contentPadding = PaddingValues(24.dp)) {
-                item {
+                itemsIndexed(
+                    items = lines,
+                    key = { i, _ -> "plain_$i" },
+                    contentType = { _, _ -> "immersive_plain_line" }
+                ) { _, l ->
                     Text(
-                        text = lyrics.text,
+                        text = l.text.ifBlank { " " },
                         color = Color.White.copy(0.92f),
                         lineHeight = 26.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     )
                 }
             }
@@ -167,12 +175,14 @@ fun ErrorCard(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = onRetry,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Pulse.Orange, contentColor = Color.White)
                 ) {
                     Text("Retry")
                 }
                 OutlinedButton(
                     onClick = onSkip,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                 ) {
                     Text("Skip")
@@ -187,7 +197,7 @@ fun Foreground(
     s: PlaybackUiState,
     showLyrics: Boolean,
     onToggleLyrics: (Boolean) -> Unit,
-    lyrics: LyricsEntity?,
+    resolvedLyrics: ResolvedLyrics,
     onImportLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -225,7 +235,7 @@ fun Foreground(
             )
         }
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -233,22 +243,23 @@ fun Foreground(
         ) {
             if (showLyrics) {
                 LyricsContent(
-                    lyrics = lyrics,
+                    resolved = resolvedLyrics,
                     posMs = pos,
                     onImport = onImportLyrics,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
+                val artSize = minOf(maxWidth, maxHeight).coerceIn(132.dp, 260.dp)
                 Box(
                     modifier = Modifier
-                        .size(260.dp)
+                        .size(artSize)
                         .shadow(16.dp, RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Artwork(
                         uri = s.artworkUri,
-                        size = 260.dp,
+                        size = artSize,
                         radius = 20.dp,
                         px = 512
                     )
@@ -324,16 +335,20 @@ fun ImmersivePlayerLayout(
     onBack: () -> Unit
 ) {
     val reduced = rememberReducedMotion()
-    val cfg = LocalConfiguration.current
-    val wide = cfg.screenWidthDp >= 600
-    val short = cfg.screenHeightDp < 640
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
 
     val queue by vm.queueItems.collectAsStateWithLifecycle()
     val fav by vm.isFavorite(s.mediaId).collectAsStateWithLifecycle(false)
-    val lyrics by vm.lyrics(s.mediaId).collectAsStateWithLifecycle(null)
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val currentTrack = remember(s.mediaId, allTracks) {
+        s.mediaId?.let { id -> allTracks.firstOrNull { it.id == id } } ?: vm.currentPlayingTrack()
+    }
+    val resolvedFlow = remember(s.mediaId, currentTrack?.dataPath) {
+        vm.observeResolvedLyrics(s.mediaId, currentTrack?.dataPath)
+    }
+    val resolvedLyrics by resolvedFlow.collectAsStateWithLifecycle(initialValue = ResolvedLyrics())
     val canSeek = s.canScrub
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -342,14 +357,21 @@ fun ImmersivePlayerLayout(
         uri?.let { s.mediaId?.let { id -> vm.importLyrics(id, uri) } }
     }
 
-    BackHandler(enabled = queueOpen) {
-        queueOpen = false
+    BackHandler(enabled = queueOpen || showLyrics) {
+        if (queueOpen) {
+            queueOpen = false
+        } else {
+            showLyrics = false
+        }
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPlaybackPosition provides vm.player.position
     ) {
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 600.dp
+            val short = maxHeight < 640.dp
+            val expandedPanelHeight = (maxHeight * 0.7f).coerceAtLeast(240.dp)
             val themeColors = PlayerThemes.firstOrNull { it.id == "immersive" }?.colors
                 ?: listOf(Color(0xFF1B1B22), Color.Black)
             ArtworkBackground(
@@ -371,7 +393,7 @@ fun ImmersivePlayerLayout(
                             s = s,
                             showLyrics = showLyrics,
                             onToggleLyrics = { showLyrics = it },
-                            lyrics = lyrics,
+                            resolvedLyrics = resolvedLyrics,
                             onImportLyrics = {
                                 importLauncher.launch(
                                     arrayOf("text/plain", "application/octet-stream")
@@ -416,7 +438,7 @@ fun ImmersivePlayerLayout(
                             s = s,
                             showLyrics = showLyrics,
                             onToggleLyrics = { showLyrics = it },
-                            lyrics = lyrics,
+                            resolvedLyrics = resolvedLyrics,
                             onImportLyrics = {
                                 importLauncher.launch(
                                     arrayOf("text/plain", "application/octet-stream")
@@ -440,7 +462,7 @@ fun ImmersivePlayerLayout(
                 }
 
                 val panelHeight by animateDpAsState(
-                    targetValue = if (queueOpen) (cfg.screenHeightDp * 0.7f).dp else 160.dp,
+                    targetValue = if (queueOpen) expandedPanelHeight else 160.dp,
                     animationSpec = if (reduced) snap() else tween(300),
                     label = "queue_height"
                 )

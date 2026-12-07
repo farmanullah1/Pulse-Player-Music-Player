@@ -8,11 +8,31 @@ import kotlinx.coroutines.withContext
 object BlurCache {
     private val cache = LruCache<String, Bitmap>(6)
 
-    suspend fun get(key: String, src: Bitmap): Bitmap = cache.get(key) ?: withContext(Dispatchers.Default) {
-        val small = Bitmap.createScaledBitmap(src, 96, 96, true)
-        val out = boxBlur(small.copy(Bitmap.Config.ARGB_8888, true), radius = 8, passes = 3)
-        cache.put(key, out)
-        out
+    suspend fun get(key: String, src: Bitmap): Bitmap {
+        cache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        if (src.isRecycled || src.width <= 0 || src.height <= 0) {
+            return Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        }
+        return withContext(Dispatchers.Default) {
+            if (src.isRecycled || src.width <= 0 || src.height <= 0) {
+                return@withContext Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            }
+            runCatching {
+                val small = Bitmap.createScaledBitmap(src, 96, 96, true)
+                val working = if (small.config == Bitmap.Config.ARGB_8888 && small.isMutable) {
+                    small
+                } else {
+                    small.copy(Bitmap.Config.ARGB_8888, true).also {
+                        if (small !== src && !small.isRecycled) small.recycle()
+                    }
+                }
+                val out = boxBlur(working, radius = 8, passes = 3)
+                cache.put(key, out)
+                out
+            }.getOrElse {
+                Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            }
+        }
     }
 
     fun clear() {
@@ -21,6 +41,7 @@ object BlurCache {
 }
 
 fun boxBlur(b: Bitmap, radius: Int, passes: Int): Bitmap {
+    if (b.isRecycled) return b
     val w = b.width
     val h = b.height
     if (w <= 0 || h <= 0 || radius <= 0 || passes <= 0) return b

@@ -1,12 +1,9 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -86,19 +83,7 @@ fun WavyMusicSlider(
     val safeBuffered = if (bufferedValue.isNaN() || bufferedValue.isInfinite()) 0f else bufferedValue.coerceIn(0f, 1f)
     val currentFraction = if (isDragging && enabled) dragFraction else safeValue
 
-    val phase by if (isPlaying && enabled && !reducedMotion && waveAmplitude > 0.dp) {
-        rememberInfiniteTransition(label = "wavy_slider_phase").animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val phase = rememberWavePhase(active = isPlaying && enabled && !reducedMotion && waveAmplitude > 0.dp)
 
     val targetAmplitude = if (isPlaying && !isDragging && enabled && !reducedMotion) 1f else 0f
     val animatedAmplitude by animateFloatAsState(
@@ -161,6 +146,7 @@ fun WavyMusicSlider(
             }
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
+            if (size.width <= 1f || size.height <= 1f) return@Canvas
             val width = size.width
             val height = size.height
             val centerY = height / 2f
@@ -229,8 +215,8 @@ fun WavyMusicSlider(
             }
 
             if (enabled) {
-                val aFrac = abStartFraction?.coerceIn(0f, 1f)
-                val bFrac = abEndFraction?.coerceIn(0f, 1f)
+                val aFrac = abStartFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                val bFrac = abEndFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
                 if (aFrac != null && bFrac != null && bFrac > aFrac) {
                     val ax = width * aFrac
                     val bx = width * bFrac
@@ -281,4 +267,21 @@ fun WavyMusicSlider(
             )
         }
     }
+}
+
+@Composable
+private fun rememberWavePhase(active: Boolean): Float {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) {
+            val spec = tween<Float>(2200, easing = LinearEasing)
+            while (true) {
+                phase.snapTo(0f)
+                phase.animateTo((2 * PI).toFloat(), spec)
+            }
+        } else {
+            phase.snapTo(0f)
+        }
+    }
+    return phase.value
 }

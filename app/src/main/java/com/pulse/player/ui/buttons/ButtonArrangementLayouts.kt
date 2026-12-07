@@ -3,15 +3,19 @@ package com.pulse.player.ui.buttons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -29,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.ui.theme.LocalPulseTokens
 
@@ -71,7 +76,11 @@ internal fun AsymmetricArrangement(a: PlaybackActions) {
                 TransportButton(Icons.Rounded.SkipPrevious, "Previous", a.onPrevious)
                 TransportButton(Icons.Rounded.SkipNext, "Next", a.onNext)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 SecondaryButton(Icons.Rounded.Shuffle, "Shuffle", a.onShuffle, active = a.isShuffled)
                 RepeatButton(a.repeatMode, a.onRepeat)
                 SecondaryButton(if (a.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", a.onFavorite, active = a.isFavorite)
@@ -163,8 +172,8 @@ internal fun ThumbZoneArrangement(a: PlaybackActions) {
             TransportButton(Icons.Rounded.SkipPrevious, "Previous", a.onPrevious, modifier = Modifier.size(52.dp))
             PlayPauseButton(a.isPlaying, a.onPlayPause, size = 80.dp)
             TransportButton(Icons.Rounded.SkipNext, "Next", a.onNext, modifier = Modifier.size(52.dp))
-            IconButton(onClick = a.onQueue, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.MoreHoriz, "Queue", tint = LocalPulseTokens.current.textSecondary)
+            IconButton(onClick = a.onQueue, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = LocalPulseTokens.current.textSecondary)
             }
         }
     }
@@ -210,16 +219,18 @@ internal fun ChipsArrangement(a: PlaybackActions) {
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 onClick = a.onShuffle,
                 shape = CircleShape,
                 color = if (a.isShuffled) tokens.accent.copy(alpha = 0.2f) else tokens.bgCard,
-                contentColor = if (a.isShuffled) tokens.accent else tokens.textPrimary
+                contentColor = if (a.isShuffled) tokens.accent else tokens.textPrimary,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -227,14 +238,15 @@ internal fun ChipsArrangement(a: PlaybackActions) {
                 ) {
                     Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Shuffle", style = MaterialTheme.typography.labelSmall)
+                    Text("Shuffle", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Surface(
                 onClick = a.onFavorite,
                 shape = CircleShape,
                 color = if (a.isFavorite) tokens.accent.copy(alpha = 0.2f) else tokens.bgCard,
-                contentColor = if (a.isFavorite) tokens.accent else tokens.textPrimary
+                contentColor = if (a.isFavorite) tokens.accent else tokens.textPrimary,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -242,14 +254,15 @@ internal fun ChipsArrangement(a: PlaybackActions) {
                 ) {
                     Icon(if (a.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Like", style = MaterialTheme.typography.labelSmall)
+                    Text("Like", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Surface(
                 onClick = a.onRepeat,
                 shape = CircleShape,
                 color = if (a.repeatMode != 0) tokens.accent.copy(alpha = 0.2f) else tokens.bgCard,
-                contentColor = if (a.repeatMode != 0) tokens.accent else tokens.textPrimary
+                contentColor = if (a.repeatMode != 0) tokens.accent else tokens.textPrimary,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -261,7 +274,7 @@ internal fun ChipsArrangement(a: PlaybackActions) {
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Repeat", style = MaterialTheme.typography.labelSmall)
+                    Text("Repeat", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

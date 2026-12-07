@@ -49,4 +49,28 @@ class SoundProfileAndFxTest {
         assertEquals("t1", model.currentId)
         assertEquals(listOf("t1", "t4", "t3"), model.original)
     }
+
+    @Test
+    fun `AudioFx unattached defaults and master toggle remain safe`() {
+        AudioFx.release()
+        assertEquals(-1500 to 1500, AudioFx.levelRange)
+
+        AudioFx.attach(0)
+        assertEquals(0, AudioFx.sessionId)
+
+        AudioFx.setEnabled(false)
+        assertFalse(AudioFx.isMasterEnabled)
+
+        AudioFx.setBass(2500)
+        AudioFx.setVirtualizer(-50)
+        AudioFx.setReplayGainBoostMb(1200)
+        AudioFx.setChannelBalance(5f)
+        assertEquals(1f, AudioFx.channelBalance)
+        assertFalse(AudioFx.isMasterEnabled)
+
+        AudioFx.setEnabled(true)
+        AudioFx.setChannelBalance(0f)
+        AudioFx.setReplayGainBoostMb(0)
+        assertTrue(AudioFx.isMasterEnabled)
+    }
 }

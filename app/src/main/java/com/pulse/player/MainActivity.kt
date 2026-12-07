@@ -90,7 +90,12 @@ class MainActivity : ComponentActivity() {
                         powerSaveMode = powerManager?.isPowerSaveMode == true
                     }
                 }
-                registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+                ContextCompat.registerReceiver(
+                    this@MainActivity,
+                    receiver,
+                    IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 onDispose {
                     runCatching { unregisterReceiver(receiver) }
                 }
@@ -141,13 +146,15 @@ class MainActivity : ComponentActivity() {
         requestFirstRunPermissions()
         lifecycleScope.launch(Dispatchers.IO) {
             delay(500L)
-            val hasQueue = vm.settings.queue.first().first.isNotEmpty()
-            LauncherShortcutHelper.publishDynamicShortcuts(
-                ctx = applicationContext,
-                trackCount = vm.tracks.value.size,
-                favoriteCount = vm.favoriteCount.value,
-                hasSavedQueue = hasQueue
-            )
+            runCatching {
+                val hasQueue = vm.settings.queue.first().first.isNotEmpty()
+                LauncherShortcutHelper.publishDynamicShortcuts(
+                    ctx = applicationContext,
+                    trackCount = vm.tracks.value.size,
+                    favoriteCount = vm.favoriteCount.value,
+                    hasSavedQueue = hasQueue
+                )
+            }
         }
     }
 
@@ -206,6 +213,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        vm.player.attach()
         vm.player.setUiVisible(true)
     }
 

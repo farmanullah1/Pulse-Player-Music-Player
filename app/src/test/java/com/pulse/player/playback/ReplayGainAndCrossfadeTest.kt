@@ -86,4 +86,31 @@ class ReplayGainAndCrossfadeTest {
         assertEquals(0f, empty.albumGainDb, 0.001f)
         assertTrue(ReplayGainTagReader.parseFromBytes("random audio bytes".toByteArray()).trackGainDb == 0f)
     }
+
+    @Test
+    fun nonFiniteInputs_produceFiniteClampedOutputs() {
+        val computed = ReplayGainCalculator.compute(
+            mode = ReplayGainMode.TRACK,
+            trackGainDb = Float.NaN,
+            albumGainDb = Float.POSITIVE_INFINITY,
+            preampDb = Float.NEGATIVE_INFINITY
+        )
+        assertTrue(computed.volumeScale.isFinite())
+        assertTrue(computed.appliedDb.isFinite())
+        assertEquals(1f, computed.volumeScale, 0.0001f)
+
+        listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY).forEach { badProgress ->
+            val equalPower = ReplayGainCalculator.crossfadeGains(badProgress, equalPower = true)
+            assertTrue(equalPower.outgoing.isFinite())
+            assertTrue(equalPower.incoming.isFinite())
+            assertTrue(equalPower.outgoing in 0f..1f)
+            assertTrue(equalPower.incoming in 0f..1f)
+
+            val linear = ReplayGainCalculator.crossfadeGains(badProgress, equalPower = false)
+            assertTrue(linear.outgoing.isFinite())
+            assertTrue(linear.incoming.isFinite())
+            assertTrue(linear.outgoing in 0f..1f)
+            assertTrue(linear.incoming in 0f..1f)
+        }
+    }
 }

@@ -108,5 +108,33 @@ class AudioTransitionControllerTest {
         testScheduler.advanceTimeBy(500)
         assertEquals(0.0f, controller.effectiveVolume, 0.001f)
     }
+
+    @Test
+    fun nonFiniteInputs_areSanitizedWithoutNanPropagation() = runTest {
+        var currentSinkVolume = -1f
+        val controller = AudioTransitionController(
+            scope = this,
+            clock = { testScheduler.currentTime },
+            sink = { currentSinkVolume = it }
+        )
+
+        controller.setUserVolume(Float.NaN)
+        assertEquals(1.0f, controller.userVolume, 0.001f)
+
+        controller.setReplayGainScale(Float.POSITIVE_INFINITY)
+        assertEquals(1.0f, controller.replayGainScale, 0.001f)
+
+        controller.snapTo(Float.NEGATIVE_INFINITY)
+        assertEquals(1.0f, controller.fadeMultiplier, 0.001f)
+        assertTrue(controller.effectiveVolume.isFinite())
+        assertTrue(currentSinkVolume.isFinite())
+
+        var done = false
+        controller.fadeTo(Float.NaN, 200L, TransitionReason.PlayStart) { done = true }
+        testScheduler.advanceTimeBy(300)
+        assertTrue(done)
+        assertTrue(controller.fadeMultiplier.isFinite())
+        assertTrue(controller.effectiveVolume.isFinite())
+    }
 }
 

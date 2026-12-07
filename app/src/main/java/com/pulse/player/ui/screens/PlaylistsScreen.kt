@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.db.PlaylistEntity
@@ -109,10 +111,10 @@ fun PlaylistsScreen(vm: MainViewModel) {
             item(key = "playlists_header", contentType = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Playlists",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = "${sortedPlaylists.size} Custom · ${customSmartPlaylists.size} Smart Rules",
+                        style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     UnifiedFilterBar(vm = vm, isTrackTab = false)
@@ -134,7 +136,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(genres, key = { it.genre }, contentType = { "genre_chip" }) { g ->
+                                itemsIndexed(genres, key = { idx, g -> "${idx}_${g.genre}" }, contentType = { _, _ -> "genre_chip" }) { _, g ->
                                     AssistChip(
                                         onClick = { vm.go(Screen.Detail("genre", g.genre)) },
                                         label = { Text("${g.genre} · ${g.trackCount}", maxLines = 1) },
@@ -254,7 +256,17 @@ fun PlaylistsScreen(vm: MainViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Smart Playlists & Auto-DJ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            text = "Smart Playlists & Auto-DJ",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
                         OutlinedButton(
                             onClick = { vm.openSmartPlaylistBuilder() },
                             modifier = Modifier
@@ -344,7 +356,12 @@ fun PlaylistsScreen(vm: MainViewModel) {
                         text = "My Playlists (${sortedPlaylists.size})",
                         style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
                     OutlinedButton(
                         onClick = {

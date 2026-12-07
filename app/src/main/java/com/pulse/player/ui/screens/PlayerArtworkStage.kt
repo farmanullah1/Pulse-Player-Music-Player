@@ -4,11 +4,8 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -18,10 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +64,7 @@ import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.playback.RingtoneHelper
+import com.pulse.player.playback.RingtoneResult
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.GlowArtwork
 import com.pulse.player.ui.theme.LocalReducedMotion
@@ -118,7 +119,9 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
         Modifier
     }
 
-    Box(modifier = gestureMod, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = gestureMod, contentAlignment = Alignment.Center) {
+        val stageSize = minOf(maxWidth, maxHeight).coerceIn(148.dp, 280.dp)
+        val compactArtSize = (stageSize * 0.78f).coerceIn(120.dp, 220.dp)
         Crossfade(theme, animationSpec = tween(400), label = "ptheme") { t ->
             when (t.layout) {
                 PlayerLayout.VINYL -> VinylDisc(s)
@@ -131,7 +134,7 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                         modifier = Modifier.padding(4.dp)
                     ) {
                         Box(Modifier.padding(14.dp), contentAlignment = Alignment.Center) {
-                            VinylDisc(s, modifier = Modifier.size(260.dp))
+                            VinylDisc(s, modifier = Modifier.size((stageSize - 20.dp).coerceAtLeast(136.dp)))
                         }
                     }
                 }
@@ -140,10 +143,10 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                         shape = RoundedCornerShape(artRadius),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.24f),
                         border = BorderStroke(1.dp, glowColor.copy(alpha = if (artworkGlow) 0.45f else 0.16f)),
-                        modifier = Modifier.size(276.dp)
+                        modifier = Modifier.size(stageSize)
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            modifier = Modifier.fillMaxSize().padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -155,7 +158,7 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Artwork(s.artworkUri, 124.dp, radius = artRadius, px = 384)
+                            Artwork(s.artworkUri, (stageSize * 0.45f).coerceIn(72.dp, 124.dp), radius = artRadius, px = 384)
                             Text(
                                 text = s.title.ifBlank { "Untitled Track" },
                                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
@@ -180,7 +183,7 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            Artwork(s.artworkUri, 140.dp, radius = artRadius, px = 448)
+                            Artwork(s.artworkUri, (stageSize * 0.50f).coerceIn(88.dp, 140.dp), radius = artRadius, px = 448)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(s.album.ifBlank { "Now Playing" }, style = MaterialTheme.typography.labelMedium, color = glowColor, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(s.title.ifBlank { "No track selected" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -197,29 +200,22 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                         border = BorderStroke(1.dp, glowColor.copy(alpha = if (artworkGlow) 0.5f else 0.18f))
                     ) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier.padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Artwork(s.artworkUri, 204.dp, radius = artRadius, px = 512)
+                            Artwork(s.artworkUri, (stageSize * 0.73f).coerceIn(112.dp, 204.dp), radius = artRadius, px = 512)
                             Text(s.album.ifBlank { "Pulse Music Player" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
                 PlayerLayout.WAVEFORM_STUDIO -> {
                     val reducedMotion = LocalReducedMotion.current
-                    val animPhase by if (s.isPlaying && !reducedMotion) {
-                        rememberInfiniteTransition(label = "waveform_studio_bars").animateFloat(
-                            initialValue = 0f,
-                            targetValue = 6.2831855f,
-                            animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-                            label = "phase"
-                        )
-                    } else {
-                        remember { mutableFloatStateOf(0f) }
-                    }
-                    Box(Modifier.size(284.dp), Alignment.Center) {
+                    val animPhase = rememberWaveformStudioPhase(active = s.isPlaying && !reducedMotion)
+                    val studioArtSize = (stageSize * 0.72f).coerceIn(112.dp, 210.dp)
+                    Box(Modifier.size(stageSize), Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
+                            if (size.width <= 1f || size.height <= 1f) return@Canvas
                             val count = 24
                             val slot = size.width / count
                             val barW = slot * 0.45f
@@ -235,28 +231,28 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                                 )
                             }
                         }
-                        if (artworkGlow) GlowArtwork(uri = s.artworkUri, size = 210.dp, glow = glowColor)
-                        else Artwork(s.artworkUri, 200.dp, radius = artRadius, px = 512)
+                        if (artworkGlow) GlowArtwork(uri = s.artworkUri, size = studioArtSize, glow = glowColor)
+                        else Artwork(s.artworkUri, (studioArtSize - 8.dp).coerceAtLeast(104.dp), radius = artRadius, px = 512)
                     }
                 }
-                PlayerLayout.COAST -> Box(Modifier.size(280.dp), Alignment.Center) {
+                PlayerLayout.COAST -> Box(Modifier.size(stageSize), Alignment.Center) {
                     WavesCanvas(Modifier.fillMaxSize())
-                    Artwork(s.artworkUri, 220.dp, radius = artRadius, px = 512)
+                    Artwork(s.artworkUri, compactArtSize, radius = artRadius, px = 512)
                 }
-                PlayerLayout.STARRY -> Box(Modifier.size(280.dp), Alignment.Center) {
+                PlayerLayout.STARRY -> Box(Modifier.size(stageSize), Alignment.Center) {
                     StarField(Modifier.fillMaxSize())
-                    Artwork(s.artworkUri, 220.dp, radius = artRadius, px = 512)
+                    Artwork(s.artworkUri, compactArtSize, radius = artRadius, px = 512)
                 }
-                PlayerLayout.SHEET_QUEUE -> Box(Modifier.size(280.dp), Alignment.Center) {
+                PlayerLayout.SHEET_QUEUE -> Box(Modifier.size(stageSize), Alignment.Center) {
                     MountainSunset(Modifier.fillMaxSize())
-                    Artwork(s.artworkUri, 220.dp, radius = artRadius, px = 512)
+                    Artwork(s.artworkUri, compactArtSize, radius = artRadius, px = 512)
                 }
                 else -> if (artworkGlow && coverShape == "ROUNDED") {
-                    GlowArtwork(uri = s.artworkUri, size = 280.dp, glow = glowColor)
+                    GlowArtwork(uri = s.artworkUri, size = stageSize, glow = glowColor)
                 } else {
                     Artwork(
                         uri = s.artworkUri,
-                        size = 264.dp,
+                        size = (stageSize - 16.dp).coerceAtLeast(132.dp),
                         radius = artRadius,
                         px = 512,
                         modifier = if (artworkGlow) Modifier.border(2.dp, glowColor.copy(alpha = 0.5f), RoundedCornerShape(artRadius)) else Modifier
@@ -277,6 +273,7 @@ fun SongLyricsSegment(showLyrics: Boolean, onSelect: (Boolean) -> Unit) {
     ) {
         Box(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(if (!showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent)
                 .clickable { onSelect(false) }
@@ -292,6 +289,7 @@ fun SongLyricsSegment(showLyrics: Boolean, onSelect: (Boolean) -> Unit) {
         }
         Box(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(if (showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent)
                 .clickable { onSelect(true) }
@@ -373,12 +371,16 @@ fun PlayerTopMenu(vm: MainViewModel) {
                 text = { Text("Set as Ringtone", color = MaterialTheme.colorScheme.onSurface) },
                 onClick = {
                     expanded = false
-                    val audioUri = vm.currentPlayingTrack()?.uri ?: s.artworkUri
+                    val audioUri = vm.currentPlayingTrack()?.uri
                     if (!audioUri.isNullOrBlank()) {
                         runCatching {
-                            RingtoneHelper.setRingtone(ctx, Uri.parse(audioUri), RingtoneManager.TYPE_RINGTONE)
-                        }.onSuccess { ok ->
-                            vm.snackbarMessage.value = if (ok) "Ringtone updated" else "Could not set ringtone for this file"
+                            RingtoneHelper.trySetRingtone(ctx, Uri.parse(audioUri), RingtoneManager.TYPE_RINGTONE)
+                        }.onSuccess { result ->
+                            vm.snackbarMessage.value = when (result) {
+                                RingtoneResult.Done -> "Ringtone updated"
+                                is RingtoneResult.NeedsPermission -> "Grant Modify System Settings permission, then try again"
+                                is RingtoneResult.Failed -> result.reason
+                            }
                         }.onFailure { err ->
                             ErrorDispatcher.post(ErrorCategory.STORAGE, "Unable to set ringtone", err.message ?: "Ringtone settings permission or file access failed.", err.stackTraceToString())
                             vm.snackbarMessage.value = "Unable to set ringtone"
@@ -392,7 +394,7 @@ fun PlayerTopMenu(vm: MainViewModel) {
                 text = { Text("Share Track", color = MaterialTheme.colorScheme.onSurface) },
                 onClick = {
                     expanded = false
-                    val audioUri = vm.currentPlayingTrack()?.uri ?: s.artworkUri
+                    val audioUri = vm.currentPlayingTrack()?.uri
                     if (!audioUri.isNullOrBlank()) {
                         runCatching {
                             val share = Intent(Intent.ACTION_SEND).apply {
@@ -412,4 +414,21 @@ fun PlayerTopMenu(vm: MainViewModel) {
             )
         }
     }
+}
+
+@Composable
+private fun rememberWaveformStudioPhase(active: Boolean): Float {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) {
+            val spec = tween<Float>(2200, easing = LinearEasing)
+            while (true) {
+                phase.snapTo(0f)
+                phase.animateTo(6.2831855f, spec)
+            }
+        } else {
+            phase.snapTo(0f)
+        }
+    }
+    return phase.value
 }

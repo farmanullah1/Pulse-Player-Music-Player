@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.data.settings.DeviceDspRule
 import com.pulse.player.data.settings.ReplayGainMode
@@ -76,7 +77,13 @@ internal fun AutoDspRuleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Auto-DSP Rule: ${currentDevice.name}") },
+        title = {
+            Text(
+                text = "Auto-DSP Rule: ${currentDevice.name}",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -239,7 +246,9 @@ internal fun AutoDspRuleDialog(
                         )
                     )
                 },
-                modifier = Modifier.testTag("eq_save_device_rule_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("eq_save_device_rule_button")
             ) {
                 Text("Save Rule")
             }
@@ -250,11 +259,17 @@ internal fun AutoDspRuleDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (existingRule != null) {
-                    TextButton(onClick = onClear) {
+                    TextButton(
+                        onClick = onClear,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Clear", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -283,13 +298,17 @@ internal fun SaveSoundProfileDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(profileName) },
-                enabled = profileName.isNotBlank()
+                enabled = profileName.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

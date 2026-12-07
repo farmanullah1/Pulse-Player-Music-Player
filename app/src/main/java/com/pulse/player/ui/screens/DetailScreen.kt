@@ -141,8 +141,9 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
             "playlist" -> Triple(playlistName, "${playlistTracks.size} songs · Custom playlist", playlistTracks)
             "smart_custom" -> Triple(smartDef?.name ?: "Smart Playlist", "${smartTracks.size} songs · Smart rule", smartTracks)
             "genre" -> {
-                val matches = allTracks.filter { it.genre.equals(detail.key, ignoreCase = true) }
-                Triple(detail.key, "${matches.size} songs · Genre", matches)
+                val targetGenre = detail.key.trim()
+                val matches = allTracks.filter { it.genre.trim().equals(targetGenre, ignoreCase = true) }
+                Triple(targetGenre, "${matches.size} songs · Genre", matches)
             }
             "decade" -> {
                 val decadeStart = detail.key.toIntOrNull()
@@ -150,7 +151,10 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 Triple("${detail.key}s", "${matches.size} songs · Era", matches)
             }
             "album" -> {
-                val matches = allTracks.filter { it.album.equals(detail.key, ignoreCase = true) }
+                val targetAlbum = detail.key.trim()
+                val matches = allTracks.filter {
+                    it.album.trim().ifBlank { "Unknown Album" }.equals(targetAlbum, ignoreCase = true)
+                }
                 Triple(detail.key, "${matches.size} songs · ${matches.firstOrNull()?.artist.orEmpty()}", matches)
             }
             "artist" -> {
@@ -392,7 +396,7 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 } else {
                     itemsIndexed(
                         displayList,
-                        key = { index, it -> if (isPlaylist) "${it.id}_$index" else it.id },
+                        key = { index, it -> "${it.id}_$index" },
                         contentType = { _, _ -> "track" }
                     ) { index, track ->
                         TrackRow(

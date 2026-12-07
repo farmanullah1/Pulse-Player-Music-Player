@@ -1,10 +1,7 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -16,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,8 +34,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +144,7 @@ internal fun StudioApiKeyDialog(
         confirmButton = {
             Button(
                 onClick = onSave,
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -156,7 +154,7 @@ internal fun StudioApiKeyDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
             }
         },
@@ -171,22 +169,10 @@ fun AnimatedEqualizerBars(
     bottomColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val reducedMotion = com.pulse.player.ui.theme.LocalReducedMotion.current
-    val phase by if (reducedMotion) {
-        remember { mutableFloatStateOf(0.8f) }
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "eq")
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(1200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phase"
-        )
-    }
+    val phase = rememberEqualizerPhase(enabled = !reducedMotion)
 
     Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val barCount = 12
         val totalSpacing = (barCount - 1) * 6.dp.toPx()
         val barWidth = ((size.width - totalSpacing) / barCount).coerceAtLeast(3f)
@@ -207,4 +193,23 @@ fun AnimatedEqualizerBars(
             )
         }
     }
+}
+
+@Composable
+private fun rememberEqualizerPhase(enabled: Boolean): Float {
+    val phase = remember { Animatable(0.8f) }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            while (true) {
+                phase.snapTo(0f)
+                phase.animateTo(
+                    targetValue = (2 * Math.PI).toFloat(),
+                    animationSpec = tween(1200, easing = FastOutSlowInEasing)
+                )
+            }
+        } else {
+            phase.snapTo(0.8f)
+        }
+    }
+    return phase.value
 }
