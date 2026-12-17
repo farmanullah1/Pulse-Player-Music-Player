@@ -3,6 +3,8 @@ package com.pulse.player.ui.theme
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -217,7 +219,7 @@ fun PulseTheme(
     val amoled = mode == ThemeMode.AMOLED
 
     // Resolve accent color cleanly for the active light/dark polarity
-    val rawAccent: Color = when (colorSource) {
+    val rawAccentTarget: Color = when (colorSource) {
         ColorSource.PULSE_PALETTE  -> if (dark) skin.accentDark else skin.accentLight
         ColorSource.ARTWORK_DRIVEN -> normalizeAccentForMode(artworkAccent, dark)
         ColorSource.CUSTOM_SEED    -> {
@@ -226,6 +228,11 @@ fun PulseTheme(
         }
         ColorSource.MATERIAL_YOU   -> if (dark) skin.accentDark else skin.accentLight
     }
+    val rawAccent by animateColorAsState(
+        targetValue = rawAccentTarget,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 360),
+        label = "pulseAccent"
+    )
 
     val scheme = when {
         colorSource == ColorSource.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -240,7 +247,8 @@ fun PulseTheme(
                     surfaceContainer = Color(0xFF0C0D11),
                     surfaceContainerHigh = Color(0xFF1A1A22),
                     surfaceContainerHighest = Color(0xFF22242E),
-                    outlineVariant = Color(0xFF20222C)
+                    outline = Color(0xFF343846),
+                    outlineVariant = Color(0xFF222530)
                 )
             } else {
                 dynamic
@@ -249,7 +257,11 @@ fun PulseTheme(
         else -> buildColorScheme(dark = dark, amoled = amoled, accent = rawAccent, skin = skin)
     }
 
-    val resolvedAccent = scheme.primary
+    val resolvedAccent by animateColorAsState(
+        targetValue = scheme.primary,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 360),
+        label = "pulseResolvedAccent"
+    )
 
     val tokens = when {
         amoled -> PulseTokens.Amoled.copy(
@@ -326,18 +338,34 @@ fun AppBackground(
 ) {
     val skin = LocalSkin.current
     val dark = LocalDarkTheme.current
+    val accent = LocalAccent.current
     val bgBrush = when {
         mode == ThemeMode.AMOLED -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
         !dark -> Brush.verticalGradient(skin.lightColors)
         else -> Brush.verticalGradient(
             listOf(
-                lerp(Pulse.Bg, skin.colors.firstOrNull() ?: Pulse.Bg, 0.38f),
+                lerp(Pulse.Bg, skin.colors.firstOrNull() ?: Pulse.Bg, 0.42f),
                 Pulse.Bg
             )
         )
     }
 
     Box(modifier.fillMaxSize().background(bgBrush)) {
+        if (wallpaperPath == null && mode != ThemeMode.AMOLED) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = if (dark) 0.085f else 0.06f),
+                                Color.Transparent
+                            ),
+                            radius = 1150f
+                        )
+                    )
+            )
+        }
         if (wallpaperPath != null && mode != ThemeMode.AMOLED) {
             when {
                 wallpaperPath == "preset:starry"   -> StarField(Modifier.fillMaxSize())

@@ -35,6 +35,14 @@ sealed interface MusicGenState {
     data class Error(val message: String) : MusicGenState
 }
 
+@Immutable
+sealed interface ArtworkGenState {
+    data object Idle : ArtworkGenState
+    data class Generating(val targetId: String, val label: String) : ArtworkGenState
+    data class Success(val targetId: String, val modelUsed: String, val timestamp: Long = System.currentTimeMillis()) : ArtworkGenState
+    data class Error(val targetId: String, val message: String) : ArtworkGenState
+}
+
 enum class SortField(val label: String) {
     TITLE("Title"),
     ARTIST("Artist"),

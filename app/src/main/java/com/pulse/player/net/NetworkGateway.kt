@@ -16,6 +16,25 @@ data class GeneratedMusicResult(
     val model: String
 )
 
+data class GeneratedArtworkResult(
+    val imageBytes: ByteArray,
+    val mimeType: String,
+    val model: String
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is GeneratedArtworkResult) return false
+        return imageBytes.contentEquals(other.imageBytes) && mimeType == other.mimeType && model == other.model
+    }
+
+    override fun hashCode(): Int {
+        var result = imageBytes.contentHashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + model.hashCode()
+        return result
+    }
+}
+
 /** The only application boundary for optional network-backed features. */
 interface NetworkGateway {
     suspend fun transcribeAudio(
@@ -30,6 +49,12 @@ interface NetworkGateway {
         modelName: String,
         apiKey: String
     ): Result<GeneratedMusicResult>
+
+    suspend fun generateArtwork(
+        prompt: String,
+        aspectRatio: String = "1:1",
+        apiKey: String
+    ): Result<GeneratedArtworkResult>
 }
 
 /** Used by the offline flavor and by builds where online access is disabled. */
@@ -50,4 +75,10 @@ class OfflineNetworkGateway : NetworkGateway {
         modelName: String,
         apiKey: String
     ): Result<GeneratedMusicResult> = unavailable()
+
+    override suspend fun generateArtwork(
+        prompt: String,
+        aspectRatio: String,
+        apiKey: String
+    ): Result<GeneratedArtworkResult> = unavailable()
 }

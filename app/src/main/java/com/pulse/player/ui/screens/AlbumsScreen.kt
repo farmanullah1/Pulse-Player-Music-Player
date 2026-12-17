@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -70,9 +71,15 @@ fun AlbumsScreen(vm: MainViewModel) {
     val preferredCols = LocalAlbumGridColumns.current
     val bottomPad = LocalBottomOverlayPadding.current
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Column(
-            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+            modifier = Modifier
+                .widthIn(max = 1120.dp)
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -92,13 +99,20 @@ fun AlbumsScreen(vm: MainViewModel) {
             UnifiedFilterBar(vm = vm, isTrackTab = false)
         }
 
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
             val effectiveCols = if (maxWidth >= 600.dp) (preferredCols + 2).coerceAtMost(6) else preferredCols.coerceIn(2, 4)
 
             LazyVerticalGrid(
                 state = vm.lazyGridStateFor("albums"),
                 columns = GridCells.Fixed(effectiveCols),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .widthIn(max = 1120.dp)
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPad),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)

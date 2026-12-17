@@ -9,6 +9,27 @@ import androidx.compose.ui.unit.sp
 import com.pulse.player.R
 import com.pulse.player.data.settings.FontStylePreset
 
+val SpaceGroteskFamily = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Normal),
+    Font(R.font.space_grotesk, FontWeight.Medium),
+    Font(R.font.space_grotesk, FontWeight.SemiBold),
+    Font(R.font.space_grotesk, FontWeight.Bold)
+)
+
+val FrauncesFamily = FontFamily(
+    Font(R.font.fraunces, FontWeight.Normal),
+    Font(R.font.fraunces, FontWeight.Medium),
+    Font(R.font.fraunces, FontWeight.SemiBold),
+    Font(R.font.fraunces, FontWeight.Bold)
+)
+
+val DmSansFamily = FontFamily(
+    Font(R.font.dm_sans, FontWeight.Normal),
+    Font(R.font.dm_sans, FontWeight.Medium),
+    Font(R.font.dm_sans, FontWeight.SemiBold),
+    Font(R.font.dm_sans, FontWeight.Bold)
+)
+
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
@@ -46,14 +67,19 @@ val TabularMono = TextStyle(
 
 fun pulseTypography(preset: FontStylePreset = FontStylePreset.MODERN): Typography {
     val displayFamily = when (preset) {
-        FontStylePreset.MODERN -> PlusJakartaSansFamily
-        FontStylePreset.EDITORIAL -> PlayfairDisplayFamily
+        FontStylePreset.MODERN -> SpaceGroteskFamily
+        FontStylePreset.EDITORIAL -> FrauncesFamily
         FontStylePreset.TECHNICAL -> JetBrainsMonoFamily
     }
-    val bodyFamily = InterFamily
+    val bodyFamily = when (preset) {
+        FontStylePreset.MODERN -> DmSansFamily
+        FontStylePreset.EDITORIAL -> InterFamily
+        FontStylePreset.TECHNICAL -> DmSansFamily
+    }
     val labelFamily = when (preset) {
         FontStylePreset.TECHNICAL -> JetBrainsMonoFamily
-        else -> PlusJakartaSansFamily
+        FontStylePreset.EDITORIAL -> DmSansFamily
+        FontStylePreset.MODERN -> PlusJakartaSansFamily
     }
 
     return Typography(
@@ -62,53 +88,56 @@ fun pulseTypography(preset: FontStylePreset = FontStylePreset.MODERN): Typograph
             fontWeight = FontWeight.Bold,
             fontSize = 44.sp,
             lineHeight = 50.sp,
-            letterSpacing = (-0.5).sp
+            letterSpacing = (-0.75).sp
         ),
         displayMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 36.sp,
             lineHeight = 42.sp,
-            letterSpacing = (-0.25).sp
+            letterSpacing = (-0.4).sp
         ),
         displaySmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 30.sp,
-            lineHeight = 36.sp
+            lineHeight = 36.sp,
+            letterSpacing = (-0.25).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
             lineHeight = 34.sp,
-            letterSpacing = (-0.2).sp
+            letterSpacing = (-0.3).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 30.sp,
-            letterSpacing = (-0.15).sp
+            letterSpacing = (-0.2).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 21.sp,
-            lineHeight = 27.sp
+            lineHeight = 27.sp,
+            letterSpacing = (-0.1).sp
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 20.sp,
-            lineHeight = 26.sp
+            lineHeight = 26.sp,
+            letterSpacing = (-0.1).sp
         ),
         titleMedium = TextStyle(
             fontFamily = labelFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 16.sp,
             lineHeight = 22.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.05.sp
         ),
         titleSmall = TextStyle(
             fontFamily = labelFamily,
@@ -121,43 +150,43 @@ fun pulseTypography(preset: FontStylePreset = FontStylePreset.MODERN): Typograph
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
-            lineHeight = 23.sp,
-            letterSpacing = 0.15.sp
+            lineHeight = 24.sp,
+            letterSpacing = 0.1.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
             lineHeight = 20.sp,
-            letterSpacing = 0.15.sp
+            letterSpacing = 0.12.sp
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 13.sp,
             lineHeight = 18.sp,
-            letterSpacing = 0.2.sp
+            letterSpacing = 0.15.sp
         ),
         labelLarge = TextStyle(
             fontFamily = labelFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
             lineHeight = 18.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.15.sp
         ),
         labelMedium = TextStyle(
             fontFamily = labelFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
             lineHeight = 16.sp,
-            letterSpacing = 0.3.sp
+            letterSpacing = 0.35.sp
         ),
         labelSmall = TextStyle(
             fontFamily = labelFamily,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
             lineHeight = 14.sp,
-            letterSpacing = 0.4.sp
+            letterSpacing = 0.45.sp
         )
     )
 }

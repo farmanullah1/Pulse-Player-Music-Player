@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -64,12 +65,18 @@ fun ArtistsScreen(vm: MainViewModel) {
     val artists by vm.artists.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
 
-    LazyColumn(
-        state = vm.lazyListStateFor("artists"),
+    Box(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
+        LazyColumn(
+            state = vm.lazyListStateFor("artists"),
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         item(contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -212,6 +219,7 @@ fun ArtistsScreen(vm: MainViewModel) {
                     }
                 }
             }
+        }
         }
     }
 }

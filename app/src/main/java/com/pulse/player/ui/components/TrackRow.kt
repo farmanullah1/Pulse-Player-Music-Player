@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -348,9 +349,19 @@ fun TrackRow(
                     if (swipeDirection != 0) MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                     else Color.Transparent
                 )
-                .padding(start = 16.dp, end = 16.dp + trailingExtraPadding, top = vPad, bottom = vPad),
+                .padding(start = if (current) 10.dp else 16.dp, end = 16.dp + trailingExtraPadding, top = vPad, bottom = vPad),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (current) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(Modifier.width(7.dp))
+            }
             Box(
                 modifier = if (current) {
                     Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
@@ -397,7 +408,10 @@ fun TrackRow(
                     )
                 }
                 IconButton(
-                    onClick = onMore,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onMore()
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -246,7 +247,10 @@ fun RecapScreen(vm: MainViewModel) {
         else -> "TOTAL LISTENING TIME"
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         PulseTopBar(
             title = screenTitle,
             onBack = vm::back,
@@ -264,10 +268,11 @@ fun RecapScreen(vm: MainViewModel) {
             }
         )
 
-        RecapRangeSelectorBar(
-            mode = rangeMode,
-            periodTitle = periodTitle,
-            canStepNext = canStepNext,
+        Box(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
+            RecapRangeSelectorBar(
+                mode = rangeMode,
+                periodTitle = periodTitle,
+                canStepNext = canStepNext,
             onSelectMode = { nextMode ->
                 rangeMode = nextMode
                 if (nextMode == RecapRangeMode.CUSTOM && customStart == customEnd) {
@@ -295,8 +300,9 @@ fun RecapScreen(vm: MainViewModel) {
                     }
                 }
             },
-            onOpenCustomPicker = { customPickerOpen = true }
-        )
+                onOpenCustomPicker = { customPickerOpen = true }
+            )
+        }
 
         val r = recap
         if (r == null || r.totalMs <= 0) {
@@ -353,7 +359,9 @@ fun RecapScreen(vm: MainViewModel) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .widthIn(max = 880.dp)
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

@@ -4,13 +4,23 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -145,11 +155,28 @@ fun MiniPlayer(
     val secondaryGlow = MaterialTheme.colorScheme.secondary
     val tertiaryGlow = MaterialTheme.colorScheme.tertiary
     val containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, effectiveTint, 0.14f)
-    val borderColor = if (s.trackError != null) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+    val borderBrush = if (s.trackError != null) {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.error.copy(alpha = 0.72f),
+                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+            )
+        )
     } else {
-        effectiveTint.copy(alpha = 0.30f)
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.16f),
+                effectiveTint.copy(alpha = 0.24f)
+            )
+        )
     }
+    val playInteraction = remember { MutableInteractionSource() }
+    val isPlayPressed by playInteraction.collectIsPressedAsState()
+    val playScale by animateFloatAsState(
+        targetValue = if (isPlayPressed && !reduced) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "mini_play_scale"
+    )
 
     Surface(
         modifier = modifier
@@ -197,9 +224,9 @@ fun MiniPlayer(
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(24.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp
+        border = BorderStroke(1.dp, borderBrush),
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -266,55 +293,74 @@ fun MiniPlayer(
                         .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Artwork(
-                        s.artworkUri,
-                        46.dp,
-                        Modifier.graphicsLayer { rotationZ = rot.value },
-                        radius = 23.dp,
-                        px = 128
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f).widthIn(min = 72.dp)) {
-                        Text(
-                            text = s.title.ifBlank { "Nothing playing" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (reduced) Modifier else Modifier.basicMarquee(),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (s.trackError != null) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ErrorOutline,
-                                    contentDescription = "Playback error",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
+                    AnimatedContent(
+                        targetState = s.mediaId ?: s.title,
+                        transitionSpec = {
+                            if (reduced) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                (fadeIn(tween(220)) + slideInVertically { it / 5 }) togetherWith
+                                    (fadeOut(tween(140)) + slideOutVertically { -it / 5 })
                             }
-                            Text(
-                                text = if (s.trackError != null) {
-                                    s.trackError.message
-                                } else {
-                                    s.artist.ifBlank { "Select a song to start" }
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (s.trackError != null) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                        },
+                        modifier = Modifier.weight(1f).widthIn(min = 120.dp),
+                        label = "mini_track_transition"
+                    ) { _ ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Artwork(
+                                s.artworkUri,
+                                46.dp,
+                                Modifier.graphicsLayer { rotationZ = rot.value },
+                                radius = 23.dp,
+                                px = 128
                             )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).widthIn(min = 72.dp)) {
+                                Text(
+                                    text = s.title.ifBlank { "Nothing playing" },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (reduced) Modifier else Modifier.basicMarquee(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (s.trackError != null) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ErrorOutline,
+                                            contentDescription = "Playback error",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = if (s.trackError != null) {
+                                            s.trackError.message
+                                        } else {
+                                            s.artist.ifBlank { "Select a song to start" }
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (s.trackError != null) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
 
                     if (showInlineFavorite && onToggleFavorite != null && s.mediaId != null) {
                         IconButton(
-                            onClick = onToggleFavorite,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleFavorite()
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("mini_player_favorite_button")
@@ -329,9 +375,17 @@ fun MiniPlayer(
                     }
 
                     IconButton(
-                        onClick = onToggle,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggle()
+                        },
+                        interactionSource = playInteraction,
                         modifier = Modifier
                             .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                             .testTag("mini_player_play_pause_button")
                     ) {
                         AnimatedContent(s.isPlaying, label = "pp") { p ->
@@ -346,7 +400,10 @@ fun MiniPlayer(
 
                     if (onNext != null) {
                         IconButton(
-                            onClick = onNext,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNext()
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("mini_player_next_button")

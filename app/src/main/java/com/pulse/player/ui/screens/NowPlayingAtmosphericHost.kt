@@ -1,6 +1,11 @@
 package com.pulse.player.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +41,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -221,77 +231,120 @@ fun NowPlayingPanel(vm: MainViewModel, modifier: Modifier = Modifier) {
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
-    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val isCompactHeight = maxHeight < 580.dp
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it }
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("Now Playing", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(20.dp))
-                Box(
+    val haptics = LocalHapticFeedback.current
+
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+        Row(Modifier.fillMaxSize()) {
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val isCompactHeight = maxHeight < 580.dp
+                Column(
                     Modifier
-                        .then(if (isCompactHeight) Modifier.height(180.dp) else Modifier.weight(1f))
-                        .fillMaxWidth(),
-                    Alignment.Center
-                ) { PlayerThemeHost(vm, s, artworkAccent) }
-                s.trackError?.let { err ->
-                    Spacer(Modifier.height(10.dp))
-                    PlaybackErrorBanner(
-                        error = err,
-                        onRetry = vm.player::retry,
-                        onSkip = vm.player::skip
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .let { if (isCompactHeight) it.verticalScroll(rememberScrollState()) else it }
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "Now Playing",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = s.title.ifBlank { "No track selected" },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (reducedMotion) Modifier else Modifier.basicMarquee()
-                )
-                Text(
-                    text = s.artist.ifBlank { "Unknown artist" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(16.dp))
-                SeekBar(
-                    position = vm.player.position,
-                    duration = s.durationMs,
-                    isPlaying = s.isPlaying,
-                    trackKey = s.mediaId ?: "default",
-                    bufferedMs = s.bufferedMs,
-                    enabled = s.canScrub,
-                    seekStyle = seekStyle,
-                    onSelectStyle = vm::setSeekStyle,
-                    abStartFraction = abStartFrac,
-                    abEndFraction = abEndFrac,
-                    onSeek = vm.player::seekTo
-                )
-                Spacer(Modifier.height(8.dp))
-                TransportRow(s, vm.player)
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    HeartButton(fav, { vm.toggleFavoriteCurrent() })
-                    IconButton(onClick = { vm.openQueue() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .then(if (isCompactHeight) Modifier.height(180.dp) else Modifier.weight(1f))
+                            .fillMaxWidth(),
+                        Alignment.Center
+                    ) { PlayerThemeHost(vm, s, artworkAccent) }
+                    s.trackError?.let { err ->
+                        Spacer(Modifier.height(10.dp))
+                        PlaybackErrorBanner(
+                            error = err,
+                            onRetry = vm.player::retry,
+                            onSkip = vm.player::skip
+                        )
                     }
-                    IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(16.dp))
+                    AnimatedContent(
+                        targetState = s.mediaId ?: s.title,
+                        transitionSpec = {
+                            if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            else fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        },
+                        label = "panel_title_transition"
+                    ) { _ ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = s.title.ifBlank { "No track selected" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (reducedMotion) Modifier else Modifier.basicMarquee()
+                            )
+                            Text(
+                                text = s.artist.ifBlank { "Unknown artist" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    IconButton(onClick = { vm.go(Screen.Equalizer) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(16.dp))
+                    SeekBar(
+                        position = vm.player.position,
+                        duration = s.durationMs,
+                        isPlaying = s.isPlaying,
+                        trackKey = s.mediaId ?: "default",
+                        bufferedMs = s.bufferedMs,
+                        enabled = s.canScrub,
+                        seekStyle = seekStyle,
+                        onSelectStyle = vm::setSeekStyle,
+                        abStartFraction = abStartFrac,
+                        abEndFraction = abEndFrac,
+                        onSeek = vm.player::seekTo
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TransportRow(s, vm.player)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        HeartButton(fav, {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.toggleFavoriteCurrent()
+                        })
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.openQueue()
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.openAudioControls()
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.go(Screen.Equalizer)
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }

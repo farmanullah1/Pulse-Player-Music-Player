@@ -54,27 +54,57 @@ object ArtworkOverrideStore {
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: throw IllegalStateException("Unable to decode selected cover art")
 
-            val finalBmp = scaleDownIfNeeded(decoded, MAX_DIM_PX)
-            try {
-                val dir = customArtDir(ctx)
-                val keys = listOf(safeKey(trackUri), safeKey(trackId)).distinct().filter { it.isNotBlank() }
-                for (key in keys) {
-                    val target = File(dir, "$key.jpg")
-                    val tmp = File(dir, "$key.jpg.tmp")
-                    FileOutputStream(tmp).use { out ->
-                        finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                    }
-                    if (!tmp.renameTo(target)) {
-                        tmp.copyTo(target, overwrite = true)
-                        tmp.delete()
-                    }
-                }
-            } finally {
-                if (finalBmp !== decoded) decoded.recycle()
-                finalBmp.recycle()
-            }
-            ArtworkLoader.invalidateArtwork(ctx, trackId = trackId, trackUri = trackUri)
+            saveDecodedBitmap(ctx, trackId, trackUri, decoded)
         }
+    }
+
+    suspend fun saveOverrideBytes(
+        ctx: Context,
+        trackId: String,
+        trackUri: String,
+        imageBytes: ByteArray
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(imageBytes.isNotEmpty()) { "Generated artwork image is empty" }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIM_PX, MAX_DIM_PX)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, decodeOpts)
+                ?: throw IllegalStateException("Unable to decode generated cover art")
+            saveDecodedBitmap(ctx, trackId, trackUri, decoded)
+        }
+    }
+
+    private fun saveDecodedBitmap(
+        ctx: Context,
+        trackId: String,
+        trackUri: String,
+        decoded: Bitmap
+    ) {
+        val finalBmp = scaleDownIfNeeded(decoded, MAX_DIM_PX)
+        try {
+            val dir = customArtDir(ctx)
+            val keys = listOf(safeKey(trackUri), safeKey(trackId)).distinct().filter { it.isNotBlank() }
+            for (key in keys) {
+                val target = File(dir, "$key.jpg")
+                val tmp = File(dir, "$key.jpg.tmp")
+                FileOutputStream(tmp).use { out ->
+                    finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            }
+        } finally {
+            if (finalBmp !== decoded) decoded.recycle()
+            finalBmp.recycle()
+        }
+        ArtworkLoader.invalidateArtwork(ctx, trackId = trackId, trackUri = trackUri)
     }
 
     suspend fun clearOverride(

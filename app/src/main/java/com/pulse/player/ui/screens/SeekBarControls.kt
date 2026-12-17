@@ -2,7 +2,10 @@ package com.pulse.player.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -451,6 +455,7 @@ fun SeekBar(
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val next = when (currentStyle) {
                                     SeekStyle.WAVEFORM -> SeekStyle.WAVY
                                     SeekStyle.WAVY -> SeekStyle.LINEAR
@@ -463,11 +468,10 @@ fun SeekBar(
                             .testTag("seek_style_toggle"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
                         ) {
                             Text(
                                 text = when (currentStyle) {
@@ -477,7 +481,8 @@ fun SeekBar(
                                 },
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -504,13 +509,25 @@ fun SeekBar(
 
 @Composable
 fun TransportRow(s: PlaybackUiState, p: PlayerController) {
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
+    val playInteraction = remember { MutableInteractionSource() }
+    val isPlayPressed by playInteraction.collectIsPressedAsState()
+    val playScale by animateFloatAsState(
+        targetValue = if (isPlayPressed && !reducedMotion) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "transport_play_scale"
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
-            onClick = p::toggleShuffle,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                p.toggleShuffle()
+            },
             modifier = Modifier
                 .size(48.dp)
                 .testTag("transport_shuffle_button")
@@ -522,7 +539,13 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 tint = if (s.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = p::previous, modifier = Modifier.size(56.dp)) {
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                p.previous()
+            },
+            modifier = Modifier.size(56.dp)
+        ) {
             Icon(
                 imageVector = Icons.Rounded.SkipPrevious,
                 contentDescription = "Previous",
@@ -531,9 +554,17 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
             )
         }
         FilledIconButton(
-            onClick = p::togglePlay,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                p.togglePlay()
+            },
+            interactionSource = playInteraction,
             modifier = Modifier
                 .size(76.dp)
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                }
                 .testTag("transport_play_pause_button")
                 .semantics { stateDescription = if (s.isPlaying) "Playing" else "Paused" },
             colors = IconButtonDefaults.filledIconButtonColors(
@@ -541,7 +572,6 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
-            val reducedMotion = LocalReducedMotion.current
             AnimatedContent(
                 targetState = s.isPlaying,
                 transitionSpec = {
@@ -560,7 +590,13 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 )
             }
         }
-        IconButton(onClick = p::next, modifier = Modifier.size(56.dp)) {
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                p.next()
+            },
+            modifier = Modifier.size(56.dp)
+        ) {
             Icon(
                 imageVector = Icons.Rounded.SkipNext,
                 contentDescription = "Next",
@@ -569,7 +605,10 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
             )
         }
         IconButton(
-            onClick = p::cycleRepeat,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                p.cycleRepeat()
+            },
             modifier = Modifier
                 .size(48.dp)
                 .testTag("transport_repeat_button")

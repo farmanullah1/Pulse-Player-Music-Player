@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -82,9 +83,13 @@ fun SearchScreen(vm: MainViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Row(
                 modifier = Modifier
+                    .widthIn(max = 920.dp)
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -149,6 +154,7 @@ fun SearchScreen(vm: MainViewModel) {
             // Scope filter chips + Sort trigger with live match counts
             Row(
                 modifier = Modifier
+                    .widthIn(max = 920.dp)
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -216,6 +222,7 @@ fun SearchScreen(vm: MainViewModel) {
                 LazyColumn(
                     state = vm.lazyListStateFor("search"),
                     modifier = Modifier
+                        .widthIn(max = 920.dp)
                         .fillMaxSize()
                         .imePadding(),
                     contentPadding = PaddingValues(
@@ -298,6 +305,7 @@ fun SearchScreen(vm: MainViewModel) {
                 onClose = { vm.clearSelect() },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = 600.dp)
                     .padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
             )
         }

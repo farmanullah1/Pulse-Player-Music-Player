@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,15 +64,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.BuildConfig
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.scan.ArtworkOverrideStore
 import com.pulse.player.playback.Track
+import com.pulse.player.ui.viewmodel.ArtworkGenState
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.widget.WidgetStateStore
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +97,8 @@ fun TagEditorSheet(
         mutableStateOf(ArtworkOverrideStore.hasOverride(ctx, track.id, track.uri))
     }
     val pendingWriteReq by vm.pendingAudioWriteRequest.collectAsStateWithLifecycle()
+    val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
+    val artworkGenState by vm.artworkGenState.collectAsStateWithLifecycle()
 
     val writePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -243,6 +247,57 @@ fun TagEditorSheet(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
+                }
+                if (BuildConfig.NETWORK_FEATURES_INCLUDED && !offlineOnlyMode) {
+                    val isGeneratingArt = (artworkGenState as? ArtworkGenState.Generating)?.targetId == track.id
+                    val artError = (artworkGenState as? ArtworkGenState.Error)?.takeIf { it.targetId == track.id }
+                    OutlinedButton(
+                        onClick = {
+                            vm.generateTrackCoverArt(
+                                track = track.copy(
+                                    title = title.ifBlank { track.title },
+                                    artist = artist,
+                                    album = album,
+                                    genre = genre
+                                )
+                            ) { ok ->
+                                if (ok) {
+                                    hasCustomArt = true
+                                    vm.snackbarMessage.value = "Nano Banana cover art applied"
+                                } else {
+                                    vm.snackbarMessage.value =
+                                        (vm.artworkGenState.value as? ArtworkGenState.Error)?.message
+                                            ?: "Cover art generation failed"
+                                }
+                            }
+                        },
+                        enabled = !isGeneratingArt,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("tag_editor_ai_cover_art_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (isGeneratingArt) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isGeneratingArt) "Generating Cover Art…" else "Generate Cover Art (Nano Banana)")
+                    }
+                    if (artError != null) {
+                        Text(
+                            text = "${artError.message} Check your API key in Settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
                 }
                 if (hasCustomArt) {
                     OutlinedButton(

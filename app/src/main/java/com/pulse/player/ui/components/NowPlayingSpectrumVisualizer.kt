@@ -1,7 +1,9 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +38,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -95,13 +99,20 @@ fun NowPlayingSpectrumVisualizer(
         powerSaveMode = powerSaveMode
     )
 
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(14.dp)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f))
-            .clickable(onClick = onToggleEnabled)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.62f))
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape)
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleEnabled()
+            }
             .semantics {
                 contentDescription = when {
                     !enabled -> "Live audio spectrum visualizer paused. Tap to show."
@@ -308,9 +319,13 @@ fun NowPlayingSpectrumVisualizer(
 
                 if (onCycleStyle != null) {
                     Surface(
-                        onClick = onCycleStyle,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCycleStyle()
+                        },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.90f),
+                        border = BorderStroke(0.75.dp, primaryColor.copy(alpha = 0.30f)),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("spectrum_style_cycle_button")

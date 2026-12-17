@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -101,10 +102,15 @@ fun PlaylistsScreen(vm: MainViewModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         LazyColumn(
             state = vm.lazyListStateFor("playlists"),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad + 88.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {

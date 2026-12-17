@@ -4,6 +4,7 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -54,7 +55,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,7 +161,7 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                             Artwork(s.artworkUri, (stageSize * 0.45f).coerceIn(72.dp, 124.dp), radius = artRadius, px = 384)
                             Text(
                                 text = s.title.ifBlank { "Untitled Track" },
-                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
@@ -265,42 +265,61 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
 
 @Composable
 fun SongLyricsSegment(showLyrics: Boolean, onSelect: (Boolean) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val reduced = LocalReducedMotion.current
+    val songBg by animateColorAsState(
+        targetValue = if (!showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(if (reduced) 0 else 200),
+        label = "song_tab_bg"
+    )
+    val lyricsBg by animateColorAsState(
+        targetValue = if (showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(if (reduced) 0 else 200),
+        label = "lyrics_tab_bg"
+    )
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
             .padding(4.dp)
     ) {
         Box(
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (!showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent)
-                .clickable { onSelect(false) }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(20.dp))
+                .background(songBg)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(false)
+                }
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 "Song",
                 fontWeight = FontWeight.Bold,
                 color = if (!showLyrics) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.labelLarge
             )
         }
         Box(
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (showLyrics) MaterialTheme.colorScheme.primary else Color.Transparent)
-                .clickable { onSelect(true) }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(20.dp))
+                .background(lyricsBg)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(true)
+                }
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 "Lyrics",
                 fontWeight = FontWeight.Bold,
                 color = if (showLyrics) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.labelLarge
             )
         }
     }

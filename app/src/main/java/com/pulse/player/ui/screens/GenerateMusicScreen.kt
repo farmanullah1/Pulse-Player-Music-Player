@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -32,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.viewmodel.ArtworkGenState
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.MusicGenState
 
@@ -41,6 +44,7 @@ fun GenerateMusicScreen(vm: MainViewModel) {
     BackHandler { vm.back() }
 
     val genState by vm.musicGenState.collectAsStateWithLifecycle()
+    val artworkGenState by vm.artworkGenState.collectAsStateWithLifecycle()
     val allTracks by vm.tracks.collectAsStateWithLifecycle()
     val aiTracks = remember(allTracks) {
         allTracks.filter { it.artist.contains("Lyria", ignoreCase = true) || it.album.contains("AI Generated", ignoreCase = true) }
@@ -65,11 +69,12 @@ fun GenerateMusicScreen(vm: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Transparent)
+            .background(Color.Transparent),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PulseTopBar(
             title = "Music Studio",
-            subtitle = "Compose original instrumentals from a prompt",
+            subtitle = "Compose original tracks & Nano Banana cover art",
             onBack = { vm.back() },
             backTestTag = "gen_music_back_button",
             actions = {
@@ -90,11 +95,19 @@ fun GenerateMusicScreen(vm: MainViewModel) {
 
         LazyColumn(
             modifier = Modifier
+                .widthIn(max = 880.dp)
                 .fillMaxSize()
                 .imePadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                StudioHeroBannerCard(
+                    title = "Lyria & Nano Banana Studio",
+                    subtitle = "Compose bespoke audio ideas paired with matching studio cover artwork"
+                )
+            }
+
             item {
                 MusicLengthSelectorCard(
                     selectedModel = selectedModel,
@@ -133,8 +146,19 @@ fun GenerateMusicScreen(vm: MainViewModel) {
                 }
                 is MusicGenState.Success -> {
                     item {
+                        val generatingArt = artworkGenState is ArtworkGenState.Generating &&
+                            (artworkGenState as ArtworkGenState.Generating).targetId == s.track.id
                         MusicGenerationSuccessCard(
                             state = s,
+                            generatingCoverArt = generatingArt,
+                            onGenerateCoverArt = {
+                                vm.generateTrackCoverArt(
+                                    track = s.track,
+                                    customPrompt = "Square album cover artwork inspired by: ${s.result.prompt}. Atmospheric hi-fi editorial visual, dark obsidian and luminous studio lighting, no text."
+                                ) { ok ->
+                                    vm.snackbarMessage.value = if (ok) "Cover art generated" else "Cover art generation failed"
+                                }
+                            },
                             onPlay = { vm.playQueue(listOf(s.track), 0) },
                             onAddToPlaylist = { vm.openAddToPlaylist(s.track) },
                             onShareError = { vm.snackbarMessage.value = it }

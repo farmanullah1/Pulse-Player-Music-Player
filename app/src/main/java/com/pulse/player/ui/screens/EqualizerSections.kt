@@ -2,11 +2,13 @@ package com.pulse.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,11 +54,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulse.player.R
 import com.pulse.player.data.settings.DeviceDspRule
 import com.pulse.player.data.settings.SoundProfile
 import com.pulse.player.playback.AudioFx
@@ -84,47 +89,73 @@ internal fun ActiveOutputDeviceCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         shape = RoundedCornerShape(20.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
         ) {
+            Image(
+                painter = painterResource(R.drawable.img_equalizer_stage_1797419496302),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(0.24f)
+            )
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                            )
+                        )
+                    )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(deviceIcon, currentDevice.typeLabel, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(currentDevice.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    text = buildString {
-                        append(currentDevice.typeLabel)
-                        append(" · ")
-                        append(linkedProfile?.let { "Linked: ${it.name}" } ?: "No linked profile")
-                        activeRule?.crossfadeSecOverride?.let { append(" · CF ${it}s") }
-                        activeRule?.replayGainModeOverride?.let { append(" · ${it.label} RG") }
-                        activeRule?.monoModeOverride?.let { append(if (it) " · Mono" else " · Stereo") }
-                        activeRule?.channelBalanceOverride?.let { append(" · Bal ${formatBalanceShort(it)}") }
-                        if (appliedReplayGainDb != 0f) append(" · RG %+.1f dB".format(appliedReplayGainDb))
-                    },
-                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            FilledTonalButton(
-                onClick = onConfigure,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("eq_link_device_button")
-            ) {
-                Text(if (activeRule != null || linkedProfile != null) "Configure" else "Link Rule", style = MaterialTheme.typography.labelMedium)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(deviceIcon, currentDevice.typeLabel, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(currentDevice.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = buildString {
+                            append(currentDevice.typeLabel)
+                            append(" · ")
+                            append(linkedProfile?.let { "Linked: ${it.name}" } ?: "No linked profile")
+                            activeRule?.crossfadeSecOverride?.let { append(" · CF ${it}s") }
+                            activeRule?.replayGainModeOverride?.let { append(" · ${it.label} RG") }
+                            activeRule?.monoModeOverride?.let { append(if (it) " · Mono" else " · Stereo") }
+                            activeRule?.channelBalanceOverride?.let { append(" · Bal ${formatBalanceShort(it)}") }
+                            if (appliedReplayGainDb != 0f) append(" · RG %+.1f dB".format(appliedReplayGainDb))
+                        },
+                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onConfigure,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("eq_link_device_button")
+                ) {
+                    Text(if (activeRule != null || linkedProfile != null) "Configure" else "Link Rule", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

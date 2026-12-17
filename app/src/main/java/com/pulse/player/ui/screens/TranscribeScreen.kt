@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Key
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -49,7 +51,8 @@ fun TranscribeScreen(vm: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Transparent)
+            .background(Color.Transparent),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PulseTopBar(
             title = "Audio & Lyrics Transcribe",
@@ -74,11 +77,19 @@ fun TranscribeScreen(vm: MainViewModel) {
 
         LazyColumn(
             modifier = Modifier
+                .widthIn(max = 880.dp)
                 .fillMaxSize()
                 .imePadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                StudioHeroBannerCard(
+                    title = "Audio & Lyrics Studio",
+                    subtitle = "Extract clean or timestamped LRC lyrics from local tracks"
+                )
+            }
+
             item { TranscribeIntroCard(onPickTrack = { showTrackPicker = true }) }
 
             item {

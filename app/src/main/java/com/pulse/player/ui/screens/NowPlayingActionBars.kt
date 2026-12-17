@@ -1,5 +1,7 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +83,7 @@ internal fun NowPlayingStatusBadges(
             onClick = vm::openOutputRouteSheet,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
             modifier = Modifier
                 .heightIn(min = 32.dp)
                 .testTag("now_playing_output_route_chip")
@@ -97,7 +104,12 @@ internal fun NowPlayingStatusBadges(
             )
         }
         if (s.appliedReplayGainDb != 0f) {
-            Surface(onClick = { vm.go(Screen.Equalizer) }, shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Surface(
+                onClick = { vm.go(Screen.Equalizer) },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+            ) {
                 Text(
                     text = "RG %+.1f dB".format(s.appliedReplayGainDb),
                     style = MaterialTheme.typography.labelSmall.merge(TabularMono),
@@ -108,7 +120,12 @@ internal fun NowPlayingStatusBadges(
             }
         }
         if (audioEffectsActive) {
-            Surface(onClick = vm::openAudioControls, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(
+                onClick = vm::openAudioControls,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            ) {
                 Text(
                     text = buildList {
                         if (s.speed != 1f) add("%.2fx".format(s.speed))
@@ -123,7 +140,12 @@ internal fun NowPlayingStatusBadges(
             }
         }
         if (sleepVisible) {
-            Surface(onClick = vm::openSleepSheet, shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+            Surface(
+                onClick = vm::openSleepSheet,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            ) {
                 Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Bedtime, "Sleep timer active", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                     Text(if (s.sleepEndOfTrack) "End of track" else formatTime(s.sleepRemainingMs), style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -144,32 +166,82 @@ internal fun NowPlayingQuickActionsRow(
     hiddenElements: Set<String>,
     onToggleLyrics: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val quickActions = remember(customButtonOrder, hiddenElements) {
         val supported = listOf("Favorite", "Sleep Timer", "Add to Playlist", "Queue", "Equalizer", "Lyrics", "Speed / Pitch")
         val ordered = customButtonOrder.filter { it in supported }
         val base = if (ordered.isNotEmpty()) ordered else listOf("Favorite", "Sleep Timer", "Add to Playlist", "Queue", "Equalizer")
         base.filter { action -> !(action == "Favorite" && "favorite_heart" in hiddenElements) }
     }
+    val sleepActive = s.sleepRemainingMs > 0 || s.sleepEndOfTrack
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         quickActions.forEach { action ->
             when (action) {
-                "Favorite" -> HeartButton(on = fav, onToggle = { vm.toggleFavoriteCurrent() })
-                "Sleep Timer" -> IconButton(onClick = { vm.openSleepSheet() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (s.sleepRemainingMs > 0 || s.sleepEndOfTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                "Favorite" -> HeartButton(on = fav, onToggle = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    vm.toggleFavoriteCurrent()
+                })
+                "Sleep Timer" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.openSleepSheet()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (sleepActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+                ) {
+                    Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                "Add to Playlist" -> IconButton(onClick = { vm.openAddToPlaylist() }, modifier = Modifier.size(48.dp)) {
+                "Add to Playlist" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.openAddToPlaylist()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist", tint = MaterialTheme.colorScheme.onSurface)
                 }
-                "Queue" -> IconButton(onClick = { vm.openQueue() }, modifier = Modifier.size(48.dp)) {
+                "Queue" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.openQueue()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = MaterialTheme.colorScheme.onSurface)
                 }
-                "Equalizer" -> IconButton(onClick = { vm.go(Screen.Equalizer) }, modifier = Modifier.size(48.dp)) {
+                "Equalizer" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.go(Screen.Equalizer)
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(Icons.Rounded.Equalizer, "Equalizer", tint = MaterialTheme.colorScheme.onSurface)
                 }
-                "Lyrics" -> IconButton(onClick = onToggleLyrics, modifier = Modifier.size(48.dp)) {
+                "Lyrics" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleLyrics()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (showLyrics) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+                ) {
                     Icon(Icons.Rounded.Lyrics, "Toggle lyrics", tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                "Speed / Pitch" -> IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
+                "Speed / Pitch" -> IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.openAudioControls()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (audioEffectsActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+                ) {
                     Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }

@@ -31,20 +31,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.BuildConfig
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.settings.ThemeMode
@@ -79,6 +87,7 @@ import com.pulse.player.ui.theme.Skins
 import com.pulse.player.ui.themes.MountainSunset
 import com.pulse.player.ui.themes.StarField
 import com.pulse.player.ui.themes.WavesCanvas
+import com.pulse.player.ui.viewmodel.ArtworkGenState
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,7 +105,11 @@ fun SkinThemeScreen(vm: MainViewModel) {
     val cornerRadiusDp by vm.cornerRadiusDp.collectAsStateWithLifecycle()
     val fontStyle by vm.fontStyle.collectAsStateWithLifecycle()
     val playerState by vm.player.state.collectAsStateWithLifecycle()
+    val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
+    val artworkGenState by vm.artworkGenState.collectAsStateWithLifecycle()
     var previewExpanded by remember { mutableStateOf(true) }
+    var aiWallpaperDialogOpen by remember { mutableStateOf(false) }
+    var aiWallpaperPrompt by remember { mutableStateOf("") }
     val isDark = LocalDarkTheme.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -147,11 +160,15 @@ fun SkinThemeScreen(vm: MainViewModel) {
     val darkSkins = Skins.filter { !it.isDaylight }
     val bottomInset = LocalBottomOverlayPadding.current
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         PulseTopBar(title = "Skin & Wallpaper", onBack = vm::back)
 
         Card(
             modifier = Modifier
+                .widthIn(max = 880.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .testTag("skin_live_preview_card"),
@@ -227,7 +244,9 @@ fun SkinThemeScreen(vm: MainViewModel) {
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .widthIn(max = 880.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
@@ -326,7 +345,7 @@ fun SkinThemeScreen(vm: MainViewModel) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(88.dp)
+                        .heightIn(min = 80.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -337,7 +356,7 @@ fun SkinThemeScreen(vm: MainViewModel) {
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -357,8 +376,160 @@ fun SkinThemeScreen(vm: MainViewModel) {
                         }
                     }
                 }
+                if (BuildConfig.NETWORK_FEATURES_INCLUDED && !offlineOnlyMode) {
+                    val isGeneratingWallpaper = (artworkGenState as? ArtworkGenState.Generating)?.targetId == "studio_wallpaper"
+                    Spacer(Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 80.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(enabled = !isGeneratingWallpaper) {
+                                vm.resetArtworkGenState()
+                                aiWallpaperDialogOpen = true
+                            }
+                            .testTag("skin_ai_wallpaper_button"),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isGeneratingWallpaper) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.AutoAwesome,
+                                        contentDescription = "Generate wallpaper with Nano Banana",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (isGeneratingWallpaper) "Generating Nano Banana Wallpaper…" else "Generate with Nano Banana",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Create a bespoke vertical backdrop styled for Pulse Studio",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (aiWallpaperDialogOpen) {
+        val isGenerating = (artworkGenState as? ArtworkGenState.Generating)?.targetId == "studio_wallpaper"
+        val errorMsg = (artworkGenState as? ArtworkGenState.Error)?.takeIf { it.targetId == "studio_wallpaper" }?.message
+        val wallpaperPresets = listOf(
+            "Obsidian & liquid amber soundwaves",
+            "Midnight vinyl bokeh lights",
+            "Minimalist aurora studio glass"
+        )
+        AlertDialog(
+            onDismissRequest = { if (!isGenerating) aiWallpaperDialogOpen = false },
+            title = { Text("Nano Banana Wallpaper", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Describe the mood, palette, or texture for your player backdrop.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = aiWallpaperPrompt,
+                        onValueChange = { aiWallpaperPrompt = it },
+                        label = { Text("Wallpaper Prompt") },
+                        placeholder = { Text("e.g. Obsidian & liquid amber soundwaves") },
+                        singleLine = false,
+                        maxLines = 3,
+                        enabled = !isGenerating,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("skin_ai_wallpaper_prompt_input")
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        wallpaperPresets.forEach { preset ->
+                            FilterChip(
+                                selected = aiWallpaperPrompt == preset,
+                                onClick = { if (!isGenerating) aiWallpaperPrompt = preset },
+                                label = { Text(preset, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+                    if (errorMsg != null) {
+                        Text(
+                            text = errorMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.generateStudioWallpaper(aiWallpaperPrompt) { ok ->
+                            if (ok) {
+                                vm.snackbarMessage.value = "Nano Banana wallpaper applied"
+                                aiWallpaperDialogOpen = false
+                            }
+                        }
+                    },
+                    enabled = !isGenerating && aiWallpaperPrompt.isNotBlank(),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("skin_ai_wallpaper_generate_confirm")
+                ) {
+                    if (isGenerating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Generating…")
+                    } else {
+                        Text("Generate")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { aiWallpaperDialogOpen = false },
+                    enabled = !isGenerating,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

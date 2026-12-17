@@ -588,11 +588,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val searchScopeCounts: StateFlow<Map<SearchScope, Int>> = c.search.searchScopeCounts
     val transcriptionState: MutableStateFlow<TranscriptionState> = c.aiLab.transcriptionState
     val musicGenState: MutableStateFlow<MusicGenState> = c.aiLab.musicGenState
+    val artworkGenState: MutableStateFlow<ArtworkGenState> = c.aiLab.artworkGenState
     fun resetTranscriptionState() = c.aiLab.resetTranscriptionState()
     fun resetMusicGenState() = c.aiLab.resetMusicGenState()
+    fun resetArtworkGenState() = c.aiLab.resetArtworkGenState()
     fun setGeminiApiKey(key: String) = viewModelScope.launch { settings.setGeminiApiKey(key) }
     fun transcribeTrack(track: Track, customPrompt: String? = null) = c.aiLab.transcribeTrack(track, customPrompt)
     fun generateMusic(prompt: String, model: String = "lyria-3-clip-preview") = c.aiLab.generateMusic(prompt, model)
+    fun generateTrackCoverArt(track: Track, customPrompt: String? = null, onDone: (Boolean) -> Unit = {}) =
+        c.aiLab.generateTrackCoverArt(track, customPrompt, onDone)
+    fun generateStudioWallpaper(prompt: String, onDone: (Boolean) -> Unit = {}) =
+        c.aiLab.generateStudioWallpaper(prompt, onDone)
 
     init {
         c.settingsState.bindPlaybackAndArtwork()

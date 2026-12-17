@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,7 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PillButton
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.UnifiedFilterBar
+import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.components.resolveTrackSwipeConfig
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -86,12 +88,20 @@ fun SongsScreen(vm: MainViewModel) {
     val displayTracks = if (showMissing) missingTracks else tracks
     val alphabetIndex = if (showMissing) missingAlphabetIndex else songsAlphabetIndex
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(bottom = if (selectMode) bottomPad + 80.dp else bottomPad)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .fillMaxSize()
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(bottom = if (selectMode) bottomPad + 80.dp else bottomPad)
+            ) {
             item(contentType = "header") {
                 Column(
                     modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
@@ -221,6 +231,7 @@ fun SongsScreen(vm: MainViewModel) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScale()
                                 .testTag("songs_shuffle_button"),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
@@ -328,8 +339,10 @@ fun SongsScreen(vm: MainViewModel) {
                 onClose = { vm.clearSelect() },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = 600.dp)
                     .padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
             )
+        }
         }
     }
 }

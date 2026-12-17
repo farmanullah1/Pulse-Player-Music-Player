@@ -8,11 +8,13 @@ import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.data.db.TrackWithFav
+import com.pulse.player.data.scan.ArtworkOverrideStore
 import com.pulse.player.data.scan.norm
 import com.pulse.player.data.settings.SettingsStore
 import com.pulse.player.net.NetworkGateway
 import com.pulse.player.playback.Track
 import com.pulse.player.playback.toTrack
+import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Calendar
 
 class AiLabCoordinator(
@@ -31,6 +34,7 @@ class AiLabCoordinator(
 ) {
     val transcriptionState = MutableStateFlow<TranscriptionState>(TranscriptionState.Idle)
     val musicGenState = MutableStateFlow<MusicGenState>(MusicGenState.Idle)
+    val artworkGenState = MutableStateFlow<ArtworkGenState>(ArtworkGenState.Idle)
 
     fun resetTranscriptionState() {
         transcriptionState.value = TranscriptionState.Idle
@@ -38,6 +42,10 @@ class AiLabCoordinator(
 
     fun resetMusicGenState() {
         musicGenState.value = MusicGenState.Idle
+    }
+
+    fun resetArtworkGenState() {
+        artworkGenState.value = ArtworkGenState.Idle
     }
 
     fun transcribeTrack(track: Track, customPrompt: String? = null) = scope.launch {
@@ -129,6 +137,92 @@ class AiLabCoordinator(
             val err = ex?.message ?: "Music generation failed"
             musicGenState.value = MusicGenState.Error(err)
             ErrorDispatcher.post(ErrorCategory.NETWORK, "Music Generation Failed", err, ex?.stackTraceToString())
+        }
+    }
+
+    fun generateTrackCoverArt(
+        track: Track,
+        customPrompt: String? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) = scope.launch {
+        artworkGenState.value = ArtworkGenState.Generating(track.id, "Designing cover art for '${track.title}'…")
+        val apiKey = settings.effectiveGeminiApiKey()
+        val prompt = customPrompt?.trim()?.takeIf { it.isNotBlank() } ?: buildString {
+            append("Square album cover artwork for the song '${track.title}'")
+            if (track.artist.isNotBlank() && !track.artist.contains("Unknown", ignoreCase = true)) {
+                append(" by ${track.artist}")
+            }
+            if (track.album.isNotBlank() && !track.album.contains("Unknown", ignoreCase = true)) {
+                append(", album '${track.album}'")
+            }
+            if (track.genre.isNotBlank()) {
+                append(", ${track.genre} mood")
+            }
+            append(". High-craft studio editorial cover art, rich lighting and depth, no text, no typography, no words.")
+        }
+        val res = networkGateway.generateArtwork(prompt = prompt, aspectRatio = "1:1", apiKey = apiKey)
+        if (res.isSuccess) {
+            val generated = res.getOrThrow()
+            val saved = ArtworkOverrideStore.saveOverrideBytes(app, track.id, track.uri, generated.imageBytes)
+            if (saved.isSuccess) {
+                WidgetStateStore.refreshCurrentArtwork(app, scope)
+                artworkGenState.value = ArtworkGenState.Success(track.id, generated.model)
+                onDone(true)
+            } else {
+                val err = saved.exceptionOrNull()?.message ?: "Could not save generated cover art"
+                artworkGenState.value = ArtworkGenState.Error(track.id, err)
+                ErrorDispatcher.post(ErrorCategory.STORAGE, "Cover Art Save Failed", err)
+                onDone(false)
+            }
+        } else {
+            val ex = res.exceptionOrNull()
+            val err = ex?.message ?: "Cover art generation failed"
+            artworkGenState.value = ArtworkGenState.Error(track.id, err)
+            ErrorDispatcher.post(ErrorCategory.NETWORK, "Cover Art Generation Failed", err, ex?.stackTraceToString())
+            onDone(false)
+        }
+    }
+
+    fun generateStudioWallpaper(
+        prompt: String,
+        onDone: (Boolean) -> Unit = {}
+    ) = scope.launch {
+        val targetId = "studio_wallpaper"
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isBlank()) {
+            artworkGenState.value = ArtworkGenState.Error(targetId, "Describe a wallpaper style before generating.")
+            onDone(false)
+            return@launch
+        }
+        artworkGenState.value = ArtworkGenState.Generating(targetId, "Crafting Nano Banana studio wallpaper…")
+        val apiKey = settings.effectiveGeminiApiKey()
+        val styledPrompt = "$cleanPrompt. Atmospheric mobile music player wallpaper background, dark obsidian and luminous studio accents, smooth vignette for high UI readability, no text, no letters."
+        val res = networkGateway.generateArtwork(prompt = styledPrompt, aspectRatio = "9:16", apiKey = apiKey)
+        if (res.isSuccess) {
+            val generated = res.getOrThrow()
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = File(app.filesDir, "wallpaper_ai_${System.currentTimeMillis()}.png")
+                    FileOutputStream(out).use { it.write(generated.imageBytes) }
+                    out.absolutePath
+                }
+            }
+            savedPath.onSuccess { path ->
+                settings.setWallpaper(path)
+                artworkGenState.value = ArtworkGenState.Success(targetId, generated.model)
+                onDone(true)
+            }.onFailure { err ->
+                val msg = err.message ?: "Failed to save studio wallpaper"
+                artworkGenState.value = ArtworkGenState.Error(targetId, msg)
+                ErrorDispatcher.post(ErrorCategory.STORAGE, "Wallpaper Save Failed", msg, err.stackTraceToString())
+                onDone(false)
+            }
+        } else {
+            val ex = res.exceptionOrNull()
+            val err = ex?.message ?: "Wallpaper generation failed"
+            artworkGenState.value = ArtworkGenState.Error(targetId, err)
+            ErrorDispatcher.post(ErrorCategory.NETWORK, "Wallpaper Generation Failed", err, ex?.stackTraceToString())
+            onDone(false)
         }
     }
 }

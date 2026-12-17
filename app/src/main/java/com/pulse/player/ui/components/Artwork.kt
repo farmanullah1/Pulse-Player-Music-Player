@@ -3,13 +3,11 @@ package com.pulse.player.ui.components
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -22,11 +20,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.R
 import com.pulse.player.data.scan.ArtworkLoader
-import com.pulse.player.ui.theme.Pulse
 
 @Composable
 fun Artwork(
@@ -49,10 +48,12 @@ fun Artwork(
             value = ArtworkLoader.load(ctx, uri, px)
         }
     }
+    val shape = RoundedCornerShape(radius)
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(radius)),
+            .clip(shape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape),
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
@@ -64,19 +65,24 @@ fun Artwork(
                 contentScale = ContentScale.Crop
             )
         } else {
+            Image(
+                painter = painterResource(R.drawable.img_artwork_fallback_1797418238949),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(size * 0.45f)
-                )
-            }
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.18f)
+                            )
+                        )
+                    )
+            )
         }
     }
 }

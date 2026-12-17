@@ -3,6 +3,7 @@ package com.pulse.player.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -221,11 +222,11 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         if (reducedMotion) {
                                             fadeIn(tween(120)) togetherWith fadeOut(tween(100))
                                         } else if (navForward) {
-                                            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 6 })
-                                                .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
+                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 6 })
+                                                .togetherWith(fadeOut(tween(190, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { -it / 12 })
                                         } else {
-                                            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 6 })
-                                                .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 12 })
+                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 })
+                                                .togetherWith(fadeOut(tween(190, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 12 })
                                         }
                                     },
                                     label = "screen"
@@ -298,8 +299,8 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
 
                     AnimatedVisibility(
                         visible = hasMiniPlayer,
-                        enter = if (reducedMotion) fadeIn(tween(100)) else expandVertically(tween(220)) + fadeIn(tween(180)),
-                        exit = if (reducedMotion) fadeOut(tween(100)) else shrinkVertically(tween(200)) + fadeOut(tween(160))
+                        enter = if (reducedMotion) fadeIn(tween(100)) else expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                        exit = if (reducedMotion) fadeOut(tween(100)) else shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160, easing = FastOutSlowInEasing))
                     ) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
@@ -352,16 +353,16 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
 
         AnimatedVisibility(
             visible = expandedPlayer && !drivingModeOpen && (!dock || screen is Screen.Detail),
-            enter = if (reducedMotion) fadeIn(tween(120)) else slideInVertically(tween(300)) { it } + fadeIn(),
-            exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(260)) { it } + fadeOut()
+            enter = if (reducedMotion) fadeIn(tween(120)) else slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240, easing = FastOutSlowInEasing)),
+            exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180, easing = FastOutSlowInEasing))
         ) {
             NowPlayingScreen(vm)
         }
 
         AnimatedVisibility(
             visible = drivingModeOpen,
-            enter = if (reducedMotion) fadeIn(tween(120)) else slideInVertically(tween(260)) { it / 6 } + fadeIn(tween(200)),
-            exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(220)) { it / 6 } + fadeOut(tween(180))
+            enter = if (reducedMotion) fadeIn(tween(120)) else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200, easing = FastOutSlowInEasing)),
+            exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(180, easing = FastOutSlowInEasing))
         ) {
             DrivingModeOverlay(vm)
         }

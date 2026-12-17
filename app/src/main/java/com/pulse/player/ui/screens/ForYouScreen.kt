@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -118,97 +122,143 @@ fun ForYouScreen(vm: MainViewModel) {
         merged.filter { it !in hiddenSections }
     }
 
-    LazyColumn(
-        state = vm.lazyListStateFor("for_you"),
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
-        if (audioPermissionDenied) {
-            item(key = "perm_banner") {
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    ErrorBannerCard(
-                        icon = Icons.Rounded.LockOpen,
-                        title = "Audio access needed",
-                        message = "Grant media audio permission so Pulse Music Player can keep your library updated.",
-                        primaryLabel = "Grant Access",
-                        onPrimary = { permissionLauncher.launch(audioPermission()) }
-                    )
-                }
-            }
-        } else if (scanState is ScanState.Failed) {
-            val err = scanState as ScanState.Failed
-            item(key = "scan_err_banner") {
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    ErrorBannerCard(
-                        icon = Icons.Rounded.ErrorOutline,
-                        title = "Library scan issue",
-                        message = err.message,
-                        primaryLabel = "Retry Scan",
-                        onPrimary = { vm.scan() },
-                        secondaryLabel = "Diagnostics",
-                        onSecondary = { vm.openDiagnostics() }
-                    )
-                }
-            }
-        } else if (scanState is ScanState.Partial && !scanWarningDismissed) {
-            val partial = scanState as ScanState.Partial
-            val partialMessage = when (partial.reason) {
-                PartialReason.PermissionRevoked -> "Audio permission was revoked mid-scan. Grant permission and retry."
-                PartialReason.Cancelled -> "The scan was interrupted before completing."
-                PartialReason.QueryFailed -> "MediaStore returned an incomplete response. Previous index was kept."
-                PartialReason.EmptyResultSuspicious -> "MediaStore returned no tracks unexpectedly; previous library was preserved."
-                PartialReason.StorageUnavailable -> "External or SAF folder storage was temporarily unavailable."
-            }
-            item(key = "scan_partial_banner") {
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    ErrorBannerCard(
-                        isError = false,
-                        icon = Icons.Rounded.Warning,
-                        title = "Library scan partially completed",
-                        message = partialMessage,
-                        primaryLabel = "Retry",
-                        onPrimary = { vm.scan() },
-                        secondaryLabel = "Dismiss",
-                        onSecondary = { vm.dismissScanWarning() }
-                    )
-                }
-            }
-        }
+        val isWide = maxWidth >= 680.dp
+        val isExtraWide = maxWidth >= 840.dp
+        val showResumeInHero = isWide && resumeTrack != null && ("resume" in visibleSections)
 
-        item(key = "library_stats_summary") {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                LibraryStatsSummaryCard(
-                    trackCount = tracks.size,
-                    totalDurationMs = totalLibraryMs,
-                    favoriteCount = favCount,
-                    todayMinutes = today,
-                    streakDays = streak,
-                    crashCount = unresolvedFatalCount,
-                    errorCount = unresolvedErrorCount,
-                    missingCount = missingCount,
-                    excludedCount = excludedFolders.size,
-                    hiddenFavCount = hiddenFavorites.size,
-                    onOpenCrashLogs = { vm.openCrashLogs() },
-                    onOpenDiagnostics = { vm.openErrorLog() },
-                    onOpenMissing = {
-                        vm.showMissing.value = true
-                        vm.selectHomeTab("Songs")
-                    },
-                    onOpenExcluded = { vm.go(Screen.ExcludedFolders) }
-                )
-            }
-        }
-
-        visibleSections.forEach { key ->
-            when (key) {
-                "resume" -> resumeTrack?.let { r ->
-                    item(key = "sec_resume") {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                            ResumeBanner(r) { vm.playQueue(listOf(r), 0) }
-                        }
+        LazyColumn(
+            state = vm.lazyListStateFor("for_you"),
+            modifier = Modifier
+                .widthIn(max = 1040.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            if (audioPermissionDenied) {
+                item(key = "perm_banner") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ErrorBannerCard(
+                            icon = Icons.Rounded.LockOpen,
+                            title = "Audio access needed",
+                            message = "Grant media audio permission so Pulse Music Player can keep your library updated.",
+                            primaryLabel = "Grant Access",
+                            onPrimary = { permissionLauncher.launch(audioPermission()) }
+                        )
                     }
                 }
+            } else if (scanState is ScanState.Failed) {
+                val err = scanState as ScanState.Failed
+                item(key = "scan_err_banner") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ErrorBannerCard(
+                            icon = Icons.Rounded.ErrorOutline,
+                            title = "Library scan issue",
+                            message = err.message,
+                            primaryLabel = "Retry Scan",
+                            onPrimary = { vm.scan() },
+                            secondaryLabel = "Diagnostics",
+                            onSecondary = { vm.openDiagnostics() }
+                        )
+                    }
+                }
+            } else if (scanState is ScanState.Partial && !scanWarningDismissed) {
+                val partial = scanState as ScanState.Partial
+                val partialMessage = when (partial.reason) {
+                    PartialReason.PermissionRevoked -> "Audio permission was revoked mid-scan. Grant permission and retry."
+                    PartialReason.Cancelled -> "The scan was interrupted before completing."
+                    PartialReason.QueryFailed -> "MediaStore returned an incomplete response. Previous index was kept."
+                    PartialReason.EmptyResultSuspicious -> "MediaStore returned no tracks unexpectedly; previous library was preserved."
+                    PartialReason.StorageUnavailable -> "External or SAF folder storage was temporarily unavailable."
+                }
+                item(key = "scan_partial_banner") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ErrorBannerCard(
+                            isError = false,
+                            icon = Icons.Rounded.Warning,
+                            title = "Library scan partially completed",
+                            message = partialMessage,
+                            primaryLabel = "Retry",
+                            onPrimary = { vm.scan() },
+                            secondaryLabel = "Dismiss",
+                            onSecondary = { vm.dismissScanWarning() }
+                        )
+                    }
+                }
+            }
+
+            item(key = "library_stats_summary") {
+                if (showResumeInHero) {
+                    val activeResume = resumeTrack!!
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(Modifier.weight(1.25f)) {
+                            LibraryStatsSummaryCard(
+                                trackCount = tracks.size,
+                                totalDurationMs = totalLibraryMs,
+                                favoriteCount = favCount,
+                                todayMinutes = today,
+                                streakDays = streak,
+                                crashCount = unresolvedFatalCount,
+                                errorCount = unresolvedErrorCount,
+                                missingCount = missingCount,
+                                excludedCount = excludedFolders.size,
+                                hiddenFavCount = hiddenFavorites.size,
+                                onOpenCrashLogs = { vm.openCrashLogs() },
+                                onOpenDiagnostics = { vm.openErrorLog() },
+                                onOpenMissing = {
+                                    vm.showMissing.value = true
+                                    vm.selectHomeTab("Songs")
+                                },
+                                onOpenExcluded = { vm.go(Screen.ExcludedFolders) }
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            ResumeBanner(activeResume) { vm.playQueue(listOf(activeResume), 0) }
+                        }
+                    }
+                } else {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        LibraryStatsSummaryCard(
+                            trackCount = tracks.size,
+                            totalDurationMs = totalLibraryMs,
+                            favoriteCount = favCount,
+                            todayMinutes = today,
+                            streakDays = streak,
+                            crashCount = unresolvedFatalCount,
+                            errorCount = unresolvedErrorCount,
+                            missingCount = missingCount,
+                            excludedCount = excludedFolders.size,
+                            hiddenFavCount = hiddenFavorites.size,
+                            onOpenCrashLogs = { vm.openCrashLogs() },
+                            onOpenDiagnostics = { vm.openErrorLog() },
+                            onOpenMissing = {
+                                vm.showMissing.value = true
+                                vm.selectHomeTab("Songs")
+                            },
+                            onOpenExcluded = { vm.go(Screen.ExcludedFolders) }
+                        )
+                    }
+                }
+            }
+
+            visibleSections.forEach { key ->
+                when (key) {
+                    "resume" -> if (!showResumeInHero) {
+                        resumeTrack?.let { r ->
+                            item(key = "sec_resume") {
+                                Box(Modifier.padding(horizontal = 16.dp)) {
+                                    ResumeBanner(r) { vm.playQueue(listOf(r), 0) }
+                                }
+                            }
+                        }
+                    }
                 "actions" -> item(key = "sec_actions") {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -250,75 +300,94 @@ fun ForYouScreen(vm: MainViewModel) {
                     }
                 }
                 "widgets" -> item(key = "sec_widgets") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            WidgetTile(
+                    val widgetItems = buildList {
+                        add(
+                            ForYouWidgetSpec(
                                 title = "Today",
                                 value = "$today min",
                                 subtitle = if (streak > 0) "$streak day streak" else "Listening recap",
                                 icon = Icons.Rounded.Headphones,
                                 colors = listOf(Pulse.Violet, Pulse.Magenta),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.go(Screen.Recap)
-                            }
-                            WidgetTile(
+                                onClick = { vm.go(Screen.Recap) }
+                            )
+                        )
+                        add(
+                            ForYouWidgetSpec(
                                 title = "Favourites",
                                 value = "$favCount songs",
                                 subtitle = "Liked tracks",
                                 icon = Icons.Rounded.Favorite,
                                 colors = listOf(Pulse.Cyan, Pulse.Violet),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.go(Screen.Detail("system", "favorites"))
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            WidgetTile(
+                                onClick = { vm.go(Screen.Detail("system", "favorites")) }
+                            )
+                        )
+                        add(
+                            ForYouWidgetSpec(
                                 title = "Sleep timer",
                                 value = if (sleepRemainingMs > 0) formatTime(sleepRemainingMs) else "Off",
                                 subtitle = if (sleepRemainingMs > 0) "Active" else "Set countdown",
                                 icon = Icons.Rounded.Bedtime,
                                 colors = listOf(Pulse.Coral, Pulse.Pink),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.openSleepSheet()
-                            }
-                            WidgetTile(
+                                onClick = { vm.openSleepSheet() }
+                            )
+                        )
+                        add(
+                            ForYouWidgetSpec(
                                 title = "Equalizer",
                                 value = "Tune sound",
                                 subtitle = "5-band EQ & bass",
                                 icon = Icons.Rounded.Equalizer,
                                 colors = listOf(Pulse.Mint, Pulse.Cyan),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                vm.go(Screen.Equalizer)
-                            }
-                        }
+                                onClick = { vm.go(Screen.Equalizer) }
+                            )
+                        )
                         if (BuildConfig.NETWORK_FEATURES_INCLUDED && !offlineOnlyMode) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                WidgetTile(
+                            add(
+                                ForYouWidgetSpec(
                                     title = "Voice & Lyrics",
                                     value = "Transcribe",
                                     subtitle = "Audio to synced text",
                                     icon = Icons.Rounded.Mic,
                                     colors = listOf(Pulse.Coral, Pulse.Magenta),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    vm.go(Screen.Transcribe)
-                                }
-                                WidgetTile(
+                                    onClick = { vm.go(Screen.Transcribe) }
+                                )
+                            )
+                            add(
+                                ForYouWidgetSpec(
                                     title = "Music Studio",
                                     value = "Create Track",
                                     subtitle = "Original audio ideas",
                                     icon = Icons.Rounded.AutoAwesome,
                                     colors = listOf(Pulse.Cyan, Pulse.Violet),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    vm.go(Screen.GenerateMusic)
+                                    onClick = { vm.go(Screen.GenerateMusic) }
+                                )
+                            )
+                        }
+                    }
+                    val cols = when {
+                        isExtraWide && widgetItems.size == 4 -> 4
+                        isWide && widgetItems.size >= 6 -> 3
+                        else -> 2
+                    }
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        widgetItems.chunked(cols).forEach { rowItems ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowItems.forEach { spec ->
+                                    WidgetTile(
+                                        title = spec.title,
+                                        value = spec.value,
+                                        subtitle = spec.subtitle,
+                                        icon = spec.icon,
+                                        colors = spec.colors,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = spec.onClick
+                                    )
+                                }
+                                repeat(cols - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -434,5 +503,15 @@ fun ForYouScreen(vm: MainViewModel) {
                 }
             }
         }
+        }
     }
 }
+
+private data class ForYouWidgetSpec(
+    val title: String,
+    val value: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val colors: List<androidx.compose.ui.graphics.Color>,
+    val onClick: () -> Unit
+)
