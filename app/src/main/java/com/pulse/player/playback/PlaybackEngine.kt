@@ -64,6 +64,8 @@ object PlaybackEngine {
 
     private var dbRef: PulseDb? = null
     private var secondaryDeckFactory: (() -> ExoPlayer)? = null
+    private var rgProcessorA: ReplayGainAudioProcessor? = null
+    private var rgProcessorB: ReplayGainAudioProcessor? = null
     private var deckB: ExoPlayer? = null
     private var deckBTargetIndex: Int = C.INDEX_UNSET
     private var deckBTargetId: String? = null
@@ -159,6 +161,8 @@ object PlaybackEngine {
         ctx: Context,
         db: PulseDb,
         player: ExoPlayer,
+        replayGainProcessorA: ReplayGainAudioProcessor? = null,
+        replayGainProcessorB: ReplayGainAudioProcessor? = null,
         deckFactory: (() -> ExoPlayer)? = null
     ) {
         detach()
@@ -177,6 +181,8 @@ object PlaybackEngine {
         scope = s
         dbRef = db
         exo = player
+        rgProcessorA = replayGainProcessorA
+        rgProcessorB = replayGainProcessorB
         secondaryDeckFactory = deckFactory
         transitions = AudioTransitionController(s) { player.volume = it }
         sleep = SleepTimerEngine(s, player, transitions).apply {
@@ -395,8 +401,7 @@ object PlaybackEngine {
         replayGainJob?.cancel()
         if (!::transitions.isInitialized) return
         if (trackId.isNullOrBlank() || (replayGainMode == ReplayGainMode.OFF && kotlin.math.abs(currentTrackGainDb) < 0.05f)) {
-            transitions.setReplayGainScale(1f)
-            AudioFx.setReplayGainBoostMb(0)
+            rgProcessorA?.gainDb = 0f
             appliedReplayGainDb.value = 0f
             return
         }
@@ -427,20 +432,19 @@ object PlaybackEngine {
             preampDb = replayGainPreampDb,
             trackTrimDb = currentTrackGainDb
         )
-        transitions.setReplayGainScale(adj.volumeScale)
-        AudioFx.setReplayGainBoostMb(adj.loudnessBoostMb)
+        rgProcessorA?.gainDb = adj.appliedDb
         appliedReplayGainDb.value = adj.appliedDb
     }
 
-    private fun replayGainScaleForCached(trackId: String?): Float {
-        if (trackId.isNullOrBlank() || replayGainMode == ReplayGainMode.OFF) return 1f
-        val pair = synchronized(gainCache) { gainCache[trackId] } ?: return 1f
+    private fun replayGainDbForCached(trackId: String?): Float {
+        if (trackId.isNullOrBlank() || replayGainMode == ReplayGainMode.OFF) return 0f
+        val pair = synchronized(gainCache) { gainCache[trackId] } ?: return 0f
         return ReplayGainCalculator.compute(
             mode = replayGainMode,
             trackGainDb = pair.first,
             albumGainDb = pair.second,
             preampDb = replayGainPreampDb
-        ).volumeScale
+        ).appliedDb
     }
 
     private fun updateCrossfadeMonitor(playing: Boolean) {
@@ -544,8 +548,8 @@ object PlaybackEngine {
                     val progress = ((cfMs - remaining).toFloat() / cfMs.toFloat()).coerceIn(0f, 1f)
                     val gains = ReplayGainCalculator.crossfadeGains(progress, crossfadeEqualPower)
                     transitions.snapTo(gains.outgoing)
-                    val incomingScale = replayGainScaleForCached(nextId)
-                    b.volume = (transitions.userVolume * gains.incoming * incomingScale).coerceIn(0f, 1f)
+                    rgProcessorB?.gainDb = replayGainDbForCached(nextId)
+                    b.volume = (transitions.userVolume * gains.incoming).coerceIn(0f, 1f)
 
                     if (progress >= 0.985f || remaining <= 55L) {
                         isCrossfadeHandoff = true
@@ -592,6 +596,7 @@ object PlaybackEngine {
         }
         deckBTargetIndex = C.INDEX_UNSET
         deckBTargetId = null
+        rgProcessorB?.gainDb = 0f
         if (restoreVolume && ::transitions.isInitialized && transitions.activeReason == null && transitions.fadeMultiplier < 1f) {
             transitions.snapTo(1f)
         }
@@ -634,6 +639,10 @@ object PlaybackEngine {
         scope = null
         dbRef = null
         secondaryDeckFactory = null
+        rgProcessorA?.gainDb = 0f
+        rgProcessorB?.gainDb = 0f
+        rgProcessorA = null
+        rgProcessorB = null
         AudioFx.release()
         exo?.release()
         exo = null

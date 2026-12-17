@@ -183,39 +183,6 @@ interface SmartPlaylistDao {
 }
 
 @Dao
-interface ArtistImageDao {
-    @Query("SELECT * FROM artist_images WHERE artistNorm = :norm")
-    suspend fun get(norm: String): ArtistImageEntity?
-
-    @Upsert
-    suspend fun upsert(img: ArtistImageEntity)
-
-    @Query("DELETE FROM artist_images WHERE artistNorm = :norm")
-    suspend fun remove(norm: String)
-
-    @Query("DELETE FROM artist_images WHERE source = 'DEEZER'")
-    suspend fun clearOnlineCache()
-}
-
-@Dao
-interface SourceDao {
-    @Query("SELECT * FROM sources ORDER BY name COLLATE NOCASE")
-    fun all(): Flow<List<SourceEntity>>
-
-    @Query("SELECT * FROM sources WHERE id = :id")
-    suspend fun byId(id: String): SourceEntity?
-
-    @Upsert
-    suspend fun upsert(s: SourceEntity)
-
-    @Query("DELETE FROM sources WHERE id = :id")
-    suspend fun remove(id: String)
-
-    @Query("UPDATE sources SET enabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: String, enabled: Boolean)
-}
-
-@Dao
 interface WaveformDao {
     @Query("SELECT * FROM waveforms WHERE trackKey = :key")
     suspend fun get(key: String): WaveformEntity?

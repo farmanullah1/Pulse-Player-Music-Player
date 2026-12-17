@@ -6,7 +6,7 @@ package com.pulse.player.data.errorlog
  */
 object LogSanitizer {
     private val BEARER_REGEX = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}""")
-    private val GOOGLE_KEY_REGEX = Regex("""\bAIza[0-9A-Za-z_-]{16,}\b""")
+    private val GOOGLE_KEY_REGEX = Regex("""(?<![0-9A-Za-z_-])AIza[0-9A-Za-z_-]{16,}""")
     private val SK_KEY_REGEX = Regex("""\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b""")
     private val SECRET_PARAM_REGEX = Regex(
         """(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth|authorization|token|secret|password|passwd|session|cookie|signature|sig)\s*([=:])\s*([^\s"'&,;\]})]+)"""

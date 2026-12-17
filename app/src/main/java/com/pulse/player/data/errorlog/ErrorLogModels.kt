@@ -1,5 +1,6 @@
 package com.pulse.player.data.errorlog
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.BuildConfig
 import com.pulse.player.data.ErrorCategory
 import java.util.UUID
@@ -44,6 +45,7 @@ enum class ExportScope(val label: String) {
     SINGLE("Current entry")
 }
 
+@Immutable
 data class ErrorLogEntry(
     val id: String = UUID.randomUUID().toString(),
     val signature: String,

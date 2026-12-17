@@ -366,7 +366,7 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 } else if (reorderMode && playlistId != null) {
                     itemsIndexed(
                         displayList,
-                        key = { index, it -> "${it.id}_$index" },
+                        key = { _, it -> it.id },
                         contentType = { _, _ -> "reorder_track" }
                     ) { index, track ->
                         DetailReorderTrackRow(

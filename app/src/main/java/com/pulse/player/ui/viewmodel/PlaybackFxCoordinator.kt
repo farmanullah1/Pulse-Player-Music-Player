@@ -1,5 +1,6 @@
 package com.pulse.player.ui.viewmodel
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackAudioProfileEntity
 import com.pulse.player.data.errorlog.BreadcrumbRecorder
@@ -63,6 +64,7 @@ object DeviceDspRuleResolver {
     }
 }
 
+@Immutable
 data class ResolvedDeviceDspPlan(
     val profileToApply: SoundProfile?,
     val crossfadeSec: Int?,

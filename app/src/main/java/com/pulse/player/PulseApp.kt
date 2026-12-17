@@ -74,7 +74,7 @@ open class PulseApp : Application() {
         CrashLogStore.install(this)
         // Only copy the DB if an older schema version exists on disk and actually needs migration.
         try {
-            PulseDb.backupDatabaseIfMigrationNeeded(this, targetVersion = 7)
+            PulseDb.backupDatabaseIfMigrationNeeded(this, targetVersion = 8)
         } catch (e: Exception) {
             Log.w("PulseApp", "Could not create the pre-migration database backup", e)
             ErrorDispatcher.post(
@@ -87,14 +87,7 @@ open class PulseApp : Application() {
         db = Room.databaseBuilder(this, PulseDb::class.java, "pulse.db")
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .setQueryExecutor(Executors.newFixedThreadPool(4))
-            .addMigrations(
-                PulseDb.MIGRATION_1_2,
-                PulseDb.MIGRATION_2_3,
-                PulseDb.MIGRATION_3_4,
-                PulseDb.MIGRATION_4_5,
-                PulseDb.MIGRATION_5_6,
-                PulseDb.MIGRATION_6_7
-            )
+            .addMigrations(*PulseDb.ALL_MIGRATIONS)
             .build()
         settings = SettingsStore(this)
         networkGateway = NetworkGatewayFactory.create(this, settings)

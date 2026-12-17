@@ -3,28 +3,62 @@ package com.pulse.player.net
 import android.content.Context
 import android.util.Base64
 import android.util.Log
+import com.pulse.player.BuildConfig
 import com.pulse.player.data.settings.SettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
-/** Full-flavor HTTP implementation. Every request is gated here. */
+/**
+ * Defense-in-depth OkHttp interceptor enforcing build-flag and runtime privacy gates
+ * even if a caller misses [FullNetworkGateway.gated].
+ */
+internal class NetworkGateInterceptor(
+    private val networkFeaturesIncluded: () -> Boolean,
+    private val onlineEnabled: () -> Boolean,
+    private val offlineOnly: () -> Boolean
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        if (!networkFeaturesIncluded()) {
+            throw SecurityException("Network features are not included in this build.")
+        }
+        if (offlineOnly()) {
+            throw SecurityException("Offline-only mode is enabled. Network access blocked.")
+        }
+        if (!onlineEnabled()) {
+            throw SecurityException("Online features are disabled. Network access blocked.")
+        }
+        return chain.proceed(chain.request())
+    }
+}
+
+/** HTTP implementation for optional cloud studio features. Every request is double-gated here. */
 class FullNetworkGateway(
     private val context: Context,
     private val settings: SettingsStore
 ) : NetworkGateway {
+    private val gateInterceptor = NetworkGateInterceptor(
+        networkFeaturesIncluded = { BuildConfig.NETWORK_FEATURES_INCLUDED },
+        onlineEnabled = { runBlocking { settings.onlineFeaturesEnabled.first() } },
+        offlineOnly = { runBlocking { settings.offlineOnlyMode.first() } }
+    )
+
     private val client by lazy {
         OkHttpClient.Builder()
+            .addInterceptor(gateInterceptor)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

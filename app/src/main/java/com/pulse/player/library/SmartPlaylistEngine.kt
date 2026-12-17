@@ -1,14 +1,13 @@
 package com.pulse.player.library
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.SmartPlaylistEntity
 import com.pulse.player.data.db.TrackEntity
+import com.pulse.player.data.db.TrackPlayAggregate
 import com.pulse.player.playback.Track
 import com.pulse.player.playback.toTrack
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,7 +37,35 @@ import org.json.JSONObject
  *
  * Implements META-05 and META-06.
  */
-class SmartPlaylistEngine(private val db: PulseDb) {
+class SmartPlaylistEngine internal constructor(private val dataSource: DataSource) {
+
+    constructor(db: PulseDb) : this(RoomDataSource(db))
+
+    internal interface DataSource {
+        suspend fun availableTracks(): List<TrackEntity>
+        suspend fun favoriteIds(): Set<String>
+        suspend fun trackPlayAggregates(byPlays: Boolean, limit: Int): List<TrackPlayAggregate>
+        suspend fun ratings(): Map<String, Int>
+    }
+
+    private class RoomDataSource(private val db: PulseDb) : DataSource {
+        override suspend fun availableTracks(): List<TrackEntity> = db.tracks().availableOnce()
+
+        override suspend fun favoriteIds(): Set<String> =
+            db.favorites().addedAtList().mapTo(HashSet()) { it.trackId }
+
+        override suspend fun trackPlayAggregates(
+            byPlays: Boolean,
+            limit: Int
+        ): List<TrackPlayAggregate> = if (byPlays) {
+            db.stats().trackPlayAggregatesByPlays(limit)
+        } else {
+            db.stats().trackPlayAggregates(limit)
+        }
+
+        override suspend fun ratings(): Map<String, Int> =
+            db.trackMeta().allOnce().associate { it.trackId to it.rating }
+    }
 
     // ─── Rule models ──────────────────────────────────────────────────────────
 
@@ -62,6 +89,7 @@ class SmartPlaylistEngine(private val db: PulseDb) {
         val value2: String = "" // used for BETWEEN
     )
 
+    @Immutable
     data class SmartRules(
         val match: Match,
         val conditions: List<Condition>
@@ -79,7 +107,7 @@ class SmartPlaylistEngine(private val db: PulseDb) {
     // ─── Evaluation ───────────────────────────────────────────────────────────
 
     /**
-     * Evaluate a smart playlist against the current library and history.
+     * Evaluate a smart playlist against the current library and SQL-aggregated history.
      * Returns tracks as [Track] models sorted/limited per the playlist definition.
      */
     suspend fun evaluate(
@@ -89,16 +117,33 @@ class SmartPlaylistEngine(private val db: PulseDb) {
         val rules = rulesFromJson(entity.rulesJson) ?: return@withContext emptyList()
         if (rules.conditions.isEmpty()) return@withContext emptyList()
 
-        val allTracks = db.tracks().availableOnce().filter { it.durationMs >= minDurationMs }
-        val favoriteIds = db.favorites().addedAtList().mapTo(HashSet()) { it.trackId }
-        val recentEvents = db.stats().getRecentEvents(10000)
-        val playCountMap = recentEvents
-            .groupBy { it.trackId }
-            .mapValues { it.value.count { ev -> ev.counted } }
-        val lastPlayedMap = recentEvents
-            .groupBy { it.trackId }
-            .mapValues { it.value.maxOf { ev -> ev.playedAtMs } }
-        val ratingMap = db.trackMeta().allOnce().associate { it.trackId to it.rating }
+        val needsPlayStats = rules.conditions.any {
+            it.field == SmartField.PLAY_COUNT || it.field == SmartField.LAST_PLAYED_MS
+        } || entity.sortKey == "playCount" || entity.sortKey == "lastPlayed"
+        val needsRatings = rules.conditions.any { it.field == SmartField.RATING }
+
+        val allTracks = dataSource.availableTracks().filter { it.durationMs >= minDurationMs }
+        val favoriteIds = dataSource.favoriteIds()
+
+        val playCountMap: Map<String, Int>
+        val lastPlayedMap: Map<String, Long>
+        if (needsPlayStats) {
+            val aggregates = dataSource.trackPlayAggregates(
+                byPlays = entity.sortKey == "playCount",
+                limit = MAX_PLAY_AGGREGATES
+            )
+            playCountMap = HashMap<String, Int>(aggregates.size).apply {
+                for (agg in aggregates) put(agg.trackId, agg.playCount)
+            }
+            lastPlayedMap = HashMap<String, Long>(aggregates.size).apply {
+                for (agg in aggregates) put(agg.trackId, agg.lastPlayedMs)
+            }
+        } else {
+            playCountMap = emptyMap()
+            lastPlayedMap = emptyMap()
+        }
+
+        val ratingMap = if (needsRatings) dataSource.ratings() else emptyMap()
 
         evaluateInMemory(
             rules = rules,
@@ -136,6 +181,8 @@ class SmartPlaylistEngine(private val db: PulseDb) {
     )
 
     companion object {
+        const val MAX_PLAY_AGGREGATES: Int = 500
+
         private fun thirtyDaysAgo(): Long = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
 
         fun companionBuiltInCollections(): List<Pair<String, SmartRules>> = listOf(

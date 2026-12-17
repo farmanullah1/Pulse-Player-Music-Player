@@ -121,9 +121,6 @@ class AudioTransitionControllerTest {
         controller.setUserVolume(Float.NaN)
         assertEquals(1.0f, controller.userVolume, 0.001f)
 
-        controller.setReplayGainScale(Float.POSITIVE_INFINITY)
-        assertEquals(1.0f, controller.replayGainScale, 0.001f)
-
         controller.snapTo(Float.NEGATIVE_INFINITY)
         assertEquals(1.0f, controller.fadeMultiplier, 0.001f)
         assertTrue(controller.effectiveVolume.isFinite())

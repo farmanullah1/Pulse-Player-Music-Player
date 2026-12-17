@@ -2,6 +2,7 @@ package com.pulse.player.data.backup
 
 import android.content.Context
 import androidx.room.withTransaction
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.FavoriteEntity
 import com.pulse.player.data.db.PlayEventEntity
 import com.pulse.player.data.db.PlaylistEntity
@@ -28,6 +29,7 @@ data class RestoreOptions(
     val replace: Boolean
 )
 
+@Immutable
 data class CompatRestorePreview(
     val staged: StagedBackup,
     val stats: MatchStats,
@@ -37,6 +39,7 @@ data class CompatRestorePreview(
     val unmatched: List<String>
 )
 
+@Immutable
 data class CompatRestoreReport(
     val lines: List<String>,
     val unmatchedPaths: List<String>

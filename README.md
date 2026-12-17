@@ -21,30 +21,31 @@ Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Media3**, **Room**
 
 Pulse Player combines a fast local library with expressive player screens inspired by modern Android music-player patterns. It keeps the original Pulse experience while adding selectable layouts, atmospheric visuals, powerful queue controls, and portable backups.
 
-- **Offline flavor:** no internet permission, ads, tracking, or cloud account
-- **Full flavor:** optional online integrations, disabled by default; no ads or tracking
+- **Local-first by default:** optional online integrations are off by default and enforced by runtime privacy switches (`onlineFeaturesEnabled`, `offlineOnlyMode`) plus an OkHttp interceptor guard; no ads, tracking, or mandatory accounts
 - **Material 3 light, dark, AMOLED, and system appearance modes**
 - **Responsive phone, foldable, tablet, and large-screen layouts**
 - **Safe library scanning with MediaStore and Storage Access Framework support**
 
 ## 🎵 Features at a Glance
 
-### Build flavors
+### Network & Privacy Behavior
 
-| Flavor | Network behavior | Intended use |
+Pulse Player ships as a single build declaring `INTERNET` and `ACCESS_NETWORK_STATE` for optional user-enabled AI studio tools (disabled by default):
+
+| Layer | Enforcement | Behavior |
 | --- | --- | --- |
-| `offline` | No `INTERNET` permission and no network client dependency | Complete local playback and library use |
-| `full` | Adds `INTERNET` and `ACCESS_NETWORK_STATE`; gateway and Online features switch are required before requests | Optional provider integrations |
+| Build & Factory | `BuildConfig.NETWORK_FEATURES_INCLUDED` (`true` by default) | Selects `FullNetworkGateway` when enabled or `OfflineNetworkGateway` when false |
+| Runtime & Interceptor | `onlineFeaturesEnabled` (default `false`), `offlineOnlyMode`, and `NetworkGateInterceptor` | Blocks all OkHttp requests unless explicitly enabled by the user |
 
 | Area | Included |
 | --- | --- |
 | Library | For You, Songs, Playlists, Folders, Albums, Artists, search, sorting, duplicate finder |
 | Playback | Media3 playback, queue editing, shuffle, repeat, sleep timer, fade-out, resume playback |
-| Player designs | 12 selectable layouts with previews and persistent settings |
-| Visual customization | 15 skins, procedural wallpapers, custom wallpapers, reduced-motion mode |
+| Player designs | 17 selectable layouts with previews and persistent settings |
+| Visual customization | 24 skins, procedural wallpapers, custom wallpapers, reduced-motion mode |
 | Audio | Hardware-aware equalizer, bass boost, virtualizer, reverb, signal-path details |
 | Backup | Portable favourites folder, v1 JSON compatibility, fuzzy matching, full reference archive backup |
-| Insights | Monthly recap, listening streaks, top tracks, session tracking, shareable recap card |
+| Insights | Multi-range recap, listening streaks, top tracks, session tracking, shareable recap card |
 | Extras | 2×2, 4×1, and 4×2 home-screen widgets; offline sample track; lyrics import |
 
 ## 🎨 Player Layouts & Skins

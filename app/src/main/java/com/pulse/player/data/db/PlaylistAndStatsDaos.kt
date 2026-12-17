@@ -148,6 +148,36 @@ interface StatsDao {
     @Query("SELECT * FROM play_events ORDER BY playedAtMs DESC LIMIT :limit")
     suspend fun getRecentEvents(limit: Int): List<PlayEventEntity>
 
+    @Query(
+        "SELECT e.trackId AS trackId, " +
+        "COALESCE(SUM(CASE WHEN e.counted = 1 THEN 1 ELSE 0 END), 0) AS playCount, " +
+        "COALESCE(MAX(e.playedAtMs), 0) AS lastPlayedMs, " +
+        "COALESCE(SUM(e.listenedMs), 0) AS totalListenedMs " +
+        "FROM play_events e " +
+        "JOIN tracks t ON t.id = e.trackId " +
+        "WHERE t.available = 1 " +
+        "AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = t.id) " +
+        "GROUP BY e.trackId " +
+        "ORDER BY lastPlayedMs DESC " +
+        "LIMIT :limit"
+    )
+    suspend fun trackPlayAggregates(limit: Int = 500): List<TrackPlayAggregate>
+
+    @Query(
+        "SELECT e.trackId AS trackId, " +
+        "COALESCE(SUM(CASE WHEN e.counted = 1 THEN 1 ELSE 0 END), 0) AS playCount, " +
+        "COALESCE(MAX(e.playedAtMs), 0) AS lastPlayedMs, " +
+        "COALESCE(SUM(e.listenedMs), 0) AS totalListenedMs " +
+        "FROM play_events e " +
+        "JOIN tracks t ON t.id = e.trackId " +
+        "WHERE t.available = 1 " +
+        "AND NOT EXISTS (SELECT 1 FROM recycle_bin rb WHERE rb.trackId = t.id) " +
+        "GROUP BY e.trackId " +
+        "ORDER BY playCount DESC, lastPlayedMs DESC " +
+        "LIMIT :limit"
+    )
+    suspend fun trackPlayAggregatesByPlays(limit: Int = 500): List<TrackPlayAggregate>
+
     @Query("SELECT * FROM play_events WHERE monthKey = :monthKey ORDER BY playedAtMs DESC")
     suspend fun eventsForMonth(monthKey: String): List<PlayEventEntity>
 

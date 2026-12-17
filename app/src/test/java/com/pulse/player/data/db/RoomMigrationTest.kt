@@ -135,5 +135,44 @@ class RoomMigrationTest {
         assertTrue(executedSql[0].contains("`trashedAtMs` INTEGER NOT NULL"))
         assertTrue(executedSql[0].contains("PRIMARY KEY(`trackId`)"))
     }
+
+    @Test
+    fun testMigration7To8DropsUnusedTables() {
+        val executedSql = mutableListOf<String>()
+
+        val dbProxy = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+            object : InvocationHandler {
+                override fun invoke(proxy: Any?, method: Method?, args: Array<out Any>?): Any? {
+                    if (method?.name == "execSQL" && args != null && args.isNotEmpty()) {
+                        executedSql.add(args[0] as String)
+                    }
+                    return null
+                }
+            }
+        ) as SupportSQLiteDatabase
+
+        PulseDb.MIGRATION_7_8.migrate(dbProxy)
+
+        assertEquals(5, executedSql.size)
+        val dropped = listOf("sources", "cache_entries", "chapters", "artist_images", "track_moods")
+        dropped.forEach { table ->
+            assertTrue(
+                "Expected DROP TABLE IF EXISTS `$table`",
+                executedSql.any { it.contains("DROP TABLE IF EXISTS `$table`") }
+            )
+        }
+    }
+
+    @Test
+    fun testAllMigrationsChainCovers1Through8() {
+        val migrations = PulseDb.ALL_MIGRATIONS
+        assertEquals(7, migrations.size)
+        for (i in migrations.indices) {
+            assertEquals(i + 1, migrations[i].startVersion)
+            assertEquals(i + 2, migrations[i].endVersion)
+        }
+    }
 }
 

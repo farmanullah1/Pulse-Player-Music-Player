@@ -312,7 +312,7 @@ fun EqualizerScreen(vm: MainViewModel) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(
                                 count = AudioFx.reverbNames.size,
-                                key = { it },
+                                key = { AudioFx.reverbNames[it] },
                                 contentType = { "eq_reverb" }
                             ) { index ->
                                 val isSelected = selectedReverb == index

@@ -1,5 +1,6 @@
 package com.pulse.player.playback
 
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.data.scan.norm
 import org.json.JSONArray
@@ -30,6 +31,7 @@ data class ParsedExternalPlay(
     val origin: HistoryWriter.ImportOrigin
 )
 
+@Immutable
 data class HistoryImportPreview(
     val fileName: String,
     val detectedFormatLabel: String,

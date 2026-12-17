@@ -14,7 +14,7 @@ enum class TransitionReason(val defaultMs: Long) {
     TrackChange(200)
 }
 
-/** The ONLY writer of player volume. effective = userVolume * fadeMultiplier * replayGainScale. */
+/** The ONLY writer of player volume. effective = userVolume * fadeMultiplier. */
 class AudioTransitionController(
     private val scope: CoroutineScope,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -24,14 +24,12 @@ class AudioTransitionController(
         private set
     var fadeMultiplier = 1f
         private set
-    var replayGainScale = 1f
-        private set
     var activeReason: TransitionReason? = null
         private set
     private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
 
     val effectiveVolume: Float
-        get() = (userVolume * fadeMultiplier * replayGainScale).finiteOr(1f).coerceIn(0f, 1f)
+        get() = (userVolume * fadeMultiplier).finiteOr(1f).coerceIn(0f, 1f)
 
     private var job: Job? = null
 
@@ -39,11 +37,6 @@ class AudioTransitionController(
 
     fun setUserVolume(v: Float) {
         userVolume = v.finiteOr(1f).coerceIn(0f, 1f)
-        publish()
-    }
-
-    fun setReplayGainScale(scale: Float) {
-        replayGainScale = scale.finiteOr(1f).coerceIn(0.05f, 1f)
         publish()
     }
 

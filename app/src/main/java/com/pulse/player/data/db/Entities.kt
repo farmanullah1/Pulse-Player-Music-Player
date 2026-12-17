@@ -218,6 +218,13 @@ data class TrackStat(
     val ms: Long
 )
 
+data class TrackPlayAggregate(
+    val trackId: String,
+    val playCount: Int,
+    val lastPlayedMs: Long,
+    val totalListenedMs: Long
+)
+
 data class ArtistStat(
     val artist: String,
     val plays: Int,
@@ -262,17 +269,6 @@ data class TrackTagEntity(
     val tag: String
 )
 
-/** Mood labels attached to a track (many-to-many). */
-@Entity(
-    tableName = "track_moods",
-    primaryKeys = ["trackId", "mood"],
-    indices = [Index("mood")]
-)
-data class TrackMoodEntity(
-    val trackId: String,
-    val mood: String
-)
-
 /** Supplemental per-track metadata editable by the user. */
 @Entity(tableName = "track_meta")
 data class TrackMetaEntity(
@@ -307,17 +303,6 @@ data class BookmarkEntity(
     val positionMs: Long,
     val label: String,
     val createdAtMs: Long
-)
-
-/** Chapter markers embedded in or alongside a track. */
-@Entity(
-    tableName = "chapters",
-    primaryKeys = ["trackId", "startMs"]
-)
-data class ChapterEntity(
-    val trackId: String,
-    val startMs: Long,
-    val title: String
 )
 
 /** Named saved queue sessions (header row). */
@@ -355,54 +340,6 @@ data class SmartPlaylistEntity(
     val sortKey: String? = null,
     val sortOrder: Int? = null,
     val limitCount: Int? = null     // null = no limit
-)
-
-/**
- * Cached artist artwork (local file path or remote URL).
- * Source distinguishes embedded, Deezer, local folder, etc.
- */
-@Entity(
-    tableName = "artist_images",
-    indices = [Index("artistNorm")]
-)
-data class ArtistImageEntity(
-    @PrimaryKey val artistNorm: String,
-    val url: String = "",
-    val filePath: String = "",
-    val fetchedAtMs: Long = 0L,
-    @ColumnInfo(defaultValue = "'LOCAL'") val source: String = "LOCAL" // LOCAL | DEEZER | EMBEDDED
-)
-
-/**
- * Remote music source registry (Subsonic, Jellyfin, WebDAV, SMB, etc.).
- * Credentials are NOT stored here — they go into the Keystore-backed store.
- * `authRef` is an opaque key used to retrieve credentials from the secure store.
- */
-@Entity(tableName = "sources")
-data class SourceEntity(
-    @PrimaryKey val id: String,
-    val type: String,           // SUBSONIC | JELLYFIN | WEBDAV | SMB
-    val name: String,
-    val baseUrl: String,
-    val authRef: String = "",   // Keystore entry alias for credentials
-    val enabled: Boolean = false,
-    val lastSyncMs: Long = 0L
-)
-
-/**
- * Offline cache entries for remote tracks (full flavor only).
- * Manages which tracks are locally cached and their priority/recency.
- */
-@Entity(
-    tableName = "cache_entries",
-    indices = [Index("lastUsedMs")]
-)
-data class CacheEntryEntity(
-    @PrimaryKey val trackId: String,
-    val filePath: String,
-    val bytes: Long,
-    val priority: Int = 0,
-    val lastUsedMs: Long = 0L
 )
 
 /**

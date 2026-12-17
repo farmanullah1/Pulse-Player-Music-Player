@@ -1,6 +1,6 @@
 # Pulse Music Player — Repository Architecture & Developer Guide (`agent.md`)
 
-> Self-contained technical reference for engineers and AI agents inspecting, debugging, or extending **Pulse Music Player**. All paths, versions, schemas, and behaviors below were verified directly against the repository at `versionName = "239.983.4"` (`versionCode = 3`, `PulseDb` `v7`, `241` main `.kt` files, `85` test `.kt` files).
+> Self-contained technical reference for engineers and AI agents inspecting, debugging, or extending **Pulse Music Player**. All paths, versions, schemas, and behaviors below were verified directly against the repository at `versionName = "239.983.4"` (`versionCode = 3`, `PulseDb` `v8`).
 
 ---
 
@@ -9,9 +9,9 @@
 - **App Name:** Pulse Music Player (`app/src/main/res/values/strings.xml`, `settings.gradle.kts`, `metadata.json`)
 - **Application ID / Namespace:** `applicationId = "com.aistudio.pulseplayer.wvfykq"`, `namespace = "com.pulse.player"` (`app/build.gradle.kts`)
 - **One-line Description:** A local-first Jetpack Compose Material 3 Android music player with Media3 playback, 17 player layouts, hardware DSP/EQ, real PCM waveform seeking, offline scrobble analytics/recommendations, verified archive backups, and optional gated Gemini / Nano Banana AI tools.
-- **Long Description:** Pulse Music Player indexes local device audio via Android `MediaStore` and Storage Access Framework (`SAF`) directory trees into a 22-entity Room SQLite database (`pulse.db`, schema `v7`) featuring FTS4 full-text search, ReplayGain tag scanning, duplicate grouping, and a soft-delete Recycle Bin. Playback runs in a foreground Media3 `MediaLibraryService` (`MusicPlaybackService`) backed by `PlaybackEngine`, a primary `ExoPlayer` deck, an experimental secondary crossfade deck (`deckB`), hardware effects (`DynamicsProcessing` 10-band EQ/limiter on API 28+ or legacy `Equalizer`, `BassBoost`, `Virtualizer`, `PresetReverb`, `LoudnessEnhancer`), PCM `MonoDownmixAudioProcessor`, and `SpectrumTapAudioProcessor`. The Compose UI delivers 4 theme modes (including true-black AMOLED), 24 skins, 3 typography presets across 7 bundled local `.ttf` fonts, 17 Now Playing layouts, 15 transport button presets, adaptive phone/foldable/tablet layouts (`WindowSizeClass`), a responsive Glance widget (`2×2`, `4×1`, `4×2`), 6 Quick Settings tiles, launcher shortcuts, a privacy-sanitized offline Error Log, offline scrobble import + local recommendations, and three-format backup/restore (classic portable folder, legacy `.wav`-ZIP compatibility backups, and SHA-256-verified `.musicbackup` archives). Optional cloud studio tools (`FullNetworkGateway`: audio transcription, Lyria music generation, and Nano Banana 3 track cover art / wallpaper generation) are disabled by default behind `onlineFeaturesEnabled` and `offlineOnlyMode`.
+- **Long Description:** Pulse Music Player indexes local device audio via Android `MediaStore` and Storage Access Framework (`SAF`) directory trees into a 17-entity Room SQLite database (`pulse.db`, schema `v8`) featuring FTS4 full-text search, ReplayGain tag scanning, duplicate grouping, and a soft-delete Recycle Bin. Playback runs in a foreground Media3 `MediaLibraryService` (`MusicPlaybackService`) backed by `PlaybackEngine`, a primary `ExoPlayer` deck, an experimental secondary crossfade deck (`deckB`), hardware effects (`DynamicsProcessing` 10-band EQ/limiter on API 28+ or legacy `Equalizer`, `BassBoost`, `Virtualizer`, `PresetReverb`, `LoudnessEnhancer`), PCM `MonoDownmixAudioProcessor`, `ReplayGainAudioProcessor`, and `SpectrumTapAudioProcessor`. The Compose UI delivers 4 theme modes (including true-black AMOLED), 24 skins, 3 typography presets across 7 bundled local `.ttf` fonts, 17 Now Playing layouts, 15 transport button presets, adaptive phone/foldable/tablet layouts (`WindowSizeClass`), a responsive Glance widget (`2×2`, `4×1`, `4×2`), 6 Quick Settings tiles, launcher shortcuts, a privacy-sanitized offline Error Log, offline scrobble import + local recommendations, and three-format backup/restore (classic portable folder, legacy `.wav`-ZIP compatibility backups, and SHA-256-verified `.musicbackup` archives). Optional cloud studio tools (`FullNetworkGateway`: audio transcription, Lyria music generation, and Nano Banana 3 track cover art / wallpaper generation) are disabled by default behind `onlineFeaturesEnabled` and `offlineOnlyMode`.
 - **Problem It Solves & Target Users:** Designed for Android listeners managing local audio files (MP3, FLAC, OGG, M4A, WAV, etc.) who want customizable playback, hardware-aware DSP, offline listening insights/streaks, and portable backups/migrations without ads, tracking, or mandatory accounts.
-- **Current Stage:** Feature-complete **pre-release / production-candidate** codebase (`239.983.4`, `PulseDb v7`, `85` unit test files). Core local playback, scanning, customization, DSP, waveforms, error logging, history/recommendations, widgets/tiles, and backup/restore are working; several schema v4 foundation tables (`sources`, `cache_entries`, `chapters`, `artist_images`, `track_moods`), Android Auto gating, and multi-flavor Gradle splits remain partial or unimplemented (see Section 4 & Section 9).
+- **Current Stage:** Feature-complete **pre-release / production-candidate** codebase (`239.983.4`, `PulseDb v8`). Core local playback, scanning, customization, DSP, waveforms, error logging, history/recommendations, widgets/tiles, and backup/restore are working; Android Auto gating and several AI/security hardening tasks remain (see Section 4 & Section 9).
 
 ### Repo Layout at a Glance
 
@@ -50,8 +50,10 @@
         │       ├── playback/# Media3 service, ExoPlayer engine, AudioFx, DSP, history/session tracker, 6 QS tiles
         │       ├── system/  # Launcher shortcut parser & dynamic shortcut publisher
         │       └── ui/      # Compose theme/tokens, 17 player layouts, screens, sheets, ViewModel, Glance widget
+        ├── androidTest/
+        │   └── java/com/pulse/player/ # Instrumented Room migration tests (`PulseDbMigrationTest`)
         └── test/
-            └── java/com/pulse/player/ # 85 JUnit 4 / Coroutines unit test files
+            └── java/com/pulse/player/ # JVM JUnit 4 / Coroutines unit tests
 ```
 
 ---
@@ -66,16 +68,16 @@
 | **UI & Styling** | Jetpack Compose + Material 3 | Compose BOM `2024.10.01` (`app/build.gradle.kts`) | `material3`, `material3-window-size-class`, `material-icons-extended`, `activity-compose:1.9.3` |
 | **Audio Playback** | AndroidX Media3 | `1.5.1` (`media3-exoplayer`, `media3-session`, `media3-ui`) | `MediaLibraryService`, `ExoPlayer`, `MediaController`, custom `AudioProcessor`s |
 | **Audio DSP / FX** | `android.media.audiofx` + `MediaCodec` | Platform SDK (`minSdk 26`, API 28+ `DynamicsProcessing`) | `DynamicsProcessing`, `Equalizer`, `BassBoost`, `Virtualizer`, `PresetReverb`, `LoudnessEnhancer`, `WaveformExtractor` |
-| **Database** | AndroidX Room + KSP | `2.6.1` (`room-runtime`, `room-ktx`, `room-compiler`) | SQLite WAL mode, 4-thread executor, FTS4, exported JSON schemas (`v5`, `v7`) |
+| **Database** | AndroidX Room + KSP | `2.6.1` (`room-runtime`, `room-ktx`, `room-compiler`, `room-testing`) | SQLite WAL mode, 4-thread executor, FTS4, exported JSON schemas (`v5`, `v7`, `v8`) |
 | **Preferences** | Jetpack DataStore Preferences | `1.1.1` (`datastore-preferences`) | `"pulse_settings"` DataStore + `"widget_state"` & `"pulse_session_tracker"` `SharedPreferences` |
 | **Home Widgets** | Jetpack Glance | `1.1.1` (`glance-appwidget`, `glance-material3`) | Responsive `2×2`, `4×1`, `4×2` home-screen widget (`PlayerWidget`) |
 | **Async & Lifecycle** | Kotlinx Coroutines + AndroidX Lifecycle | Coroutines `1.9.0`, Lifecycle `2.8.7` | `StateFlow`, `SharedFlow`, `collectAsStateWithLifecycle()`, `kotlinx-coroutines-guava` |
-| **Networking** | OkHttp + Android `org.json` | OkHttp `4.12.0` | Isolated in `FullNetworkGateway` (`generativelanguage.googleapis.com`) |
+| **Networking** | OkHttp + Android `org.json` | OkHttp `4.12.0` | Isolated in `FullNetworkGateway` + `NetworkGateInterceptor` (`generativelanguage.googleapis.com`) |
 | **Media & Graphics** | Core KTX, DocumentFile, Palette | Core `1.15.0`, DocumentFile `1.0.1`, Palette `1.0.0` | SAF scanning, album accent extraction, `ArtworkLoader` LRU+disk bitmap cache |
-| **Testing** | JUnit 4 + Coroutines Test + `org.json` | JUnit `4.13.2`, `json:20240303`, `coroutines-test:1.9.0` | JVM unit tests under `app/src/test/`; `unitTests.isReturnDefaultValues = true` |
+| **Testing** | JUnit 4 + Coroutines Test + `org.json` + Room Testing | JUnit `4.13.2`, `json:20240303`, `coroutines-test:1.9.0`, `androidx.test:runner:1.6.2` | JVM unit tests under `app/src/test/` + Room migration suite under `app/src/androidTest/` |
 | **Formatting / Linting** | Kotlin official style + Android Lint | `kotlin.code.style=official` (`gradle.properties`) | `lint { abortOnError = false; checkReleaseBuilds = false }` in `app/build.gradle.kts` |
 
-> **Flavor Documentation Drift Note:** `README.md` and `docs/DECISIONS.md` (`D01`) describe `offline` and `full` Gradle `productFlavors`, whereas `app/build.gradle.kts` defines **no `productFlavors` block** (`NETWORK_FEATURES_INCLUDED = true` in `defaultConfig` and `AndroidManifest.xml` always declares `INTERNET`). Network calls remain blocked at runtime unless `onlineFeaturesEnabled == true` and `offlineOnlyMode == false`.
+> **Network Build & Gate Note:** Pulse Player builds as a single variant (`NETWORK_FEATURES_INCLUDED = true` in `defaultConfig`; `AndroidManifest.xml` declares `INTERNET` and `ACCESS_NETWORK_STATE`). Outbound HTTP calls are double-gated at runtime (`onlineFeaturesEnabled == false` by default, `offlineOnlyMode`) inside `FullNetworkGateway.gated` and at the socket layer via `NetworkGateInterceptor`, and `NetworkGatewayFactory` selects `OfflineNetworkGateway` whenever `BuildConfig.NETWORK_FEATURES_INCLUDED` is `false`.
 
 ---
 
@@ -137,7 +139,7 @@
 | --- | --- | --- |
 | `Application` | `app/src/main/java/com/pulse/player/PulseApp.kt` | Installs `CrashLogStore`, backs up DB before migrations, initializes `PulseDb`, `SettingsStore`, `NetworkGateway`, `WaveformRepository`, `LibraryScanner`, `PlayerController`, `FavoritesRepository`, backup services, `AudioDeviceMonitor`, and `MediaStoreContentObserver`. |
 | `ComponentActivity` | `app/src/main/java/com/pulse/player/MainActivity.kt` | Enables edge-to-edge (`enableEdgeToEdge()`), monitors Power Save Mode, handles external `ACTION_VIEW` & shortcut `pulse.*` intents, requests runtime audio permission post-onboarding, publishes dynamic shortcuts, and renders `PulseTheme` -> `AppShell`. |
-| `MediaLibraryService` | `app/src/main/java/com/pulse/player/playback/MusicPlaybackService.kt` | Foreground playback service running `MonoDownmixAudioProcessor`, `SpectrumTapAudioProcessor`, notification custom actions, `ArtworkLoader`, and `MediaLibraryTreeResolver`. |
+| `MediaLibraryService` | `app/src/main/java/com/pulse/player/playback/MusicPlaybackService.kt` | Foreground playback service running `MonoDownmixAudioProcessor`, `ReplayGainAudioProcessor`, `SpectrumTapAudioProcessor`, notification custom actions, `ArtworkLoader`, and `MediaLibraryTreeResolver`. |
 | `TileService` (×6) | `playback/PulseQuickTileService.kt`, `playback/QuickSettingsTiles.kt` | Quick Settings tiles: `PulseQuickTileService`, `SleepTimerTileService`, `EqualizerTileService`, `FavoritesTileService`, `TodayRecapTileService`, and `OfflineModeTileService`. |
 | `AppWidgetProvider` | `app/src/main/java/com/pulse/player/ui/widget/PlayerWidgetReceiver.kt` | Glance widget receiver rendering `PlayerWidget`. |
 | `BroadcastReceiver` | `app/src/main/java/com/pulse/player/data/scan/StorageReceiver.kt` | Triggers library refresh on `MEDIA_MOUNTED`, `MEDIA_UNMOUNTED`, and `MEDIA_EJECT`. |
@@ -181,9 +183,9 @@
 ### 4.5 Audio FX, ReplayGain, Per-Track Profiles & Device DSP Rules
 - **Summary:** 5/10-band hardware EQ, spatial/dynamics effects, PCM mono/spectrum taps, per-track profiles, ReplayGain, and output-route rules.
 - **User Behavior:** Toggle Master FX, tune 10-band EQ + Limiter (`DynamicsProcessing` on API 28+, `-1500..1500` mB) or legacy `Equalizer`, Bass Boost (`0–1000‰`), Virtualizer (`0–1000‰`), 7-preset Reverb, Stereo Channel Balance (`-1..+1`), and PCM `MonoDownmixAudioProcessor`. Apply 10 legacy EQ presets (`AudioFx.presets`) or 6 built-in + custom `SoundProfile`s; save per-track speed/pitch/gain/EQ profiles in `AudioControlsSheet`; bind `DeviceDspRule` auto-profiles per wired/Bluetooth/USB route (`AudioDeviceMonitor`, `OutputRouteSheet`); and scan EBU R128 / ReplayGain tags (`LoudnessScanner`).
-- **Files Involved:** `playback/{AudioFx,DspMath,AudioDeviceMonitor,LoudnessScanner,ReplayGainCalculator,MonoDownmixAudioProcessor,SpectrumTapAudioProcessor,TrackAudioProfileCodec}.kt`, `data/scan/ReplayGainTagReader.kt`, `ui/screens/{EqualizerScreen,EqualizerSections,EqualizerDialogs}.kt`, `ui/components/{OutputRouteSheet,AudioSignalPathBadge,NowPlayingSpectrumVisualizer}.kt`, `ui/viewmodel/PlaybackFxCoordinator.kt`.
+- **Files Involved:** `playback/{AudioFx,DspMath,AudioDeviceMonitor,LoudnessScanner,ReplayGainCalculator,ReplayGainAudioProcessor,MonoDownmixAudioProcessor,SpectrumTapAudioProcessor,TrackAudioProfileCodec}.kt`, `data/scan/ReplayGainTagReader.kt`, `ui/screens/{EqualizerScreen,EqualizerSections,EqualizerDialogs}.kt`, `ui/components/{OutputRouteSheet,AudioSignalPathBadge,NowPlayingSpectrumVisualizer}.kt`, `ui/viewmodel/PlaybackFxCoordinator.kt`.
 - **Data / APIs:** `android.media.audiofx.*`, `AudioManager` device callbacks, `TrackAudioProfileDao`, `SettingsStore`.
-- **Edge Cases & Limitations:** `Capabilities` queries HAL UUIDs cleanly and `AudioFx` logs unsupported hardware effects once to `ErrorLogStore`. Decision `D08` mandates an `AudioProcessor` gain stage for ReplayGain, whereas current code scales negative headroom via `AudioTransitionController.setReplayGainScale` (`player.volume`) + `LoudnessEnhancer` boost (`0..600` mB).
+- **Edge Cases & Limitations:** `Capabilities` queries HAL UUIDs cleanly and `AudioFx` logs unsupported hardware effects once to `ErrorLogStore`. ReplayGain and per-track trim run inside `ReplayGainAudioProcessor` (`ENCODING_PCM_16BIT` and `ENCODING_PCM_FLOAT`, `gainDb` clamped to `[-18, 6]` dB) attached to Deck A and Deck B ahead of `SpectrumTapAudioProcessor`, while `AudioTransitionController` exclusively owns `player.volume` (`userVolume * fadeMultiplier`) per Decision `D08`.
 - **Status:** ✅ Working
 
 ### 4.6 Adaptive UI, 17 Player Layouts, 24 Skins, 4 Visualizers & Driving Mode
@@ -199,15 +201,15 @@
 - **User Behavior:** Auto-load `.lrc` sidecars or DB lyrics; import `.lrc`/text files; tap lines to seek; tap-sync lyrics interactively in `LyricsTapSyncStudio` and save or export `.lrc`; create/jump/delete `BookmarkEntity` markers per track in `AudioControlsSheet`.
 - **Files Involved:** `data/lyrics/{Lrc,LrcParser}.kt`, `ui/screens/{NowPlayingLyricsPanel,LyricsTapSyncStudio}.kt`, `ui/viewmodel/LyricsBookmarkCoordinator.kt`, `data/db/MetadataAndFeatureDaos.kt` (`LyricsDao`, `BookmarkDao`).
 - **Data / APIs:** Room `lyrics` and `bookmarks`, SAF `OpenDocument`/`CreateDocument`.
-- **Edge Cases & Limitations:** `TTML` / `WORD_LRC` enum values and `chapters` schema table exist without UI support; online LRCLIB lookup is unimplemented.
-- **Status:** ⚠️ Partial (`LRC`/Tap-Sync/Bookmarks ✅ Working; TTML, Word-LRC, Chapters UI & online LRCLIB unimplemented)
+- **Edge Cases & Limitations:** `TTML` / `WORD_LRC` enum values exist without UI rendering support; online LRCLIB lookup is unimplemented.
+- **Status:** ⚠️ Partial (`LRC`/Tap-Sync/Bookmarks ✅ Working; TTML, Word-LRC & online LRCLIB unimplemented)
 
 ### 4.8 Tag Editor, Cover Art Override, Smart Playlists & M3U8 Codecs
 - **Summary:** Single & batch metadata editor (with MP3/FLAC binary write-back), custom/AI cover art overrides, Smart Playlists, and M3U8 import/export.
 - **User Behavior:** Edit track metadata (`TagEditorSheet`) or batch-edit (`BatchTagEditorSheet`), optionally patching ID3v2 / Vorbis tags inside MP3/FLAC files via `MediaStore.createWriteRequest`. Pick gallery cover art (`PickVisualMedia`) or generate AI cover art via Nano Banana (`ArtworkOverrideStore`), and revert overrides anytime. Build/edit rule-based Smart Playlists (`SmartPlaylistBuilderSheet`) and import/export `.m3u`/`.m3u8` files.
 - **Files Involved:** `data/scan/{AudioTagWriter,ArtworkOverrideStore}.kt`, `data/playlists/M3uPlaylistCodec.kt`, `library/SmartPlaylistEngine.kt`, `ui/components/{TagEditorSheet,BatchTagEditorSheet}.kt`, `ui/screens/{SmartPlaylistBuilderSheet,SmartPlaylistConditionEditor}.kt`, `ui/viewmodel/{TagEditorCoordinator,LibraryImportExportCoordinator}.kt`.
 - **Data / APIs:** `AudioBinaryTagPatcher`, `MediaStore.createWriteRequest`, `filesDir/custom_art/*.jpg`, `SmartPlaylistDao`, `PlaylistDao`.
-- **Edge Cases & Limitations:** Binary file write-back supports **MP3 and FLAC only** (other formats save to Room DB only); `TrackTagEntity` / `TrackMoodEntity` DAOs exist without dedicated tag/mood browsing tabs.
+- **Edge Cases & Limitations:** Binary file write-back supports **MP3 and FLAC only** (other formats save to Room DB only); `TrackTagEntity` DAOs exist without dedicated tag browsing tabs.
 - **Status:** ✅ Working (MP3/FLAC tag write + cover overrides + Smart Playlists + M3U8; M4A/OGG/WAV DB-only)
 
 ### 4.9 Duplicate Finder
@@ -260,12 +262,6 @@
   - Hardcoded model IDs: `"gemini-3.5-transcribe"` (fallback `"gemini-3.8-flash"`), `"lyria-3-clip-preview"` / `"lyria-3-pro-preview"`, and `"gemini-3.1-flash-image-preview"` (fallback `"gemini-2.5-flash-image"`) — `⚠️ UNCLEAR — verify` live API model availability for audio/Lyria strings.
   - `metadata.json` declares `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`, unused by `FullNetworkGateway` (reads `SettingsKeys.geminiApiKey`).
 - **Status:** ⚠️ Partial (All UI, gating, fallback, and file persistence wired; requires user API key and live model access)
-
-### 4.15 Remote Music Sources & Offline Cache (Schema Foundation Only)
-- **Summary:** Room schema/DAO scaffolding for Subsonic, Jellyfin, WebDAV, and SMB sources plus offline cached remote tracks.
-- **User Behavior:** None — no UI or protocol client implemented yet.
-- **Files Involved:** `data/db/Entities.kt` (`SourceEntity`, `CacheEntryEntity`), `data/db/MetadataAndFeatureDaos.kt` (`SourceDao`).
-- **Status:** ⚠️ Partial (Schema foundation only)
 
 ---
 
@@ -327,9 +323,9 @@
 
 ## 6. Data & State
 
-### Room Database Schema (`PulseDb`, `version = 7`, `pulse.db`)
+### Room Database Schema (`PulseDb`, `version = 8`, `pulse.db`)
 
-Defined in `app/src/main/java/com/pulse/player/data/db/Entities.kt` and `PulseDb.kt` (WAL mode, 4-thread executor, `MIGRATION_1_2`..`MIGRATION_6_7` guarded by `backupDatabaseIfMigrationNeeded`):
+Defined in `app/src/main/java/com/pulse/player/data/db/Entities.kt` and `PulseDb.kt` (WAL mode, 4-thread executor, `MIGRATION_1_2`..`MIGRATION_7_8` in `PulseDb.ALL_MIGRATIONS` guarded by `backupDatabaseIfMigrationNeeded`). Five unimplemented schema-only tables from v4 (`sources`, `cache_entries`, `chapters`, `artist_images`, `track_moods`) were dropped in `MIGRATION_7_8`:
 
 | Table | Primary Key | Key Columns / Purpose | Status |
 | --- | --- | --- | --- |
@@ -350,16 +346,11 @@ Defined in `app/src/main/java/com/pulse/player/data/db/Entities.kt` and `PulseDb
 | `waveforms` | `trackKey: String` | `peaksBlobPath: String`, `version: Int` | ✅ Active |
 | `track_meta` | `trackId: String` | `rating: Int (0–5)`, `language`, `note` | ⚠️ Used by Smart Playlists/Recommendations |
 | `track_tags` | `(trackId, tag)` | User-defined track tags | ⚠️ DAO + Recommendations/Smart Playlists; minimal edit UI |
-| `track_moods` | `(trackId, mood)` | Mood labels | ⚠️ Schema/DAO only |
-| `chapters` | `(trackId, startMs)` | `title: String` | ⚠️ Schema only |
-| `artist_images` | `artistNorm: String` | `url`, `filePath`, `fetchedAtMs`, `source` | ⚠️ Schema/DAO only |
-| `sources` | `id: String` | `type`, `name`, `baseUrl`, `authRef`, `enabled`, `lastSyncMs` | ⚠️ Schema/DAO only |
-| `cache_entries` | `trackId: String` | `filePath`, `bytes`, `priority`, `lastUsedMs` | ⚠️ Schema only |
 
 ### DataStore, SharedPreferences & File Caches
 
-- **DataStore (`"pulse_settings"` in `SettingsModelsAndKeys.kt` & `SettingsStore.kt`):** ~75 preference keys for appearance (theme, skin, layout, color source, seed, corner radius, density, grid columns, font style, seek style, animation intensity, reduced motion, visualizer style, mini-player party mode, wallpaper path, hidden elements, custom buttons, tab/ForYou order), audio/DSP (EQ preset, custom sound profiles JSON, active profile ID, per-device DSP rules JSON, ReplayGain mode/preamp, crossfade seconds & equal-power, sleep fade, balance, mono, limiter), scanning (excluded folders, SAF trees, min duration/file size, artist split & exceptions, folder tree mode), gestures (swipe left/right, artwork tap/long-press), personalization (`personalizationEnabled`, `personalizationResetAtMs`), queue snapshot (`queue_ids`, `queue_index`, `queue_pos`), and gated AI settings (`onlineFeaturesEnabled`, `offlineOnlyMode`, `gemini_api_key`).
-- **SharedPreferences:** `"widget_state"` (`WidgetStateStore.kt`), `"pulse_session_tracker"` (`PlaybackEngine.kt`), and `"pulse_crash_logs"`/`crash_log` JSON (`CrashLogStore.kt`).
+- **DataStore (`"pulse_settings"` in `SettingsModelsAndKeys.kt` & `SettingsStore.kt`):** ~75 preference keys for appearance (theme, skin, layout, color source, seed, corner radius, density, grid columns, font style, seek style, animation intensity, reduced motion, visualizer style, mini-player party mode, wallpaper path, hidden elements, custom buttons, tab/ForYou order), audio/DSP (EQ preset, custom sound profiles JSON, active profile ID, per-device DSP rules JSON, ReplayGain mode/preamp, crossfade seconds & equal-power, sleep fade, balance, mono, limiter), scanning (excluded folders, SAF trees, min duration/file size, artist split & exceptions, folder tree mode), gestures (swipe left/right, artwork tap/long-press), personalization (`personalizationEnabled`, `personalizationResetAtMs`), queue snapshot (`queue_ids`, `queue_index`, `queue_pos`), and gated AI flags (`onlineFeaturesEnabled`, `offlineOnlyMode`).
+- **Encrypted Key Storage & SharedPreferences:** `SecureApiKeyStore` (`EncryptedSharedPreferences` `"pulse_secure_settings"` backed by Keystore `MasterKey` AES256-GCM; migrates & deletes any legacy plaintext `gemini_api_key` from DataStore), `"widget_state"` (`WidgetStateStore.kt`), `"pulse_session_tracker"` (`PlaybackEngine.kt`), and `"pulse_crash_logs"`/`crash_log` JSON (`CrashLogStore.kt`).
 - **App Private & External Files:**
   - `cacheDir/art_cache/` (`ArtworkLoader` disk cache) & `cacheDir/widget_art.png`
   - `filesDir/custom_art/*.jpg` (`ArtworkOverrideStore` gallery & AI cover art overrides)
@@ -401,22 +392,26 @@ All requests go through `gated { ... }` (checks `onlineFeaturesEnabled == true` 
 # 1. Compile debug Kotlin & resources (container / local)
 gradle :app:compileDebugKotlin        # or ./gradlew :app:compileDebugKotlin
 
-# 2. Run all 85 JVM unit test files
+# 2. Run all JVM unit tests
 gradle :app:testDebugUnitTest --console=plain
 
 # 3. Run a single unit test class
 gradle :app:testDebugUnitTest --tests "com.pulse.player.net.NanoBananaArtworkTest"
 
-# 4. Build Debug APK (outputs to app/build/outputs/apk/debug/)
+# 4. Compile & run instrumented Room migration tests (requires connected device/emulator)
+gradle :app:compileDebugAndroidTestKotlin
+# ./gradlew :app:connectedDebugAndroidTest
+
+# 5. Build Debug APK (outputs to app/build/outputs/apk/debug/)
 gradle :app:assembleDebug
 
-# 5. Build Release APK (uses preconfigured debug.keystore; outputs to app/build/outputs/apk/release/)
+# 6. Build Release APK (uses preconfigured debug.keystore; outputs to app/build/outputs/apk/release/)
 gradle :app:assembleRelease
 ```
 
 ### Deployment & Signing Notes
 - `app/build.gradle.kts` configures both `debug` and `release` `signingConfigs` against `${rootDir}/debug.keystore` (`debug.keystore.base64` managed by AI Studio). Do not modify `signingConfigs`, `debug.keystore*`, or `versionCode`/`compileSdk`.
-- Release `isMinifyEnabled` is `false`. No `.env` or Firebase config is needed; AI Studio builds & deploys APKs automatically after turn completion, while in-app optional Gemini/Lyria/NanoBanana features use `SettingsKeys.geminiApiKey`.
+- Release `isMinifyEnabled` is `false`. No `.env` or Firebase config is needed; AI Studio builds & deploys APKs automatically after turn completion, while in-app optional Gemini/Lyria/NanoBanana features use `SecureApiKeyStore` (`SettingsStore.effectiveGeminiApiKey()`).
 
 ---
 
@@ -424,7 +419,7 @@ gradle :app:assembleRelease
 
 - **Formatting & Gradle Flags:** `kotlin.code.style=official`, `android.nonTransitiveRClass=true`, `android.useAndroidX=true` (`gradle.properties`).
 - **Modular File Decomposition:** Large UI screens and DAOs are split into cohesive files (`*Sections.kt`, `*Cards.kt`, `*Dialogs.kt`, `*Coordinator.kt`, `MetadataAndFeatureDaos.kt`, `PlaylistAndStatsDaos.kt`, `ui/screens/layouts/*`), keeping most files under ~500 lines.
-- **Compose Stability:** UI models (`Track`, `PlaybackUiState`, `SoundProfile`, `DeviceDspRule`, `RecycledTrackItem`, sealed states) carry `@Immutable`; screens collect via `collectAsStateWithLifecycle()`.
+- **Compose Stability & Lazy Keys:** UI models (`Track`, `PlaybackUiState`, `SoundProfile`, `DeviceDspRule`, `DupGroupWithMembers`, `Skin`, `PulseTokens`, `PlayerTheme`, `ErrorLogEntry`, `HistoryImportPreview`, `CompatRestorePreview`, `CompatRestoreReport`, `ResolvedDeviceDspPlan`, `SmartRules`, `RecycledTrackItem`, sealed states) carry `@Immutable`; every `LazyColumn`/`LazyRow`/`LazyVerticalGrid` `items`/`itemsIndexed` declares an explicit `key` (verified by `ComposeStabilityAuditTest`), screens collect via `collectAsStateWithLifecycle()`, and Compose compiler reports can be generated via `-Ppulse.composeReports=true`.
 - **Theming Rule:** Never hardcode hex colors inside composables; consume `MaterialTheme.colorScheme`, `LocalPulseTokens.current`, or `LocalAccent.current`.
 - **Testing & Accessibility Naming:** Interactive controls assign snake_case `Modifier.testTag("<feature>_<control>")`, minimum `48.dp` touch targets, and explicit `contentDescription` / `stateDescription`.
 - **Database Paging & Safety:** Use `DAO_PAGE_SIZE = 250` chunking (`loadDaoPages` / `byIds`) and column projections (`TrackSummaryWithFav`) to avoid SQLite bind-parameter & `CursorWindow` limits; export Room JSON schemas into `app/schemas/`.
@@ -438,22 +433,17 @@ gradle :app:assembleRelease
 ## 9. Known Issues, TODOs & Tech Debt
 
 - **TODO / FIXME / HACK Comments:** Grep across `app/src/`, `build.gradle.kts`, and `README.md` finds **0** `TODO`, `FIXME`, `HACK`, or `XXX` comments.
-- **Flavor & Manifest Drift (`app/build.gradle.kts` vs `README.md` / `docs/DECISIONS.md` / `Capabilities.kt`):**
-  - `README.md` and `D01` describe `offline` (zero `INTERNET` permission) and `full` Gradle flavors, 12 player layouts, and 15 skins.
-  - Reality: `app/build.gradle.kts` has no `productFlavors` (`INTERNET` is always in `AndroidManifest.xml`, `NETWORK_FEATURES_INCLUDED = true`), and the UI now ships **17** `PlayerLayoutMode`s and **24** `Skins`.
-- **Decision `D08` vs Implementation (`PlaybackEngine.kt` / `AudioTransitionController.kt`):**
-  - `D08` states ReplayGain must run inside a DSP `AudioProcessor` gain stage rather than modifying `player.volume`. Currently, ReplayGain attenuation still scales `player.volume` via `AudioTransitionController.setReplayGainScale`, paired with `LoudnessEnhancer` (`0..600` mB) for positive boost.
+- **Single-Build `INTERNET` Permission (Known Privacy Debt):** `app/build.gradle.kts` ships a single build (`NETWORK_FEATURES_INCLUDED = true`) whose manifest declares `INTERNET` and `ACCESS_NETWORK_STATE`. While `README.md` and `DECISIONS.md` (`D01`) now match this behavior and `NetworkGateInterceptor` throws `SecurityException` if any call fires while `onlineFeaturesEnabled == false`, `offlineOnlyMode == true`, or `!BuildConfig.NETWORK_FEATURES_INCLUDED`, splitting into dedicated `offline`/`full` Gradle flavors would be needed to omit `INTERNET` from the manifest entirely.
 - **AI Studio Network Caveats (`FullNetworkGateway.kt`, `AiLabCoordinator.kt`):**
   - `transcribeAudio` loads up to `20 MB` (`MAX_INLINE_AUDIO_BYTES`) and Base64-encodes it into JSON; larger lossless tracks fail instead of streaming via resumable Files API.
   - Hardcoded model names (`"gemini-3.5-transcribe"`, `"gemini-3.8-flash"`, `"lyria-3-clip-preview"`, `"lyria-3-pro-preview"`, `"gemini-3.1-flash-image-preview"`) — `⚠️ UNCLEAR — verify` live Google AI API availability for audio/Lyria strings.
-  - `SettingsKeys.geminiApiKey` is stored in plain Preferences DataStore rather than Android Keystore encryption, and `metadata.json`'s `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` is unused by `FullNetworkGateway`.
+  - `metadata.json`'s `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` is unused by `FullNetworkGateway` (reads `SecureApiKeyStore` via `SettingsStore.effectiveGeminiApiKey()`).
   - Generated wallpapers (`filesDir/wallpaper_ai_*.png`) create a new timestamped file each run without pruning older generated AI wallpaper files.
 - **Partial / Schema-Only Features:**
-  - Room tables `sources`, `cache_entries`, `chapters`, `artist_images`, and `track_moods` exist without full UI/sync flows.
   - `MediaLibraryTreeResolver` + `automotive_app_desc.xml` exist, yet `Capabilities.androidAutoAvailable` returns `Unsupported`.
   - `AudioBinaryTagPatcher` writes binary tags for MP3 and FLAC only; M4A/AAC/OGG/OPUS/WAV edits update Room DB only.
 - **Performance Notes:**
-  - `SmartPlaylistEngine.evaluate()` loads `db.tracks().availableOnce()` and up to `10,000` `play_events` rows into memory on each evaluation.
+  - `RecommendationCoordinator` loads `5,000` / `3,000` recent `play_events` rows into memory for co-listening graph recommendations (`SmartPlaylistEngine.evaluate()` now uses bounded SQL `TrackPlayAggregate` projections `LIMIT 500`).
   - `isMinifyEnabled = false` in release builds increases final APK size.
 
 ---
@@ -461,19 +451,19 @@ gradle :app:assembleRelease
 ## 10. Open Areas for Improvement
 
 ### 🚀 New Feature Ideas
-1. **Remote Streaming Sources (`SourceEntity` / `CacheEntryEntity`):** Implement Subsonic, Jellyfin, and WebDAV server setup UI, Keystore credential storage (`authRef`), streaming URIs, and LRU offline download eviction on top of existing Room tables.
-2. **Chapter Markers & Audiobook/Podcast Mode (`ChapterEntity`):** Parse ID3 `CHAP` / MP4 `chpl` chapters during scan and surface a chapter jump list beside `BookmarkEntity` markers inside `AudioControlsSheet`.
+1. **Remote Streaming Sources:** Design and implement Subsonic, Jellyfin, and WebDAV source management, Keystore credential storage, streaming URIs, and LRU offline download eviction.
+2. **Chapter Markers & Audiobook/Podcast Mode:** Parse ID3 `CHAP` / MP4 `chpl` chapters during scan and surface a chapter jump list beside `BookmarkEntity` markers inside `AudioControlsSheet`.
 3. **Online Lyrics Lookup & Word-Level Sync (`LyricsEntity`):** Add optional LRCLIB lookup through `NetworkGateway` and render `WORD_LRC` / `TTML` syllable highlights in `NowPlayingLyricsPanel`.
 
 ### ✨ Existing-Feature Enhancements
 4. **M4A/AAC & OGG/Opus Binary Tag Patching (`AudioTagWriter.kt`):** Extend `AudioBinaryTagPatcher` (or vet an Android TagLib binding per `D11`) so file tag edits and embedded cover art write-back work across `.m4a` and `.ogg` files too.
-5. **User Tags, Moods & Star Ratings UI (`TrackTagEntity`, `TrackMoodEntity`, `TrackMetaEntity`):** Add editable 1–5 star rating, tag chips, and mood selectors directly in `TagEditorSheet` / `DetailScreen`, plus dedicated Tag/Mood browsing filters.
+5. **User Tags & Star Ratings UI (`TrackTagEntity`, `TrackMetaEntity`):** Add editable 1–5 star rating and tag chips directly in `TagEditorSheet` / `DetailScreen`, plus dedicated Tag browsing filters.
 6. **AI Wallpaper History & Cleanup (`SkinThemeScreen.kt`, `AiLabCoordinator.kt`):** Surface a thumbnail gallery of previously generated `wallpaper_ai_*.png` backdrops in `SkinThemeScreen` with a delete/prune option so internal storage does not grow unbounded.
 7. **Background Waveform Pre-Warming (`WaveformRepository`):** Offer an optional charging/idle work pass after scans to precompute waveform peaks cleanly without slowing initial library indexing.
 
 ### 🎨 UI Polish Opportunities
 8. **Live Track Artwork in Layout & Theme Previews (`ThemePreviewCard`, `SurfaceSkinPreview`):** Feed the current playing track's artwork, palette, and real decoded waveform peaks into `PlayerCustomizeScreen` previews.
-9. **Artist Hero Portraits (`ArtistImageEntity`):** Display artist banners on `ArtistsScreen` and `DetailScreen(kind="artist")` from local folder artwork (`folder.jpg` / `artist.jpg`) or optional gated lookup cached in `artist_images`.
+9. **Artist Hero Portraits:** Display artist banners on `ArtistsScreen` and `DetailScreen(kind="artist")` from local folder artwork (`folder.jpg` / `artist.jpg`).
 
 ### 🧭 UX Flow Improvements
 10. **Align Product Flavors & Capability Registry (`app/build.gradle.kts`, `README.md`, `core/flags/Capabilities.kt`):** Either introduce real `offline` and `full` Gradle `productFlavors` (stripping `INTERNET` and `OkHttp` from `offline`) or update `README.md` and `Capabilities.androidAutoAvailable` so documented capabilities match runtime behavior.
@@ -481,12 +471,10 @@ gradle :app:assembleRelease
 
 ### 🐛 Likely Bug Fixes
 12. **Gemini Files API / Audio Chunking (`FullNetworkGateway.kt`):** Support tracks larger than `20 MB` (`transcribeAudio`) via Gemini Files API resumable upload instead of single-shot Base64 JSON encoding, and verify active transcription/Lyria model IDs.
-13. **Android Keystore Encryption for API Keys (`SettingsStore.kt`):** Encrypt `SettingsKeys.geminiApiKey` with Android Keystore AES-GCM instead of plaintext DataStore persistence.
 
 ### ⚡ Performance & Code-Quality Wins
-14. **True PCM `AudioProcessor` ReplayGain Stage (`D08`):** Move ReplayGain attenuation out of `AudioTransitionController.setReplayGainScale` (`player.volume`) into an ExoPlayer PCM float/16-bit `AudioProcessor` so volume transitions and ReplayGain headroom remain strictly decoupled.
-15. **SQL-Aggregated Smart Playlist & Similarity Queries (`StatsDao`, `SmartPlaylistEngine.kt`):** Replace in-memory loading of `10,000` `PlayEventEntity` rows with indexed SQL `COUNT`/`MAX` projections per `trackId`.
-16. **Enable R8 Release Shrinking (`app/build.gradle.kts`, `proguard-rules.pro`):** Validate keep rules for Room, Media3, Glance, and OkHttp and flip `isMinifyEnabled = true` on `release` builds.
+14. **SQL-Aggregated Similarity & Recommendation Queries (`StatsDao`, `RecommendationCoordinator.kt`):** Replace in-memory loading of `3,000–5,000` `PlayEventEntity` rows with indexed SQL edge/co-listen projections per `trackId`.
+15. **Enable R8 Release Shrinking (`app/build.gradle.kts`, `proguard-rules.pro`):** Validate keep rules for Room, Media3, Glance, and OkHttp and flip `isMinifyEnabled = true` on `release` builds.
 
 ---
 
@@ -504,7 +492,7 @@ gradle :app:assembleRelease
 | 15 transport button presets & arrangements | `app/src/main/java/com/pulse/player/ui/buttons/{ButtonPresets,ButtonArrangement,ButtonArrangementLayouts}.kt` |
 | Seekbars, real PCM waveforms, spectrum visualizer | `app/src/main/java/com/pulse/player/ui/screens/SeekBarControls.kt`, `ui/components/{WaveformSeekBar,WavyMusicSlider,NowPlayingSpectrumVisualizer}.kt`, `data/waveform/{WaveformExtractor,WaveformRepository}.kt` |
 | Media3 service, ExoPlayer, crossfade, sleep timer | `app/src/main/java/com/pulse/player/playback/{MusicPlaybackService,PlaybackEngine,PlayerController,AudioTransitionController,SleepTimerEngine}.kt` |
-| EQ, AudioFx, Mono PCM, Device DSP rules | `app/src/main/java/com/pulse/player/playback/{AudioFx,DspMath,AudioDeviceMonitor,MonoDownmixAudioProcessor}.kt`, `ui/viewmodel/PlaybackFxCoordinator.kt`, `ui/screens/EqualizerScreen.kt` |
+| EQ, AudioFx, Mono PCM, ReplayGain PCM, Device DSP rules | `app/src/main/java/com/pulse/player/playback/{AudioFx,DspMath,AudioDeviceMonitor,MonoDownmixAudioProcessor,ReplayGainAudioProcessor}.kt`, `ui/viewmodel/PlaybackFxCoordinator.kt`, `ui/screens/EqualizerScreen.kt` |
 | Room DB entities, FTS4, DAOs, migrations | `app/src/main/java/com/pulse/player/data/db/{Entities,PulseDb,Daos,MetadataAndFeatureDaos,PlaylistAndStatsDaos}.kt` |
 | DataStore settings keys, defaults & JSON codecs | `app/src/main/java/com/pulse/player/data/settings/{SettingsModelsAndKeys,SettingsStore,SettingsJsonCodecs,VisualAndGestureModels}.kt` |
 | MediaStore / SAF scan, binary tag write, cover overrides | `app/src/main/java/com/pulse/player/data/scan/{LibraryScanner,SafScanner,AudioTagWriter,ArtworkOverrideStore,ReplayGainTagReader,StorageDeleteHelper}.kt` |

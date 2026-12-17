@@ -84,6 +84,8 @@ class MusicPlaybackService : MediaLibraryService() {
 
         val monoProcessorA = MonoDownmixAudioProcessor()
         val monoProcessorB = MonoDownmixAudioProcessor()
+        val replayGainProcessorA = ReplayGainAudioProcessor()
+        val replayGainProcessorB = ReplayGainAudioProcessor()
         val spectrumProcessor = SpectrumTapAudioProcessor()
         AudioFx.onMonoModeChanged = { enabled ->
             monoProcessorA.monoEnabled = enabled
@@ -102,14 +104,20 @@ class MusicPlaybackService : MediaLibraryService() {
                 .build()
         }
 
-        val player = ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorA, spectrumProcessor))
+        val player = ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorA, replayGainProcessorA, spectrumProcessor))
             .setAudioAttributes(audioAttrs, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
-        PlaybackEngine.attach(this, db, player) {
-            ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorB))
+        PlaybackEngine.attach(
+            ctx = this,
+            db = db,
+            player = player,
+            replayGainProcessorA = replayGainProcessorA,
+            replayGainProcessorB = replayGainProcessorB
+        ) {
+            ExoPlayer.Builder(this, renderersWithProcessors(monoProcessorB, replayGainProcessorB))
                 .setAudioAttributes(audioAttrs, /* handleAudioFocus = */ false)
                 .build()
         }

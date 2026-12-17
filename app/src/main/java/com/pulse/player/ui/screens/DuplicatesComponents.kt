@@ -48,11 +48,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.TabularMono
 import java.util.Locale
 
+@Immutable
 data class DupGroupWithMembers(
     val title: String,
     val artist: String,

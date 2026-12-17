@@ -4,14 +4,14 @@
 
 ---
 
-## D01 — Product Flavors (C1)
-**Decision:** The required end state remains two Gradle product flavors:
-- `offline` — identical to the current build; **no INTERNET permission** ever added; all network code excluded at compile time via build flags.
-- `full` — adds `INTERNET` and `ACCESS_NETWORK_STATE`; all online features behind `NetworkGateway` master switch (default OFF) and per-service switches.
+## D01 — Network Privacy Gating (C1)
+**Decision:** Pulse Player ships as a single build declaring `INTERNET` and `ACCESS_NETWORK_STATE` (`BuildConfig.NETWORK_FEATURES_INCLUDED = true`), with all outbound requests gated by:
+- `NetworkGatewayFactory` checking `BuildConfig.NETWORK_FEATURES_INCLUDED`.
+- `FullNetworkGateway.gated` and `NetworkGateInterceptor` (OkHttp `Interceptor` layer) enforcing `onlineFeaturesEnabled == true` (default `false`) and `offlineOnlyMode == false`.
 
-**Rationale:** The original spec required no INTERNET permission. The merge spec adds optional online features. Both requirements are satisfied by separate flavors.
+**Rationale:** Preserves single-APK build and deployment compatibility while preventing accidental outbound network requests unless explicitly enabled by the user.
 
-**Current status:** FOUNDATION IMPLEMENTED. `offline` resolves to an explicit unsupported gateway and contains no network client dependency or network permission. `full` resolves to the OkHttp-backed gateway; requests remain blocked until the Online features switch is enabled and are blocked again by Offline-only mode. Per-service switches and secure API-key storage remain later work.
+**Current status:** IMPLEMENTED (single build with runtime & OkHttp interceptor enforcement; `INTERNET` permission remains in `AndroidManifest.xml`).
 
 ---
 
@@ -65,7 +65,9 @@ A new `origin` column (`LIVE`, `IMPORT_LASTFM`, `IMPORT_SPOTIFY`, `IMPORT_LISTEN
 ---
 
 ## D08 — AudioProcessor Gain Stage for ReplayGain (C4)
-**Decision:** ReplayGain, per-track gain, and loudness normalization are applied by an `AudioProcessor` gain stage, never by writing `player.volume`. `AudioTransitionController` remains the sole writer of `player.volume`. The grep gate is updated accordingly.
+**Decision:** ReplayGain, per-track gain, and loudness normalization are applied by `ReplayGainAudioProcessor` inside ExoPlayer's `AudioSink` (`ENCODING_PCM_16BIT` and `ENCODING_PCM_FLOAT`), never by writing `player.volume`. `AudioTransitionController` remains the sole writer of `player.volume` (`userVolume * fadeMultiplier`).
+
+**Current status:** IMPLEMENTED (`ReplayGainAudioProcessor` attached to Deck A and Deck B in `MusicPlaybackService`; `AudioTransitionController.setReplayGainScale` removed).
 
 ---
 

@@ -16,24 +16,19 @@ import java.io.File
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         PlayEventEntity::class,
-        // Schema v4 new tables
+        // Schema v4+ active tables
         TrackTagEntity::class,
-        TrackMoodEntity::class,
         TrackMetaEntity::class,
         TrackAudioProfileEntity::class,
         BookmarkEntity::class,
-        ChapterEntity::class,
         SavedQueueEntity::class,
         SavedQueueItemEntity::class,
         SmartPlaylistEntity::class,
-        ArtistImageEntity::class,
-        SourceEntity::class,
-        CacheEntryEntity::class,
         WaveformEntity::class,
         TrackFtsEntity::class,
         RecycleBinEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class PulseDb : RoomDatabase() {
@@ -43,13 +38,11 @@ abstract class PulseDb : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun stats(): StatsDao
     abstract fun lyrics(): LyricsDao
-    // Schema v4 DAOs — added here; implementations below
+    // Schema v4+ DAOs
     abstract fun trackMeta(): TrackMetaDao
     abstract fun trackTags(): TrackTagDao
     abstract fun savedQueues(): SavedQueueDao
     abstract fun smartPlaylists(): SmartPlaylistDao
-    abstract fun artistImages(): ArtistImageDao
-    abstract fun sources(): SourceDao
     abstract fun waveforms(): WaveformDao
     abstract fun bookmarks(): BookmarkDao
     abstract fun recycleBin(): RecycleBinDao
@@ -307,6 +300,26 @@ abstract class PulseDb : RoomDatabase() {
                 )
             }
         }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `sources`")
+                db.execSQL("DROP TABLE IF EXISTS `cache_entries`")
+                db.execSQL("DROP TABLE IF EXISTS `chapters`")
+                db.execSQL("DROP TABLE IF EXISTS `artist_images`")
+                db.execSQL("DROP TABLE IF EXISTS `track_moods`")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8
+        )
 
         fun backupDatabaseIfMigrationNeeded(ctx: Context, targetVersion: Int) {
             val dbFile = ctx.getDatabasePath("pulse.db")

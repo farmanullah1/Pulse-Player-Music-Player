@@ -1,5 +1,6 @@
 package com.pulse.player.ui.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // ─── Core Pulse palette ───────────────────────────────────────────────────────
@@ -72,6 +73,7 @@ val SeedPalettePresets = listOf(
 
 // ─── Design tokens (single source of truth — no screen should hardcode a color)─
 
+@Immutable
 data class PulseTokens(
     // Backgrounds
     val bgPrimary: Color,
@@ -210,6 +212,7 @@ data class PulseTokens(
 
 // ─── Skin definitions ─────────────────────────────────────────────────────────
 
+@Immutable
 data class Skin(
     val id: String,
     val name: String,

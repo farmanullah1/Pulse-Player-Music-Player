@@ -137,7 +137,7 @@ internal object SettingsKeys {
     val songSortOrder = intPreferencesKey("song_sort_order")
     val deviceId = stringPreferencesKey("install_id")
     val lastBackup = stringPreferencesKey("last_backup_json")
-    val geminiApiKey = stringPreferencesKey("gemini_api_key")
+    internal val legacyGeminiApiKey = stringPreferencesKey("gemini_api_key")
     val lastGoodScanAt = longPreferencesKey("last_good_scan_at")
     val audioAsked = booleanPreferencesKey("audio_permission_asked")
     val colorSource = stringPreferencesKey("color_source")
