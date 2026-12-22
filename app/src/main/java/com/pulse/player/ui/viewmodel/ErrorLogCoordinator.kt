@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,6 +31,22 @@ internal class ErrorLogCoordinator(
     private val onSnackbar: (String) -> Unit
 ) {
     val entries: StateFlow<List<ErrorLogEntry>> = ErrorLogStore.entries
+
+    /** Pair of (totalUnresolvedCount, fatalUnresolvedCount) so root chrome avoids recounting. */
+    val unresolvedCounts: StateFlow<Pair<Int, Int>> = entries
+        .map { list ->
+            var unresolved = 0
+            var fatal = 0
+            for (entry in list) {
+                if (entry.status.isUnresolved) {
+                    unresolved += 1
+                    if (entry.isFatal) fatal += 1
+                }
+            }
+            unresolved to fatal
+        }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0 to 0)
 
     val searchQuery = MutableStateFlow("")
     val severityFilter = MutableStateFlow<ErrorSeverity?>(null)

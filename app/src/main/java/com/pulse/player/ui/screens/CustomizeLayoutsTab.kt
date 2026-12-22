@@ -72,7 +72,8 @@ internal fun LayoutsTab(
     onSwipeSkipChange: (Boolean) -> Unit,
     onArtworkTapChange: (ArtworkGestureAction) -> Unit,
     onArtworkLongPressChange: (ArtworkGestureAction) -> Unit,
-    onSeekbarHeightChange: (String) -> Unit
+    onSeekbarHeightChange: (String) -> Unit,
+    extraContent: (@Composable () -> Unit)? = null
 ) {
     val safeSplitRatio = (if (splitUpperRatio.isFinite()) splitUpperRatio else 0.40f).coerceIn(0.35f, 0.72f)
     val safeBlur = (if (backdropBlur.isFinite()) backdropBlur else 0.60f).coerceIn(0f, 1f)
@@ -294,6 +295,11 @@ internal fun LayoutsTab(
                         }
                     }
                 }
+            }
+        }
+        if (extraContent != null) {
+            item(key = "lyrics_stage_appearance") {
+                extraContent()
             }
         }
         item {

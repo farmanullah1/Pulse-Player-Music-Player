@@ -1,8 +1,6 @@
 package com.pulse.player.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,13 +22,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -44,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -55,12 +48,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,11 +74,14 @@ fun AudioControlsSheet(vm: MainViewModel) {
     val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarksFor(ps.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
     val trackProfile by vm.observeTrackAudioProfile(ps.mediaId).collectAsStateWithLifecycle(initialValue = null)
-    var bookmarkLabel by remember(ps.mediaId) { mutableStateOf("") }
+    var activeSection by remember { mutableIntStateOf(0) } // 0 = Tempo, 1 = Profile & Sleep, 2 = Loop & Notes
     var draftGainDb by remember(ps.mediaId, trackProfile) { mutableFloatStateOf(trackProfile?.gainDb ?: 0f) }
     var includeCurrentEq by remember(ps.mediaId, trackProfile) {
         mutableStateOf(trackProfile?.eqJson?.isNotBlank() ?: true)
     }
+    val hasTempoChange = kotlin.math.abs(ps.speed - 1f) > 0.01f || ps.pitchSemitones != 0f
+    val hasProfileOrSleep = trackProfile != null || ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack
+    val hasLoopOrNotes = ps.abLoopStartMs != null || ps.abLoopEndMs != null || bookmarks.isNotEmpty()
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeAudioControls() },
@@ -173,6 +169,52 @@ fun AudioControlsSheet(vm: MainViewModel) {
                         contentDescription = "Open output route sheet",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Section switcher chips for quick jumping without endless scrolling
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple(0, "Tempo & Pitch", hasTempoChange),
+                    Triple(1, "Profile & Sleep", hasProfileOrSleep),
+                    Triple(2, "Loop & Notes", hasLoopOrNotes)
+                ).forEach { (idx, label, isActive) ->
+                    FilterChip(
+                        selected = activeSection == idx,
+                        onClick = { activeSection = idx },
+                        label = { Text(if (isActive) "$label •" else label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("audio_controls_tab_$idx")
+                    )
+                }
+            }
+
+            if (activeSection == 0) {
+            if (hasTempoChange) {
+                OutlinedButton(
+                    onClick = {
+                        vm.player.setSpeed(1.0f)
+                        vm.player.setPitchSemitones(0f)
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("audio_controls_reset_tempo_pitch")
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reset Speed & Pitch to Normal", fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -279,7 +321,9 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     )
                 }
             }
+            }
 
+            if (activeSection == 1) {
             ps.mediaId?.let { activeMediaId ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -494,173 +538,15 @@ fun AudioControlsSheet(vm: MainViewModel) {
                     }
                 }
             }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // A-B Loop Playback
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Loop, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("A–B Loop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    val a = ps.abLoopStartMs
-                    val b = ps.abLoopEndMs
-                    if (a != null || b != null) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = "${a?.let(::formatTime) ?: "--:--"} → ${b?.let(::formatTime) ?: "--:--"}",
-                                style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                val hasActiveTrack = ps.mediaId != null && ps.durationMs > 0L
-                val abStart = ps.abLoopStartMs
-                val abEnd = ps.abLoopEndMs
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { vm.player.setAbLoopA(pos) },
-                        enabled = hasActiveTrack,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = if (abStart != null) "A: ${formatTime(abStart)}" else "Set A",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { vm.player.setAbLoopB(pos) },
-                        enabled = hasActiveTrack,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = if (abEnd != null) "B: ${formatTime(abEnd)}" else "Set B",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    TextButton(
-                        onClick = { vm.player.clearAbLoop() },
-                        enabled = ps.abLoopStartMs != null || ps.abLoopEndMs != null,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Clear A-B loop", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Clear", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
             }
 
-            // Track Timestamp Bookmarks
-            val mediaId = ps.mediaId
-            if (mediaId != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Timestamp Bookmarks (${bookmarks.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = bookmarkLabel,
-                            onValueChange = { bookmarkLabel = it },
-                            placeholder = { Text("Note (optional)", style = MaterialTheme.typography.bodySmall) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                vm.addBookmark(mediaId, pos, bookmarkLabel)
-                                bookmarkLabel = ""
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        ) {
-                            Icon(Icons.Rounded.BookmarkAdd, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(formatTime(pos), style = MaterialTheme.typography.labelLarge.merge(TabularMono))
-                        }
-                    }
-
-                    if (bookmarks.isEmpty()) {
-                        Text(
-                            text = "No bookmarks for this track yet. Save your favourite moments to jump right back.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        bookmarks.forEach { bm ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                                    .clickable { vm.player.seekTo(bm.positionMs) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = formatTime(bm.positionMs),
-                                        style = MaterialTheme.typography.labelMedium.merge(TabularMono),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = bm.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { vm.deleteBookmark(bm.id) },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Delete, "Delete bookmark", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
+            if (activeSection == 2) {
+                AudioLoopAndBookmarksSection(
+                    vm = vm,
+                    ps = ps,
+                    pos = pos,
+                    bookmarks = bookmarks
+                )
             }
         }
     }

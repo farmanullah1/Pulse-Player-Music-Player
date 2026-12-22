@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -99,12 +100,14 @@ internal fun SavedQueuesStrip(
 internal fun QueueTrackRow(
     track: Track,
     index: Int,
+    currentQueueIndex: Int,
     maxIndex: Int,
     isCurrent: Boolean,
     isPlaying: Boolean,
     rowStepPx: Float,
     onSkipTo: () -> Unit,
     onMove: (Int, Int) -> Unit,
+    onMoveToNext: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onSwipeThresholdHaptic: () -> Unit
 ) {
@@ -213,9 +216,24 @@ internal fun QueueTrackRow(
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
-                Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val subtitle = if (track.durationMs > 0L) {
+                    "${track.artist} · ${formatTime(track.durationMs)}"
+                } else {
+                    track.artist
+                }
+                Text(
+                    subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            if (index > 0) {
+            if (!isCurrent && index > currentQueueIndex + 1) {
+                IconButton(onClick = { onMoveToNext(index) }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.VerticalAlignTop, "Move to Play Next", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                }
+            } else if (index > 0) {
                 IconButton(onClick = { onMove(index, index - 1) }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.ArrowUpward, "Move up", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }

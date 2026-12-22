@@ -96,6 +96,14 @@ class NavigationStateCoordinator(
         }
     }
 
+    /** Updates activeHomeTab in response to a HorizontalPager swipe without closing overlays. */
+    fun syncActiveHomeTabFromPager(name: String) {
+        if (name.isNotBlank() && !name.equals(activeHomeTab.value, ignoreCase = true)) {
+            activeHomeTab.value = name
+            BreadcrumbRecorder.record("Swiped to tab: $name")
+        }
+    }
+
     fun go(s: Screen) {
         _nowPlayingOpen.value = false
         clearSelect()

@@ -1,5 +1,12 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
 
 val defaultHomeTabs = listOf("For you", "Songs", "Playlists", "Folders", "Albums", "Artists")
@@ -47,6 +55,7 @@ fun HomeTabsScreen(
     val activeTabs by vm.homeTabsList.collectAsStateWithLifecycle()
     val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle(initialValue = false)
+    val reducedMotion = LocalReducedMotion.current
     val tabs = if (activeTabs.isNotEmpty()) activeTabs else defaultHomeTabs
     val pager = rememberPagerState(
         initialPage = tabs.indexOfFirst { it.equals(activeHomeTab, ignoreCase = true) }.coerceAtLeast(0)
@@ -55,14 +64,14 @@ fun HomeTabsScreen(
     LaunchedEffect(activeHomeTab, tabs) {
         val targetIdx = tabs.indexOfFirst { it.equals(activeHomeTab, ignoreCase = true) }
         if (targetIdx >= 0 && targetIdx != pager.currentPage) {
-            pager.animateScrollToPage(targetIdx)
+            if (reducedMotion) pager.scrollToPage(targetIdx) else pager.animateScrollToPage(targetIdx)
         }
     }
 
     LaunchedEffect(pager.settledPage, tabs) {
         val currentName = tabs.getOrNull(pager.settledPage)
-        if (currentName != null && !currentName.equals(vm.activeHomeTab.value, ignoreCase = true)) {
-            vm.activeHomeTab.value = currentName
+        if (currentName != null) {
+            vm.syncActiveHomeTabFromPager(currentName)
         }
     }
 
@@ -83,7 +92,12 @@ fun HomeTabsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (showMenu) {
-                        IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+                        IconButton(
+                            onClick = onMenu,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("home_menu_button")
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Menu,
                                 contentDescription = "Open navigation menu",
@@ -94,17 +108,30 @@ fun HomeTabsScreen(
                         Spacer(Modifier.width(12.dp))
                     }
 
-                    Text(
-                        text = currentTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    AnimatedContent(
+                        targetState = currentTitle,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(tween(90)) togetherWith fadeOut(tween(70))
+                            } else {
+                                (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 3 })
+                                    .togetherWith(fadeOut(tween(130)) + slideOutVertically(tween(130)) { -it / 3 })
+                            }
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 8.dp)
-                    )
+                            .padding(horizontal = 8.dp),
+                        label = "home_tab_title"
+                    ) { title ->
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
                     IconButton(
                         onClick = {
@@ -131,14 +158,24 @@ fun HomeTabsScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { vm.go(Screen.Search) }, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = { vm.go(Screen.Search) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_search_button")
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search library",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { vm.go(Screen.Settings) }, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = { vm.go(Screen.Settings) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_settings_button")
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "Open settings",

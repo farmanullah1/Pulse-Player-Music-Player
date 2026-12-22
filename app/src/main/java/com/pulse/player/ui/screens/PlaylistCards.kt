@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -139,6 +141,8 @@ fun SystemPlaylistCard(
 internal fun SmartRulePlaylistCard(
     playlist: SmartPlaylistEntity,
     onOpen: () -> Unit,
+    onShuffle: () -> Unit,
+    onDuplicate: () -> Unit,
     onEdit: () -> Unit
 ) {
     Surface(
@@ -207,6 +211,32 @@ internal fun SmartRulePlaylistCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
+                )
+            }
+            IconButton(
+                onClick = onShuffle,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("shuffle_smart_playlist_${playlist.id}")
+            ) {
+                Icon(
+                    Icons.Rounded.Shuffle,
+                    contentDescription = "Shuffle play ${playlist.name}",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(
+                onClick = onDuplicate,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("duplicate_smart_playlist_${playlist.id}")
+            ) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = "Duplicate ${playlist.name}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             IconButton(

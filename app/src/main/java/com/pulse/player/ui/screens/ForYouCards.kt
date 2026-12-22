@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOff
@@ -283,6 +284,14 @@ internal fun QuickShuffleShortcutsRow(vm: MainViewModel) {
             leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null, Modifier.size(16.dp)) },
             colors = chipColors,
             border = chipBorder
+        )
+        AssistChip(
+            onClick = { vm.shuffleSurpriseMix() },
+            label = { Text("Surprise Mix") },
+            leadingIcon = { Icon(Icons.Rounded.Casino, null, Modifier.size(16.dp)) },
+            colors = chipColors,
+            border = chipBorder,
+            modifier = Modifier.testTag("for_you_surprise_mix_chip")
         )
     }
 }

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.player.data.CrashRecord
+import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.ui.theme.LocalPulseTokens
 
 internal fun resolveBottomBarTabs(tabs: List<String>, activeTab: String, maxItems: Int = 5): List<String> {
@@ -179,6 +180,7 @@ internal fun PulseBottomBar(
     tabs: List<String>,
     activeTab: String,
     showTopDivider: Boolean = true,
+    labelMode: BottomNavLabelMode = BottomNavLabelMode.ALWAYS,
     onSelectTab: (String) -> Unit
 ) {
     val visibleTabs = remember(tabs, activeTab) {
@@ -197,6 +199,18 @@ internal fun PulseBottomBar(
             visibleTabs.forEach { tabKey ->
                 val (label, icon) = bottomBarTabMeta(tabKey)
                 val selected = activeTab.equals(tabKey, ignoreCase = true)
+                val labelSlot: (@Composable () -> Unit)? = if (labelMode == BottomNavLabelMode.HIDDEN) {
+                    null
+                } else {
+                    {
+                        Text(
+                            label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
                 NavigationBarItem(
                     selected = selected,
                     onClick = {
@@ -204,14 +218,8 @@ internal fun PulseBottomBar(
                         onSelectTab(tabKey)
                     },
                     icon = { Icon(icon, contentDescription = label) },
-                    label = {
-                        Text(
-                            label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
+                    label = labelSlot,
+                    alwaysShowLabel = labelMode == BottomNavLabelMode.ALWAYS,
                     modifier = Modifier.testTag("bottom_nav_${tabKey.lowercase().replace(" ", "_")}"),
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,

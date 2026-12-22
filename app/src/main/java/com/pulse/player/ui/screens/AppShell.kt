@@ -50,23 +50,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.ErrorDispatcher
-import com.pulse.player.ui.components.AudioControlsSheet
-import com.pulse.player.ui.components.BatchTagEditorSheet
-import com.pulse.player.ui.components.DiagnosticsDialog
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.LocalTrackWaveformPeaks
 import com.pulse.player.ui.components.MiniPlayer
-import com.pulse.player.ui.components.OutputRouteSheet
-import com.pulse.player.ui.components.PlayerLayoutBottomSheet
-import com.pulse.player.ui.components.SimilarTracksDialog
-import com.pulse.player.ui.components.SortFilterBottomSheet
-import com.pulse.player.ui.components.TagEditorSheet
-import com.pulse.player.ui.components.WhyThisTrackDialog
 import com.pulse.player.ui.theme.AppBackground
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -92,24 +81,19 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
     val miniPlayerPartyMode by vm.miniPlayerPartyMode.collectAsStateWithLifecycle()
+    val miniPlayerStyle by vm.miniPlayerStyle.collectAsStateWithLifecycle()
+    val miniPlayerProgressPos by vm.miniPlayerProgressPos.collectAsStateWithLifecycle()
+    val miniPlayerExtraAction by vm.miniPlayerExtraAction.collectAsStateWithLifecycle()
+    val miniPlayerArtworkSpin by vm.miniPlayerArtworkSpin.collectAsStateWithLifecycle()
+    val bottomNavLabelMode by vm.bottomNavLabelMode.collectAsStateWithLifecycle()
     val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val diagnosticsOpen by vm.diagnosticsOpen.collectAsStateWithLifecycle()
-    val errorLogEntries by vm.errorLogEntries.collectAsStateWithLifecycle()
+    val errorCounts by vm.unresolvedErrorCounts.collectAsStateWithLifecycle()
+    val (unresolvedErrorCount, fatalErrorCount) = errorCounts
     val trackWaveform by vm.currentTrackWaveform.collectAsStateWithLifecycle()
-    val crashRecords by vm.crashRecords.collectAsStateWithLifecycle()
-    val recentErrors by vm.recentErrors.collectAsStateWithLifecycle()
-    val pendingRecoveryCrash by vm.pendingRecoveryCrash.collectAsStateWithLifecycle()
-    val unresolvedErrorCount = remember(errorLogEntries) {
-        errorLogEntries.count { it.status.isUnresolved }
-    }
-    val fatalErrorCount = remember(errorLogEntries) {
-        errorLogEntries.count { it.isFatal && it.status.isUnresolved }
-    }
     val navForward by vm.navForward.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
-    val clipboard = LocalClipboardManager.current
 
     LaunchedEffect(Unit) {
         ErrorDispatcher.events.collect { err ->
@@ -146,26 +130,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         }
     }
 
-    // Sheet states
-    val queueOpen by vm.queueOpen.collectAsStateWithLifecycle()
-    val sleepOpen by vm.sleepOpen.collectAsStateWithLifecycle()
-    val audioControlsOpen by vm.audioControlsOpen.collectAsStateWithLifecycle()
-    val sortFilterSheetOpen by vm.sortFilterSheetOpen.collectAsStateWithLifecycle()
-    val addToPlaylistTrack by vm.addToPlaylistOpen.collectAsStateWithLifecycle()
-    val batchAddToPlaylistIds by vm.batchAddToPlaylistOpen.collectAsStateWithLifecycle()
-    val trackMenuTrack by vm.trackMenuTrack.collectAsStateWithLifecycle()
-    val createPlaylistOpen by vm.createPlaylistOpen.collectAsStateWithLifecycle()
-    val importPreview by vm.importPreview.collectAsStateWithLifecycle()
-    val songDetailsTrack by vm.songDetailsTrack.collectAsStateWithLifecycle()
-    val tagEditorTrack by vm.tagEditorTrack.collectAsStateWithLifecycle()
-    val batchTagTracks by vm.batchTagTracksOpen.collectAsStateWithLifecycle()
-    val playerLayoutPickerOpen by vm.playerLayoutPickerOpen.collectAsStateWithLifecycle()
     val drivingModeOpen by vm.drivingModeOpen.collectAsStateWithLifecycle()
-    val smartPlaylistBuilderTarget by vm.smartPlaylistBuilderTarget.collectAsStateWithLifecycle()
-    val outputRouteSheetOpen by vm.outputRouteSheetOpen.collectAsStateWithLifecycle()
-    val onboardingCompleted by vm.onboardingCompleted.collectAsStateWithLifecycle()
-    val explainedRecommendation by vm.explainedRecommendation.collectAsStateWithLifecycle()
-    val similarTracksSheet by vm.similarTracksSheet.collectAsStateWithLifecycle()
 
     BackHandler(enabled = drawer.isOpen) {
         scope.launch { drawer.close() }
@@ -177,7 +142,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     AppBackground(themeMode, wallpaperPath = wallpaperPath) {
         CompositionLocalProvider(LocalTrackWaveformPeaks provides trackWaveform) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val dockNowPlaying = dock && ps.mediaId != null && (screen !is Screen.Detail || maxWidth >= 1120.dp)
+            val dockNowPlaying = dock && ps.mediaId != null && (screen !is Screen.Detail || maxWidth >= 960.dp)
             val hasMiniPlayer = ps.mediaId != null && !dockNowPlaying
             val bottomOverlayPadding = 16.dp + (if (showBottomBar || hasMiniPlayer) 0.dp else navBarBottomPadding)
 
@@ -324,7 +289,13 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                     isFavorite = isCurrentFavorite,
                                     onToggleFavorite = vm::toggleFavoriteCurrent,
                                     partyMode = miniPlayerPartyMode,
-                                    modifier = Modifier.padding(vertical = 8.dp)
+                                    style = miniPlayerStyle,
+                                    progressPos = miniPlayerProgressPos,
+                                    extraAction = miniPlayerExtraAction,
+                                    artworkSpin = miniPlayerArtworkSpin,
+                                    modifier = Modifier.padding(
+                                        vertical = if (miniPlayerStyle == com.pulse.player.data.settings.MiniPlayerStyle.DOCKED_BAR) 0.dp else 8.dp
+                                    )
                                 )
                             }
                         }
@@ -335,6 +306,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                             tabs = homeTabsList,
                             activeTab = activeHomeTab,
                             showTopDivider = !hasMiniPlayer,
+                            labelMode = bottomNavLabelMode,
                             onSelectTab = vm::selectHomeTab
                         )
                     }
@@ -368,109 +340,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         }
 
         // Active Bottom Sheets and Dialogs
-        if (queueOpen) {
-            QueueSheet(vm)
-        }
-        if (sleepOpen) {
-            SleepSheet(vm)
-        }
-        if (audioControlsOpen) {
-            AudioControlsSheet(vm)
-        }
-        if (sortFilterSheetOpen) {
-            SortFilterBottomSheet(vm)
-        }
-        addToPlaylistTrack?.let { track ->
-            AddToPlaylistSheet(vm, track)
-        }
-        batchAddToPlaylistIds?.let { ids ->
-            BatchAddToPlaylistSheet(vm, ids)
-        }
-        trackMenuTrack?.let { track ->
-            TrackMenuSheet(vm, track)
-        }
-        if (createPlaylistOpen) {
-            CreatePlaylistDialog(vm)
-        }
-        importPreview?.let { preview ->
-            ImportPreviewDialog(vm, preview)
-        }
-        songDetailsTrack?.let { track ->
-            SongDetailsDialog(track) { vm.songDetailsTrack.value = null }
-        }
-        tagEditorTrack?.let { track ->
-            TagEditorSheet(
-                track = track,
-                vm = vm,
-                onDismiss = vm::closeTagEditor
-            )
-        }
-        batchTagTracks?.let { targets ->
-            BatchTagEditorSheet(
-                tracks = targets,
-                vm = vm,
-                onDismiss = vm::closeBatchTagEditor
-            )
-        }
-        if (playerLayoutPickerOpen) {
-            PlayerLayoutBottomSheet(vm)
-        }
-        smartPlaylistBuilderTarget?.let { target ->
-            SmartPlaylistBuilderSheet(vm = vm, target = target)
-        }
-        if (outputRouteSheetOpen) {
-            OutputRouteSheet(vm)
-        }
-        if (diagnosticsOpen) {
-            DiagnosticsDialog(vm = vm, onDismiss = vm::closeDiagnostics)
-        }
-        if (onboardingCompleted == true) {
-            pendingRecoveryCrash?.let { crash ->
-                CrashRecoveryAlertDialog(
-                    crash = crash,
-                    onOpenCrashLogs = vm::openCrashLogs,
-                    onCopyReport = {
-                        clipboard.setText(AnnotatedString(vm.formatCrashReport(crash)))
-                        vm.snackbarMessage.value = "Crash report copied"
-                        vm.dismissCrashRecovery()
-                    },
-                    onDismiss = vm::dismissCrashRecovery
-                )
-            }
-        }
-        if (onboardingCompleted == false) {
-            OnboardingOverlay(vm)
-        }
-        explainedRecommendation?.let { item ->
-            WhyThisTrackDialog(
-                item = item,
-                onPlay = {
-                    vm.playRecommendationQueue(listOf(item), 0, item.category.label)
-                    vm.dismissRecommendationExplanation()
-                },
-                onSimilar = {
-                    vm.dismissRecommendationExplanation()
-                    vm.inspectSimilarTracks(item.track)
-                },
-                onDismiss = vm::dismissRecommendationExplanation
-            )
-        }
-        similarTracksSheet?.let { (seed, similarList) ->
-            SimilarTracksDialog(
-                seed = seed,
-                items = similarList,
-                onPlayAll = {
-                    vm.playRecommendationQueue(similarList, 0, "Similar to ${seed.title}")
-                    vm.dismissSimilarTracksSheet()
-                },
-                onPlayItem = { idx ->
-                    vm.playRecommendationQueue(similarList, idx, "Similar to ${seed.title}")
-                    vm.dismissSimilarTracksSheet()
-                },
-                onExplain = { rec -> vm.explainRecommendation(rec) },
-                onDismiss = vm::dismissSimilarTracksSheet
-            )
-        }
+        AppShellOverlays(vm)
         }
     }
 }

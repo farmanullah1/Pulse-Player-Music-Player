@@ -75,6 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.MiniPlayerExtraAction
+import com.pulse.player.data.settings.MiniPlayerProgressPos
+import com.pulse.player.data.settings.MiniPlayerStyle
 import com.pulse.player.data.settings.VisualMotionPolicy
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.playback.SpectrumBus
@@ -100,7 +103,11 @@ fun MiniPlayer(
     artworkAccent: Color = MaterialTheme.colorScheme.primary,
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
-    partyMode: Boolean = false
+    partyMode: Boolean = false,
+    style: MiniPlayerStyle = MiniPlayerStyle.FLOATING_PILL,
+    progressPos: MiniPlayerProgressPos = MiniPlayerProgressPos.BOTTOM,
+    extraAction: MiniPlayerExtraAction = MiniPlayerExtraAction.AUTO,
+    artworkSpin: Boolean = true
 ) {
     val rot = remember { Animatable(0f) }
     val reduced = LocalReducedMotion.current
@@ -118,8 +125,8 @@ fun MiniPlayer(
     var dragDx by remember { mutableFloatStateOf(0f) }
     var dragDy by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(s.isPlaying, durationScale) {
-        if (s.isPlaying && durationScale > 0.01f) {
+    LaunchedEffect(s.isPlaying, durationScale, artworkSpin) {
+        if (s.isPlaying && artworkSpin && durationScale > 0.01f) {
             val spinMs = (8000f * durationScale).roundToInt().coerceAtLeast(32)
             while (true) rot.animateTo(rot.value + 360f, tween(spinMs, easing = LinearEasing))
         }
@@ -178,11 +185,14 @@ fun MiniPlayer(
         label = "mini_play_scale"
     )
 
+    val isDocked = style == MiniPlayerStyle.DOCKED_BAR
+    val cornerDp = if (isDocked) 0.dp else 24.dp
+
     Surface(
         modifier = modifier
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = if (isDocked) 0.dp else 12.dp)
             .fillMaxWidth()
-            .height(68.dp)
+            .height(if (isDocked) 64.dp else 68.dp)
             .graphicsLayer {
                 translationX = (dragDx * 0.35f).coerceIn(-44f, 44f)
                 translationY = (dragDy * 0.25f).coerceIn(-24f, 0f)
@@ -222,11 +232,11 @@ fun MiniPlayer(
                 )
             }
             .clickable(onClick = onExpand),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cornerDp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderBrush),
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp
+        border = if (isDocked) null else BorderStroke(1.dp, borderBrush),
+        tonalElevation = if (isDocked) 0.dp else 3.dp,
+        shadowElevation = if (isDocked) 0.dp else 4.dp
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -241,14 +251,27 @@ fun MiniPlayer(
                     )
                 )
         ) {
-            val showInlineQueue = maxWidth >= 372.dp
-            val showInlineFavorite = maxWidth >= 328.dp
+            val showInlineQueue = when (extraAction) {
+                MiniPlayerExtraAction.AUTO -> maxWidth >= 372.dp
+                MiniPlayerExtraAction.QUEUE -> true
+                else -> false
+            }
+            val showInlineFavorite = when (extraAction) {
+                MiniPlayerExtraAction.AUTO -> maxWidth >= 328.dp
+                MiniPlayerExtraAction.FAVORITE -> true
+                else -> false
+            }
+            val showInlineNext = when (extraAction) {
+                MiniPlayerExtraAction.AUTO -> onNext != null
+                MiniPlayerExtraAction.NEXT -> onNext != null
+                else -> false
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 if (partyActive && s.trackError == null) {
                     val glowStrength = (0.30f + breathePhase * 0.26f + partyEnergy * 0.44f).coerceIn(0.25f, 0.95f)
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         if (size.width <= 1f || size.height <= 1f) return@Canvas
-                        val cornerPx = 24.dp.toPx()
+                        val cornerPx = cornerDp.toPx()
                         val strokePx = (1.6f + glowStrength * 2.2f).dp.toPx()
                         val partyBrush = Brush.horizontalGradient(
                             colors = listOf(
@@ -310,8 +333,8 @@ fun MiniPlayer(
                             Artwork(
                                 s.artworkUri,
                                 46.dp,
-                                Modifier.graphicsLayer { rotationZ = rot.value },
-                                radius = 23.dp,
+                                Modifier.graphicsLayer { rotationZ = if (artworkSpin) rot.value else 0f },
+                                radius = if (artworkSpin) 23.dp else 12.dp,
                                 px = 128
                             )
                             Spacer(Modifier.width(10.dp))
@@ -398,7 +421,7 @@ fun MiniPlayer(
                         }
                     }
 
-                    if (onNext != null) {
+                    if (showInlineNext && onNext != null) {
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -434,20 +457,23 @@ fun MiniPlayer(
                     }
                 }
 
-                val barColor = if (s.trackError != null) MaterialTheme.colorScheme.error else effectiveTint
-                MiniPlayerProgressBar(
-                    pos = pos,
-                    durationMs = s.durationMs,
-                    bufferedFraction = s.bufferedFraction,
-                    barColor = barColor,
-                    bufferedColor = effectiveTint.copy(alpha = 0.36f),
-                    trackColor = effectiveTint.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp)
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                )
+                if (progressPos != MiniPlayerProgressPos.HIDDEN) {
+                    val barColor = if (s.trackError != null) MaterialTheme.colorScheme.error else effectiveTint
+                    val barAlign = if (progressPos == MiniPlayerProgressPos.TOP) Alignment.TopCenter else Alignment.BottomCenter
+                    MiniPlayerProgressBar(
+                        pos = pos,
+                        durationMs = s.durationMs,
+                        bufferedFraction = s.bufferedFraction,
+                        barColor = barColor,
+                        bufferedColor = effectiveTint.copy(alpha = 0.36f),
+                        trackColor = effectiveTint.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .align(barAlign)
+                            .padding(horizontal = if (isDocked) 0.dp else 24.dp)
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                    )
+                }
             }
         }
     }

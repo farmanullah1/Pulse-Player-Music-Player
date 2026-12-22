@@ -7,10 +7,20 @@ import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackWithFav
 import com.pulse.player.data.scan.ArtworkLoader
 import com.pulse.player.data.settings.ArtworkGestureAction
+import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
+import com.pulse.player.data.settings.LyricsAlignment
+import com.pulse.player.data.settings.LyricsDimLevel
+import com.pulse.player.data.settings.LyricsLineSpacing
+import com.pulse.player.data.settings.LyricsTextSize
+import com.pulse.player.data.settings.MiniPlayerExtraAction
+import com.pulse.player.data.settings.MiniPlayerProgressPos
+import com.pulse.player.data.settings.MiniPlayerStyle
+import com.pulse.player.data.settings.SavedStudioPreset
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.data.settings.SettingsStore
+import com.pulse.player.data.settings.StudioPresetCodec
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.data.settings.TrackSwipeAction
 import com.pulse.player.data.settings.VisualizerStyle
@@ -92,6 +102,17 @@ class SettingsStateCoordinator(
     val artworkLongPressAction: StateFlow<ArtworkGestureAction> = settings.artworkLongPressAction.stateIn(scope, SharingStarted.Eagerly, ArtworkGestureAction.SONG_DETAILS)
     val personalizationEnabled: StateFlow<Boolean> = settings.personalizationEnabled.stateIn(scope, SharingStarted.Eagerly, true)
     val personalizationResetAtMs: StateFlow<Long> = settings.personalizationResetAtMs.stateIn(scope, SharingStarted.Eagerly, 0L)
+    val savedStudioPresets: StateFlow<List<SavedStudioPreset>> = settings.savedStudioPresets.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val lyricsTextSize: StateFlow<LyricsTextSize> = settings.lyricsTextSize.stateIn(scope, SharingStarted.Eagerly, LyricsTextSize.STANDARD)
+    val lyricsAlignment: StateFlow<LyricsAlignment> = settings.lyricsAlignment.stateIn(scope, SharingStarted.Eagerly, LyricsAlignment.CENTER)
+    val lyricsLineSpacing: StateFlow<LyricsLineSpacing> = settings.lyricsLineSpacing.stateIn(scope, SharingStarted.Eagerly, LyricsLineSpacing.BALANCED)
+    val lyricsDimLevel: StateFlow<LyricsDimLevel> = settings.lyricsDimLevel.stateIn(scope, SharingStarted.Eagerly, LyricsDimLevel.BALANCED)
+    val lyricsSoftBlur: StateFlow<Boolean> = settings.lyricsSoftBlur.stateIn(scope, SharingStarted.Eagerly, false)
+    val miniPlayerStyle: StateFlow<MiniPlayerStyle> = settings.miniPlayerStyle.stateIn(scope, SharingStarted.Eagerly, MiniPlayerStyle.FLOATING_PILL)
+    val miniPlayerProgressPos: StateFlow<MiniPlayerProgressPos> = settings.miniPlayerProgressPos.stateIn(scope, SharingStarted.Eagerly, MiniPlayerProgressPos.BOTTOM)
+    val miniPlayerExtraAction: StateFlow<MiniPlayerExtraAction> = settings.miniPlayerExtraAction.stateIn(scope, SharingStarted.Eagerly, MiniPlayerExtraAction.AUTO)
+    val miniPlayerArtworkSpin: StateFlow<Boolean> = settings.miniPlayerArtworkSpin.stateIn(scope, SharingStarted.Eagerly, true)
+    val bottomNavLabelMode: StateFlow<BottomNavLabelMode> = settings.bottomNavLabelMode.stateIn(scope, SharingStarted.Eagerly, BottomNavLabelMode.ALWAYS)
     val artworkAccent = MutableStateFlow(PulseColors.StudioAmber)
 
     fun setThemeMode(m: ThemeMode) = scope.launch { settings.setTheme(m) }
@@ -163,6 +184,70 @@ class SettingsStateCoordinator(
     fun setTrackSwipeLeftAction(action: TrackSwipeAction) = scope.launch { settings.setTrackSwipeLeftAction(action) }
     fun setArtworkTapAction(action: ArtworkGestureAction) = scope.launch { settings.setArtworkTapAction(action) }
     fun setArtworkLongPressAction(action: ArtworkGestureAction) = scope.launch { settings.setArtworkLongPressAction(action) }
+    fun setLyricsTextSize(size: LyricsTextSize) = scope.launch { settings.setLyricsTextSize(size) }
+    fun setLyricsAlignment(alignment: LyricsAlignment) = scope.launch { settings.setLyricsAlignment(alignment) }
+    fun setLyricsLineSpacing(spacing: LyricsLineSpacing) = scope.launch { settings.setLyricsLineSpacing(spacing) }
+    fun setLyricsDimLevel(dim: LyricsDimLevel) = scope.launch { settings.setLyricsDimLevel(dim) }
+    fun setLyricsSoftBlur(enabled: Boolean) = scope.launch { settings.setLyricsSoftBlur(enabled) }
+    fun setMiniPlayerStyle(style: MiniPlayerStyle) = scope.launch { settings.setMiniPlayerStyle(style) }
+    fun setMiniPlayerProgressPos(pos: MiniPlayerProgressPos) = scope.launch { settings.setMiniPlayerProgressPos(pos) }
+    fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = scope.launch { settings.setMiniPlayerExtraAction(action) }
+    fun setMiniPlayerArtworkSpin(enabled: Boolean) = scope.launch { settings.setMiniPlayerArtworkSpin(enabled) }
+    fun setBottomNavLabelMode(mode: BottomNavLabelMode) = scope.launch { settings.setBottomNavLabelMode(mode) }
+
+    fun captureCurrentPreset(id: String = StudioPresetCodec.newId(), name: String): SavedStudioPreset =
+        SavedStudioPreset(
+            id = id,
+            name = StudioPresetCodec.sanitizeName(name),
+            updatedAtMs = System.currentTimeMillis(),
+            themeMode = themeMode.value,
+            skinId = skinId.value,
+            colorSource = colorSource.value,
+            seedColor = seedColor.value,
+            fontStyle = fontStyle.value,
+            cornerRadiusDp = cornerRadiusDp.value,
+            playerLayoutId = activePlayerLayout.value.id,
+            playerThemeId = playerThemeId.value,
+            buttonPresetId = buttonPresetId.value,
+            seekStyle = seekStyle.value,
+            lyricsTextSize = lyricsTextSize.value,
+            lyricsAlignment = lyricsAlignment.value,
+            lyricsLineSpacing = lyricsLineSpacing.value,
+            lyricsDimLevel = lyricsDimLevel.value,
+            lyricsSoftBlur = lyricsSoftBlur.value,
+            miniPlayerStyle = miniPlayerStyle.value,
+            miniPlayerProgressPos = miniPlayerProgressPos.value,
+            miniPlayerExtraAction = miniPlayerExtraAction.value,
+            miniPlayerArtworkSpin = miniPlayerArtworkSpin.value,
+            bottomNavLabelMode = bottomNavLabelMode.value
+        )
+
+    fun saveStudioPreset(preset: SavedStudioPreset) = scope.launch { settings.saveStudioPreset(preset) }
+    fun renameStudioPreset(id: String, newName: String) = scope.launch { settings.renameStudioPreset(id, newName) }
+    fun deleteStudioPreset(id: String) = scope.launch { settings.deleteStudioPreset(id) }
+
+    fun applyStudioPreset(preset: SavedStudioPreset) = scope.launch {
+        settings.setTheme(preset.themeMode)
+        settings.setSkin(preset.skinId)
+        settings.setColorSource(preset.colorSource)
+        settings.setSeedColor(preset.seedColor)
+        settings.setFontStyle(preset.fontStyle)
+        settings.setCornerRadius(preset.cornerRadiusDp)
+        settings.setPlayerLayout(PlayerLayoutMode.fromId(preset.playerLayoutId).id)
+        settings.setPlayerTheme(preset.playerThemeId)
+        settings.setButtonPreset(preset.buttonPresetId)
+        settings.setSeekStyle(preset.seekStyle)
+        settings.setLyricsTextSize(preset.lyricsTextSize)
+        settings.setLyricsAlignment(preset.lyricsAlignment)
+        settings.setLyricsLineSpacing(preset.lyricsLineSpacing)
+        settings.setLyricsDimLevel(preset.lyricsDimLevel)
+        settings.setLyricsSoftBlur(preset.lyricsSoftBlur)
+        settings.setMiniPlayerStyle(preset.miniPlayerStyle)
+        settings.setMiniPlayerProgressPos(preset.miniPlayerProgressPos)
+        settings.setMiniPlayerExtraAction(preset.miniPlayerExtraAction)
+        settings.setMiniPlayerArtworkSpin(preset.miniPlayerArtworkSpin)
+        settings.setBottomNavLabelMode(preset.bottomNavLabelMode)
+    }
 
     fun bindPlaybackAndArtwork() {
         player.onSnapshotChanged = { snap ->

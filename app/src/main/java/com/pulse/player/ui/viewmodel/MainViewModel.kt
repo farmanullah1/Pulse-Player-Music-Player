@@ -41,8 +41,17 @@ import com.pulse.player.data.favorites.FavItem
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.data.scan.ScanState
 import com.pulse.player.data.settings.ArtworkGestureAction
+import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.DeviceDspRule
+import com.pulse.player.data.settings.LyricsAlignment
+import com.pulse.player.data.settings.LyricsDimLevel
+import com.pulse.player.data.settings.LyricsLineSpacing
+import com.pulse.player.data.settings.LyricsTextSize
+import com.pulse.player.data.settings.MiniPlayerExtraAction
+import com.pulse.player.data.settings.MiniPlayerProgressPos
+import com.pulse.player.data.settings.MiniPlayerStyle
+import com.pulse.player.data.settings.SavedStudioPreset
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.data.settings.SeekStylePreset
@@ -101,6 +110,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun lazyListStateFor(key: String): LazyListState = c.nav.lazyListStateFor(key)
     fun lazyGridStateFor(key: String): LazyGridState = c.nav.lazyGridStateFor(key)
     fun selectHomeTab(name: String) = c.nav.selectHomeTab(name)
+    fun syncActiveHomeTabFromPager(name: String) = c.nav.syncActiveHomeTabFromPager(name)
     fun go(s: Screen) = c.nav.go(s)
     fun back(): Boolean = c.nav.back()
     fun openNowPlaying() = c.nav.openNowPlaying()
@@ -183,6 +193,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val trackSwipeLeftAction: StateFlow<TrackSwipeAction> = c.settingsState.trackSwipeLeftAction
     val artworkTapAction: StateFlow<ArtworkGestureAction> = c.settingsState.artworkTapAction
     val artworkLongPressAction: StateFlow<ArtworkGestureAction> = c.settingsState.artworkLongPressAction
+    val savedStudioPresets: StateFlow<List<SavedStudioPreset>> = c.settingsState.savedStudioPresets
+    val lyricsTextSize: StateFlow<LyricsTextSize> = c.settingsState.lyricsTextSize
+    val lyricsAlignment: StateFlow<LyricsAlignment> = c.settingsState.lyricsAlignment
+    val lyricsLineSpacing: StateFlow<LyricsLineSpacing> = c.settingsState.lyricsLineSpacing
+    val lyricsDimLevel: StateFlow<LyricsDimLevel> = c.settingsState.lyricsDimLevel
+    val lyricsSoftBlur: StateFlow<Boolean> = c.settingsState.lyricsSoftBlur
+    val miniPlayerStyle: StateFlow<MiniPlayerStyle> = c.settingsState.miniPlayerStyle
+    val miniPlayerProgressPos: StateFlow<MiniPlayerProgressPos> = c.settingsState.miniPlayerProgressPos
+    val miniPlayerExtraAction: StateFlow<MiniPlayerExtraAction> = c.settingsState.miniPlayerExtraAction
+    val miniPlayerArtworkSpin: StateFlow<Boolean> = c.settingsState.miniPlayerArtworkSpin
+    val bottomNavLabelMode: StateFlow<BottomNavLabelMode> = c.settingsState.bottomNavLabelMode
     val artworkAccent: MutableStateFlow<Color> = c.settingsState.artworkAccent
     fun setThemeMode(m: ThemeMode) = c.settingsState.setThemeMode(m)
     fun setSkin(id: String) = c.settingsState.setSkin(id)
@@ -227,6 +248,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setVisualizerStyle(style: VisualizerStyle) = c.settingsState.setVisualizerStyle(style)
     fun setMiniPlayerPartyMode(enabled: Boolean) = c.settingsState.setMiniPlayerPartyMode(enabled)
     fun setTrackSwipeRightAction(action: TrackSwipeAction) = c.settingsState.setTrackSwipeRightAction(action)
+    fun setLyricsTextSize(size: LyricsTextSize) = c.settingsState.setLyricsTextSize(size)
+    fun setLyricsAlignment(alignment: LyricsAlignment) = c.settingsState.setLyricsAlignment(alignment)
+    fun setLyricsLineSpacing(spacing: LyricsLineSpacing) = c.settingsState.setLyricsLineSpacing(spacing)
+    fun setLyricsDimLevel(dim: LyricsDimLevel) = c.settingsState.setLyricsDimLevel(dim)
+    fun setLyricsSoftBlur(enabled: Boolean) = c.settingsState.setLyricsSoftBlur(enabled)
+    fun setMiniPlayerStyle(style: MiniPlayerStyle) = c.settingsState.setMiniPlayerStyle(style)
+    fun setMiniPlayerProgressPos(pos: MiniPlayerProgressPos) = c.settingsState.setMiniPlayerProgressPos(pos)
+    fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = c.settingsState.setMiniPlayerExtraAction(action)
+    fun setMiniPlayerArtworkSpin(enabled: Boolean) = c.settingsState.setMiniPlayerArtworkSpin(enabled)
+    fun setBottomNavLabelMode(mode: BottomNavLabelMode) = c.settingsState.setBottomNavLabelMode(mode)
+
+    fun saveCurrentStudioPreset(name: String) {
+        val preset = c.settingsState.captureCurrentPreset(name = name)
+        if (preset.name.isBlank()) return
+        c.settingsState.saveStudioPreset(preset)
+        snackbarMessage.value = "Saved style '${preset.name}'"
+    }
+
+    fun updateStudioPresetWithCurrent(preset: SavedStudioPreset) {
+        val updated = c.settingsState.captureCurrentPreset(id = preset.id, name = preset.name)
+        c.settingsState.saveStudioPreset(updated)
+        snackbarMessage.value = "Updated '${preset.name}'"
+    }
+
+    fun applyStudioPreset(preset: SavedStudioPreset) {
+        c.settingsState.applyStudioPreset(preset)
+        snackbarMessage.value = "Applied '${preset.name}'"
+    }
+
+    fun renameStudioPreset(id: String, newName: String) {
+        c.settingsState.renameStudioPreset(id, newName)
+        snackbarMessage.value = "Renamed style"
+    }
+
+    fun deleteStudioPresetWithUndo(preset: SavedStudioPreset) {
+        c.settingsState.deleteStudioPreset(preset.id)
+        _snackbarActions.tryEmit(
+            SnackbarActionEvent(
+                message = "Deleted '${preset.name}'",
+                actionLabel = "Undo",
+                onAction = { c.settingsState.saveStudioPreset(preset) }
+            )
+        )
+    }
     fun setTrackSwipeLeftAction(action: TrackSwipeAction) = c.settingsState.setTrackSwipeLeftAction(action)
     fun setArtworkTapAction(action: ArtworkGestureAction) = c.settingsState.setArtworkTapAction(action)
     fun setArtworkLongPressAction(action: ArtworkGestureAction) = c.settingsState.setArtworkLongPressAction(action)
@@ -271,6 +336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveTrackAudioProfile(trackId: String, gainDb: Float, includeCurrentEq: Boolean) = c.fx.saveTrackAudioProfile(trackId, gainDb, includeCurrentEq)
     fun clearTrackAudioProfile(trackId: String) = c.fx.clearTrackAudioProfile(trackId)
     val errorLogEntries: StateFlow<List<ErrorLogEntry>> = c.errorLog.entries
+    val unresolvedErrorCounts: StateFlow<Pair<Int, Int>> = c.errorLog.unresolvedCounts
     val filteredErrorLogEntries: StateFlow<List<ErrorLogEntry>> = c.errorLog.filteredEntries
     val errorLogSearchQuery: MutableStateFlow<String> = c.errorLog.searchQuery
     val errorLogSeverityFilter: MutableStateFlow<ErrorSeverity?> = c.errorLog.severityFilter
@@ -394,7 +460,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun navigateFolderTreeUp() = c.browser.navigateFolderTreeUp()
     fun observeSmartPlaylistTracks(smartId: Long): Flow<List<Track>> = c.browser.observeSmartPlaylistTracks(smartId)
     suspend fun previewSmartRuleMatchCount(rules: SmartPlaylistEngine.SmartRules, limitCount: Int? = null): Int = c.browser.previewSmartRuleMatchCount(rules, limitCount)
+    suspend fun previewSmartRuleTracks(rules: SmartPlaylistEngine.SmartRules, limitCount: Int? = null, sampleSize: Int = 5): Pair<Int, List<Track>> = c.browser.previewSmartRuleTracks(rules, limitCount, sampleSize)
     fun saveSmartPlaylist(id: Long?, name: String, rules: SmartPlaylistEngine.SmartRules, sortKey: String?, sortOrder: Int?, limitCount: Int?, onDone: (() -> Unit)? = null) = c.browser.saveSmartPlaylist(id, name, rules, sortKey, sortOrder, limitCount, onDone)
+    fun duplicateSmartPlaylist(entity: SmartPlaylistEntity) = c.browser.duplicateSmartPlaylist(entity)
+    fun shuffleSmartPlaylist(entity: SmartPlaylistEntity) = c.browser.shuffleSmartPlaylist(entity)
     fun deleteSmartPlaylist(id: Long) = c.browser.deleteSmartPlaylist(id)
     fun playSimilarMix(seed: Track) = c.browser.playSimilarMix(seed)
     fun removeDeletedDuplicates(ids: List<String>, onDone: (() -> Unit)? = null) = c.browser.removeDeletedDuplicates(ids, onDone)
@@ -456,7 +525,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Queue & Playback
     val queueItems: StateFlow<List<QueueItem>> = c.queue.queueItems
+    val fallbackSeedTrack: StateFlow<Track?> = c.queue.fallbackSeedTrack
+    val queueDurationSummary: StateFlow<QueueDurationSummary> = c.queue.queueDurationSummary
     val currentTrackWaveform: StateFlow<Pair<String, FloatArray>?> = c.queue.currentTrackWaveform
+    fun observeTrackById(id: String?): Flow<Track?> = c.queue.observeTrackById(id)
     fun playAt(i: Int) = c.queue.playAt(i)
     fun removeAt(i: Int) = c.queue.removeAt(i)
     fun toggleShuffle() = c.queue.toggleShuffle()
@@ -469,7 +541,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playExternal(uri: Uri) = c.queue.playExternal(uri)
     fun playTrackById(id: String) = c.queue.playTrackById(id)
     fun removeFromQueueWithUndo(index: Int) = c.queue.removeFromQueueWithUndo(index)
+    fun clearQueueWithUndo() = c.queue.clearQueueWithUndo()
+    fun moveQueueItemToNext(index: Int) = c.queue.moveQueueItemToNext(index)
     fun shuffleUpcomingQueue() = c.queue.shuffleUpcomingQueue()
+    fun shuffleSurpriseMix() = c.queue.shuffleSurpriseMix()
     fun playAlbum(albumName: String, shuffle: Boolean = false) = c.queue.playAlbum(albumName, shuffle)
     fun queueAlbumNext(albumName: String) = c.queue.queueAlbumNext(albumName)
     fun playArtist(artistName: String, shuffle: Boolean = false) = c.queue.playArtist(artistName, shuffle)

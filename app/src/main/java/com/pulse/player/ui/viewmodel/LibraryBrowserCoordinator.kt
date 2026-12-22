@@ -287,6 +287,22 @@ class LibraryBrowserCoordinator(
         return smartEngine.evaluate(temp, minDurationMs = 0L).size
     }
 
+    suspend fun previewSmartRuleTracks(
+        rules: SmartPlaylistEngine.SmartRules,
+        limitCount: Int? = null,
+        sampleSize: Int = 5
+    ): Pair<Int, List<Track>> {
+        if (rules.conditions.isEmpty()) return 0 to emptyList()
+        val temp = SmartPlaylistEntity(
+            name = "preview",
+            rulesJson = smartEngine.rulesToJson(rules),
+            createdAtMs = 0L,
+            limitCount = limitCount
+        )
+        val matched = smartEngine.evaluate(temp, minDurationMs = 0L)
+        return matched.size to matched.take(sampleSize.coerceAtLeast(1))
+    }
+
     fun saveSmartPlaylist(
         id: Long?,
         name: String,
@@ -316,6 +332,36 @@ class LibraryBrowserCoordinator(
         withContext(Dispatchers.Main) {
             onSnackbar("Saved smart playlist '$clean'")
             onDone?.invoke()
+        }
+    }
+
+    fun duplicateSmartPlaylist(entity: SmartPlaylistEntity) = scope.launch(Dispatchers.IO) {
+        val copyName = "${entity.name} Copy"
+        db.smartPlaylists().insert(
+            SmartPlaylistEntity(
+                name = copyName,
+                rulesJson = entity.rulesJson,
+                createdAtMs = System.currentTimeMillis(),
+                sortKey = entity.sortKey,
+                sortOrder = entity.sortOrder,
+                limitCount = entity.limitCount
+            )
+        )
+        withContext(Dispatchers.Main) {
+            onSnackbar("Duplicated as '$copyName'")
+        }
+    }
+
+    fun shuffleSmartPlaylist(entity: SmartPlaylistEntity) = scope.launch(Dispatchers.IO) {
+        val evaluated = runCatching { smartEngine.evaluate(entity) }.getOrDefault(emptyList())
+        withContext(Dispatchers.Main) {
+            if (evaluated.isEmpty()) {
+                onSnackbar("No tracks match '${entity.name}'")
+            } else {
+                val startIdx = kotlin.random.Random.nextInt(evaluated.size)
+                player.playQueue(evaluated, startIdx, shuffle = true)
+                onSnackbar("Shuffling '${entity.name}' (${evaluated.size} songs)")
+            }
         }
     }
 

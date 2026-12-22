@@ -201,7 +201,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "My favourite",
                             subtitle = "$favCount songs",
                             icon = Icons.Rounded.Favorite,
-                            gradient = listOf(Color(0xFF0F4C75), Pulse.Cyan),
+                            gradient = listOf(MaterialTheme.colorScheme.primaryContainer, Pulse.Cyan),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("system_playlist_favorites")
@@ -212,7 +212,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Not in Favourites",
                             subtitle = "${notFavTracks.size} songs",
                             icon = Icons.Rounded.FavoriteBorder,
-                            gradient = listOf(Color(0xFF4A1942), Pulse.Pink),
+                            gradient = listOf(MaterialTheme.colorScheme.secondaryContainer, Pulse.Pink),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("system_playlist_not_favorites")
@@ -225,7 +225,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Recently added",
                             subtitle = "${tracks.size.coerceAtMost(50)} songs",
                             icon = Icons.Rounded.LibraryAdd,
-                            gradient = listOf(Color(0xFF0B3D2E), Pulse.Mint),
+                            gradient = listOf(MaterialTheme.colorScheme.tertiaryContainer, Pulse.Mint),
                             modifier = Modifier.weight(1f)
                         ) {
                             vm.go(Screen.Detail("system", "recent_added"))
@@ -234,7 +234,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Recently played",
                             subtitle = "History",
                             icon = Icons.Rounded.History,
-                            gradient = listOf(Color(0xFF3A1C71), Pulse.Violet),
+                            gradient = listOf(MaterialTheme.colorScheme.secondaryContainer, Pulse.Violet),
                             modifier = Modifier.weight(1f)
                         ) {
                             vm.go(Screen.Detail("system", "recently_played"))
@@ -244,7 +244,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                         title = "My top tracks",
                         subtitle = "Most played songs in your library",
                         icon = Icons.Rounded.LocalFireDepartment,
-                        gradient = listOf(Color(0xFFFF5722), Pulse.Coral),
+                        gradient = listOf(MaterialTheme.colorScheme.primaryContainer, Pulse.Coral),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         vm.go(Screen.Detail("system", "top_tracks"))
@@ -290,7 +290,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Fresh Finds",
                             subtitle = "Quick Mix",
                             icon = Icons.Rounded.LibraryAdd,
-                            gradient = listOf(Color(0xFF004D40), Color(0xFF00BFA5)),
+                            gradient = listOf(MaterialTheme.colorScheme.tertiaryContainer, Pulse.Mint),
                             modifier = Modifier.weight(1f)
                         ) {
                             vm.go(Screen.Detail("system", "fresh_finds"))
@@ -299,7 +299,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Auto-DJ Mix",
                             subtitle = "Smart Discovery",
                             icon = Icons.Rounded.LocalFireDepartment,
-                            gradient = listOf(Color(0xFF4A148C), Color(0xFFAB47BC)),
+                            gradient = listOf(MaterialTheme.colorScheme.secondaryContainer, Pulse.Violet),
                             modifier = Modifier.weight(1f)
                         ) {
                             vm.go(Screen.Detail("system", "quick_mix"))
@@ -311,7 +311,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Never played",
                             subtitle = "${neverPlayed.size} songs",
                             icon = Icons.Rounded.HourglassEmpty,
-                            gradient = listOf(Color(0xFF1B1B4B), Pulse.Cyan),
+                            gradient = listOf(MaterialTheme.colorScheme.primaryContainer, Pulse.Cyan),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             vm.go(Screen.Detail("system", "never_played"))
@@ -322,7 +322,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Forgotten favourites (30 days)",
                             subtitle = "${forgottenFavs.size} songs",
                             icon = Icons.Rounded.FavoriteBorder,
-                            gradient = listOf(Color(0xFF5B1A58), Pulse.Pink),
+                            gradient = listOf(MaterialTheme.colorScheme.secondaryContainer, Pulse.Pink),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             vm.go(Screen.Detail("system", "forgotten_favorites"))
@@ -333,7 +333,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             title = "Long tracks (7 min+)",
                             subtitle = "${longTracks.size} songs",
                             icon = Icons.Rounded.Timer,
-                            gradient = listOf(Color(0xFF2B1055), Pulse.Purple),
+                            gradient = listOf(MaterialTheme.colorScheme.primaryContainer, Pulse.Purple),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             vm.go(Screen.Detail("system", "long_tracks"))
@@ -344,6 +344,8 @@ fun PlaylistsScreen(vm: MainViewModel) {
                         SmartRulePlaylistCard(
                             playlist = sp,
                             onOpen = { vm.go(Screen.Detail("smart_custom", sp.id.toString())) },
+                            onShuffle = { vm.shuffleSmartPlaylist(sp) },
+                            onDuplicate = { vm.duplicateSmartPlaylist(sp) },
                             onEdit = { vm.openSmartPlaylistBuilder(sp) }
                         )
                     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -77,6 +78,7 @@ fun SongsScreen(vm: MainViewModel) {
     val swipeLeftAction by vm.trackSwipeLeftAction.collectAsStateWithLifecycle()
     val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
     val currentScreen by vm.screen.collectAsStateWithLifecycle()
+    val filterState by vm.filterState.collectAsStateWithLifecycle()
     val isSongsTabActive = currentScreen is Screen.Home && activeHomeTab.equals("Songs", ignoreCase = true)
     val listState = vm.lazyListStateFor("songs")
     val bottomPad = LocalBottomOverlayPadding.current
@@ -146,6 +148,26 @@ fun SongsScreen(vm: MainViewModel) {
                         vm = vm,
                         isTrackTab = true,
                         leadingContent = {
+                            if (filterState.activeCount > 0) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { vm.resetFilters() },
+                                    label = { Text("Reset (${filterState.activeCount})") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("songs_reset_filters_chip")
+                                )
+                            }
                             if (missingCount > 0) {
                                 FilterChip(
                                     selected = showMissing,

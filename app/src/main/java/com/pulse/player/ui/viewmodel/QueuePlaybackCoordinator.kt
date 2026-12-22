@@ -14,11 +14,13 @@ import com.pulse.player.ui.theme.immersive.QueueItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -27,6 +29,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
+
+data class QueueDurationSummary(
+    val count: Int = 0,
+    val totalDurationMs: Long = 0L,
+    val remainingFromCurrentMs: Long = 0L
+)
 
 class QueuePlaybackCoordinator(
     private val db: PulseDb,
@@ -81,6 +89,40 @@ class QueuePlaybackCoordinator(
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Single fallback track so QueueSheet never collects the full library list. */
+    val fallbackSeedTrack: StateFlow<Track?> = tracks
+        .map { it.firstOrNull() }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Total queue duration and remaining duration starting from the active index. */
+    val queueDurationSummary: StateFlow<QueueDurationSummary> = combine(
+        player.queue,
+        player.state.map { it.index }.distinctUntilChanged()
+    ) { queueList, currentIdx ->
+        var total = 0L
+        var remaining = 0L
+        for (i in queueList.indices) {
+            val dur = queueList[i].durationMs.coerceAtLeast(0L)
+            total += dur
+            if (i >= currentIdx) remaining += dur
+        }
+        QueueDurationSummary(
+            count = queueList.size,
+            totalDurationMs = total,
+            remainingFromCurrentMs = remaining
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), QueueDurationSummary())
+
+    /** Narrow single-track lookup so LyricsView does not recompose on unrelated library edits. */
+    fun observeTrackById(id: String?): Flow<Track?> {
+        if (id.isNullOrBlank()) return flowOf(null)
+        return tracks
+            .map { list -> list.firstOrNull { it.id == id } }
+            .distinctUntilChanged()
+    }
+
     fun playAt(i: Int) = player.playAt(i)
     fun removeAt(i: Int) = player.removeAt(i)
     fun toggleShuffle() = player.toggleShuffle()
@@ -123,9 +165,49 @@ class QueuePlaybackCoordinator(
         )
     }
 
+    fun clearQueueWithUndo() {
+        val snapshot = player.queue.value.toList()
+        if (snapshot.isEmpty()) return
+        val savedIndex = player.state.value.index.coerceIn(0, snapshot.lastIndex)
+        player.clearQueue()
+        onSnackbarAction(
+            SnackbarActionEvent(
+                message = "Cleared ${snapshot.size} track(s) from queue",
+                actionLabel = "Undo",
+                onAction = { player.playQueue(snapshot, savedIndex, shuffle = false) }
+            )
+        )
+    }
+
+    fun moveQueueItemToNext(index: Int) {
+        val list = player.queue.value
+        if (index !in list.indices) return
+        val currentIdx = player.state.value.index.coerceIn(0, list.lastIndex)
+        val target = if (index < currentIdx) currentIdx else (currentIdx + 1).coerceAtMost(list.lastIndex)
+        if (index == target) return
+        player.moveInQueue(index, target)
+        onSnackbar("Moved '${list[index].title}' to Play Next")
+    }
+
     fun shuffleUpcomingQueue() {
         val count = player.shuffleUpcoming()
         onSnackbar(if (count > 0) "Shuffled $count upcoming tracks" else "Need more upcoming tracks to shuffle")
+    }
+
+    fun shuffleSurpriseMix() {
+        val unplayed = neverPlayed.value
+        val source = when {
+            unplayed.size >= 8 -> unplayed
+            else -> tracks.value
+        }
+        if (source.isEmpty()) {
+            onSnackbar("Add music to your library first")
+            return
+        }
+        val mix = source.shuffled(Random(System.currentTimeMillis())).take(30)
+        player.playQueue(mix, 0, shuffle = false)
+        val label = if (source === unplayed) "Fresh Discovery Mix" else "Surprise Mix"
+        onSnackbar("Playing $label (${mix.size} songs)")
     }
 
     fun playAlbum(albumName: String, shuffle: Boolean = false) {

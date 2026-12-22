@@ -19,6 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.FilterChip
@@ -283,6 +287,55 @@ fun SettingsScreen(vm: MainViewModel) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomInset + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                if (selectedCategory == SettingsCategory.ALL && normalizedQuery.isEmpty()) {
+                    item(key = "quick_essentials") {
+                        SettingsSectionCard {
+                            Text(
+                                text = "Quick Essentials",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            SettingsNavRow(
+                                title = "Custom Player Studio",
+                                icon = Icons.Rounded.DashboardCustomize,
+                                badge = playerLayout.displayName,
+                                onClick = {
+                                    vm.customizeSelectedTab.value = 0
+                                    vm.go(Screen.Customize)
+                                }
+                            )
+                            SettingsRowDivider()
+                            SettingsNavRow(
+                                title = "Theme Polarity",
+                                icon = Icons.Rounded.Palette,
+                                badge = themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                onClick = {
+                                    vm.customizeSelectedTab.value = 0
+                                    vm.go(Screen.Customize)
+                                }
+                            )
+                            SettingsRowDivider()
+                            SettingsNavRow(
+                                title = "Equalizer & Sound Effects",
+                                icon = Icons.Rounded.Equalizer,
+                                badge = if (fxStatus.eqSupported && fxStatus.sessionId > 0) "Active" else "Standby",
+                                onClick = { vm.go(Screen.Equalizer) }
+                            )
+                            SettingsRowDivider()
+                            SettingsNavRow(
+                                title = "Crossfade & Loudness",
+                                icon = Icons.Rounded.GraphicEq,
+                                badge = buildString {
+                                    append(if (crossfadeSeconds > 0) "${crossfadeSeconds}s" else "Gapless")
+                                    append(" · ")
+                                    append(replayGainMode.name.lowercase().replaceFirstChar { it.uppercase() })
+                                },
+                                onClick = { vm.settingsCategoryName.value = SettingsCategory.PLAYBACK.name }
+                            )
+                        }
+                    }
+                }
                 if (showAppearance) {
                     item(key = "appearance") {
                         SettingsAppearanceSection(

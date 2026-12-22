@@ -79,7 +79,8 @@ internal fun ColorsAndSkinsTab(
     onSetColorSource: (ColorSource) -> Unit,
     onSetSeedColor: (Int) -> Unit,
     onSetCornerRadius: (Int) -> Unit,
-    onSetFontStyle: (FontStylePreset) -> Unit
+    onSetFontStyle: (FontStylePreset) -> Unit,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     val isDark = LocalDarkTheme.current
 
@@ -88,6 +89,11 @@ internal fun ColorsAndSkinsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalBottomOverlayPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (headerContent != null) {
+            item(key = "saved_studio_presets") {
+                headerContent()
+            }
+        }
         item {
             Text(
                 text = "Theme Mode",
@@ -493,6 +499,7 @@ internal fun HomeAndLibraryTab(
                 }
             }
             CustomizeMotionAndVisualizerBlock(vm)
+            CustomizeMiniPlayerAndNavCard(vm)
         }
     }
 }

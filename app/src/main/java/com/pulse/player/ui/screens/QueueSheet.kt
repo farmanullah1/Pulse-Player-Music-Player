@@ -1,5 +1,8 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +18,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Loop
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -35,13 +42,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,17 +63,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(vm: MainViewModel) {
     val queue by vm.player.queue.collectAsStateWithLifecycle()
+    val queueSummary by vm.queueDurationSummary.collectAsStateWithLifecycle()
     val ps by vm.player.state.collectAsStateWithLifecycle()
     val savedQueues by vm.savedQueues.collectAsStateWithLifecycle()
     val resumeTrack by vm.resume.collectAsStateWithLifecycle()
-    val libraryTracks by vm.tracks.collectAsStateWithLifecycle()
+    val fallbackSeed by vm.fallbackSeedTrack.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
     var savePlaylistOpen by remember { mutableStateOf(false) }
     var saveSnapshotOpen by remember { mutableStateOf(false) }
@@ -71,6 +87,13 @@ fun QueueSheet(vm: MainViewModel) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val rowStepPx = remember(density) { with(density) { 64.dp.toPx() } }
+
+    val isCurrentVisible by remember(ps.index, queue.size) {
+        derivedStateOf {
+            if (queue.isEmpty() || ps.index !in queue.indices) true
+            else listState.layoutInfo.visibleItemsInfo.any { it.index == ps.index }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { vm.closeQueue() },
@@ -99,10 +122,14 @@ fun QueueSheet(vm: MainViewModel) {
                         overflow = TextOverflow.Ellipsis
                     )
                     if (queue.isNotEmpty()) {
+                        val rem = formatQueueDuration(queueSummary.remainingFromCurrentMs)
+                        val tot = formatQueueDuration(queueSummary.totalDurationMs)
                         Text(
-                            text = "Swipe to remove · Drag handle to reorder",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (queueSummary.totalDurationMs > 0L) "$rem left · $tot total" else "Swipe to remove · Drag handle to reorder",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -110,9 +137,8 @@ fun QueueSheet(vm: MainViewModel) {
                     if (confirmClear) {
                         Button(
                             onClick = {
-                                vm.player.clearQueue()
+                                vm.clearQueueWithUndo()
                                 confirmClear = false
-                                vm.snackbarMessage.value = "Queue cleared"
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -134,6 +160,57 @@ fun QueueSheet(vm: MainViewModel) {
                 }
             }
 
+            if (ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack || ps.abLoopStartMs != null || ps.abLoopEndMs != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Bedtime, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = if (ps.sleepEndOfTrack) "Stop after track" else "Sleep ${formatTime(ps.sleepRemainingMs)}",
+                                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    if (ps.abLoopStartMs != null || ps.abLoopEndMs != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Loop, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "A–B ${ps.abLoopStartMs?.let(::formatTime) ?: "--:--"} → ${ps.abLoopEndMs?.let(::formatTime) ?: "--:--"}",
+                                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (queue.isNotEmpty() || savedQueues.isNotEmpty()) {
                 val chipColors = AssistChipDefaults.assistChipColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -149,6 +226,24 @@ fun QueueSheet(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (queue.isNotEmpty()) {
+                        AnimatedVisibility(visible = !isCurrentVisible && ps.index in queue.indices, enter = fadeIn(), exit = fadeOut()) {
+                            AssistChip(
+                                onClick = {
+                                    scope.launch {
+                                        listState.animateScrollToItem(ps.index.coerceIn(0, queue.lastIndex))
+                                    }
+                                },
+                                label = { Text("Jump to Playing") },
+                                leadingIcon = { Icon(Icons.Rounded.MyLocation, null, Modifier.size(16.dp)) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                border = chipBorder,
+                                modifier = Modifier.testTag("queue_jump_to_playing")
+                            )
+                        }
                         AssistChip(
                             onClick = { vm.shuffleUpcomingQueue() },
                             label = { Text("Shuffle Upcoming") },
@@ -218,7 +313,7 @@ fun QueueSheet(vm: MainViewModel) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             if (queue.isEmpty()) {
-                val seedTrack = resumeTrack ?: libraryTracks.firstOrNull()
+                val seedTrack = resumeTrack ?: fallbackSeed
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -253,7 +348,10 @@ fun QueueSheet(vm: MainViewModel) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                ) {
                     itemsIndexed(
                         queue,
                         key = { index, track -> "${track.id}_$index" },
@@ -262,6 +360,7 @@ fun QueueSheet(vm: MainViewModel) {
                         QueueTrackRow(
                             track = track,
                             index = index,
+                            currentQueueIndex = ps.index,
                             maxIndex = queue.lastIndex,
                             isCurrent = index == ps.index,
                             isPlaying = ps.isPlaying,
@@ -270,6 +369,10 @@ fun QueueSheet(vm: MainViewModel) {
                             onMove = { from, to ->
                                 vm.player.moveInQueue(from, to)
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            onMoveToNext = { idx ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.moveQueueItemToNext(idx)
                             },
                             onRemove = { idx ->
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -311,5 +414,16 @@ fun QueueSheet(vm: MainViewModel) {
             },
             onDismiss = { savePlaylistOpen = false }
         )
+    }
+}
+
+internal fun formatQueueDuration(ms: Long): String {
+    val totalMinutes = (ms / 60_000L).coerceAtLeast(0L)
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    return when {
+        hours > 0L -> "${hours}h ${mins}m"
+        totalMinutes > 0L -> "${totalMinutes}m"
+        else -> formatTime(ms)
     }
 }

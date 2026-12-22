@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,18 +21,35 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import com.pulse.player.data.lyrics.Lrc
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.ui.components.formatTime
-import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 
 @Composable
@@ -49,16 +65,25 @@ internal fun LyricsTapSyncStudio(
     draftLines: List<LrcLine>,
     tapSyncCursor: Int,
     currentPosMs: Long,
+    isPlaying: Boolean,
+    isSlowSync: Boolean,
     listState: LazyListState,
     primaryAccent: Color,
     secondaryInk: Color,
     pillBg: Color,
     onSelectLine: (Int) -> Unit,
+    onClearLineTimestamp: (Int) -> Unit,
     onStepBack: () -> Unit,
     onStampLine: () -> Unit,
+    onSeekBy: (Long) -> Unit,
+    onTogglePlay: () -> Unit,
+    onToggleSlowSync: () -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val stampedCount = remember(draftLines) { draftLines.count { it.timeMs >= 0L } }
+    val progress = if (draftLines.isEmpty()) 0f else (stampedCount.toFloat() / draftLines.size).coerceIn(0f, 1f)
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -66,7 +91,7 @@ internal fun LyricsTapSyncStudio(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -81,7 +106,7 @@ internal fun LyricsTapSyncStudio(
                 )
                 val lineDisplay = if (draftLines.isEmpty()) 0 else (tapSyncCursor + 1).coerceIn(1, draftLines.size)
                 Text(
-                    text = "Line $lineDisplay of ${draftLines.size}",
+                    text = "Line $lineDisplay/${draftLines.size} · $stampedCount synced",
                     style = MaterialTheme.typography.labelSmall.merge(TabularMono),
                     color = secondaryInk,
                     maxLines = 1,
@@ -95,7 +120,7 @@ internal fun LyricsTapSyncStudio(
                     .heightIn(min = 48.dp)
                     .testTag("lyrics_tap_sync_cancel")
             ) {
-                Icon(Icons.Rounded.Close, null, tint = secondaryInk, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = secondaryInk, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Cancel", color = secondaryInk)
             }
@@ -106,14 +131,107 @@ internal fun LyricsTapSyncStudio(
                     .heightIn(min = 48.dp)
                     .testTag("lyrics_tap_sync_save"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Pulse.Mint,
-                    contentColor = Color.Black
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             ) {
-                Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Save Sync", fontWeight = FontWeight.Bold)
+                Text("Save", fontWeight = FontWeight.Bold)
             }
+        }
+
+        // Sync progress bar
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .clip(CircleShape),
+            color = primaryAccent,
+            trackColor = pillBg
+        )
+
+        // Inline playback transport bar for precision stamping
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = pillBg
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onSeekBy(-5000L) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("lyrics_sync_back_5s")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Replay5,
+                            contentDescription = "Back 5 seconds",
+                            tint = secondaryInk
+                        )
+                    }
+                    IconButton(
+                        onClick = onTogglePlay,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("lyrics_sync_play_pause")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause playback" else "Play track",
+                            tint = primaryAccent
+                        )
+                    }
+                    IconButton(
+                        onClick = { onSeekBy(5000L) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("lyrics_sync_fwd_5s")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Forward5,
+                            contentDescription = "Forward 5 seconds",
+                            tint = secondaryInk
+                        )
+                    }
+                }
+            }
+
+            FilterChip(
+                selected = isSlowSync,
+                onClick = onToggleSlowSync,
+                label = {
+                    Text(
+                        text = if (isSlowSync) "0.75x On" else "0.75x Slow",
+                        style = MaterialTheme.typography.labelSmall.merge(TabularMono)
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.SlowMotionVideo,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = pillBg,
+                    labelColor = secondaryInk,
+                    iconColor = secondaryInk,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("lyrics_sync_slow_toggle")
+            )
         }
 
         LazyColumn(
@@ -143,9 +261,9 @@ internal fun LyricsTapSyncStudio(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = if (line.timeMs >= 0L) Lrc.formatTimestamp(line.timeMs) else "[--:--.--]",
@@ -162,6 +280,21 @@ internal fun LyricsTapSyncStudio(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (line.timeMs >= 0L) {
+                            IconButton(
+                                onClick = { onClearLineTimestamp(idx) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("lyrics_sync_clear_line_$idx")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = "Clear line timestamp",
+                                    tint = secondaryInk.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -184,7 +317,7 @@ internal fun LyricsTapSyncStudio(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Previous line", tint = secondaryInk)
                 Spacer(Modifier.width(4.dp))
-                Text("Step Back", color = secondaryInk)
+                Text("Back", color = secondaryInk)
             }
             Button(
                 onClick = onStampLine,
@@ -199,14 +332,86 @@ internal fun LyricsTapSyncStudio(
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Icon(Icons.Rounded.TouchApp, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Stamp Line (${formatTime(currentPosMs)})",
+                    text = "Stamp (${formatTime(currentPosMs)})",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelLarge.merge(TabularMono)
                 )
             }
         }
     }
+}
+
+@Composable
+internal fun PastePlainLyricsDialog(
+    onDismiss: () -> Unit,
+    onStartSync: (List<LrcLine>) -> Unit
+) {
+    var rawText by remember { mutableStateOf("") }
+    val parsedLines = remember(rawText) {
+        rawText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { LrcLine(timeMs = -1L, text = it) }
+            .toList()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Paste Plain Lyrics",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Paste lyrics one line per verse to timestamp them offline in Tap-to-Sync Studio.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = { rawText = it },
+                    placeholder = { Text("Line 1…\nLine 2…\nLine 3…") },
+                    minLines = 6,
+                    maxLines = 10,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("paste_lyrics_input")
+                )
+                if (parsedLines.isNotEmpty()) {
+                    Text(
+                        text = "${parsedLines.size} lines ready to sync",
+                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onStartSync(parsedLines) },
+                enabled = parsedLines.isNotEmpty(),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("paste_lyrics_start_sync_button")
+            ) {
+                Text("Start Tap Sync", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }

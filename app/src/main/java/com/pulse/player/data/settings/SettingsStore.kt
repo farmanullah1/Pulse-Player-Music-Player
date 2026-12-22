@@ -557,6 +557,66 @@ class SettingsStore internal constructor(
         it[K.personalizationResetAtMs] = nowMs
     }
 
+    val savedStudioPresets: Flow<List<SavedStudioPreset>> = store.data.map { prefs ->
+        StudioPresetCodec.decodeList(prefs[K.savedStudioPresetsJson])
+    }
+
+    suspend fun saveStudioPreset(preset: SavedStudioPreset) = store.edit { prefs ->
+        prefs[K.savedStudioPresetsJson] = StudioPresetCodec.upsert(prefs[K.savedStudioPresetsJson], preset)
+    }
+
+    suspend fun renameStudioPreset(id: String, newName: String) = store.edit { prefs ->
+        prefs[K.savedStudioPresetsJson] = StudioPresetCodec.rename(prefs[K.savedStudioPresetsJson], id, newName)
+    }
+
+    suspend fun deleteStudioPreset(id: String) = store.edit { prefs ->
+        prefs[K.savedStudioPresetsJson] = StudioPresetCodec.delete(prefs[K.savedStudioPresetsJson], id)
+    }
+
+    val lyricsTextSize: Flow<LyricsTextSize> = store.data.map { prefs ->
+        LyricsTextSize.fromId(prefs[K.lyricsTextSize])
+    }
+    val lyricsAlignment: Flow<LyricsAlignment> = store.data.map { prefs ->
+        LyricsAlignment.fromId(prefs[K.lyricsAlignment])
+    }
+    val lyricsLineSpacing: Flow<LyricsLineSpacing> = store.data.map { prefs ->
+        LyricsLineSpacing.fromId(prefs[K.lyricsLineSpacing])
+    }
+    val lyricsDimLevel: Flow<LyricsDimLevel> = store.data.map { prefs ->
+        LyricsDimLevel.fromId(prefs[K.lyricsDimLevel])
+    }
+    val lyricsSoftBlur: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.lyricsSoftBlur] ?: false
+    }
+
+    suspend fun setLyricsTextSize(size: LyricsTextSize) = store.edit { it[K.lyricsTextSize] = size.id }
+    suspend fun setLyricsAlignment(alignment: LyricsAlignment) = store.edit { it[K.lyricsAlignment] = alignment.id }
+    suspend fun setLyricsLineSpacing(spacing: LyricsLineSpacing) = store.edit { it[K.lyricsLineSpacing] = spacing.id }
+    suspend fun setLyricsDimLevel(dim: LyricsDimLevel) = store.edit { it[K.lyricsDimLevel] = dim.id }
+    suspend fun setLyricsSoftBlur(enabled: Boolean) = store.edit { it[K.lyricsSoftBlur] = enabled }
+
+    val miniPlayerStyle: Flow<MiniPlayerStyle> = store.data.map { prefs ->
+        MiniPlayerStyle.fromId(prefs[K.miniPlayerStyle])
+    }
+    val miniPlayerProgressPos: Flow<MiniPlayerProgressPos> = store.data.map { prefs ->
+        MiniPlayerProgressPos.fromId(prefs[K.miniPlayerProgressPos])
+    }
+    val miniPlayerExtraAction: Flow<MiniPlayerExtraAction> = store.data.map { prefs ->
+        MiniPlayerExtraAction.fromId(prefs[K.miniPlayerExtraAction])
+    }
+    val miniPlayerArtworkSpin: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.miniPlayerArtworkSpin] ?: true
+    }
+    val bottomNavLabelMode: Flow<BottomNavLabelMode> = store.data.map { prefs ->
+        BottomNavLabelMode.fromId(prefs[K.bottomNavLabelMode])
+    }
+
+    suspend fun setMiniPlayerStyle(style: MiniPlayerStyle) = store.edit { it[K.miniPlayerStyle] = style.id }
+    suspend fun setMiniPlayerProgressPos(pos: MiniPlayerProgressPos) = store.edit { it[K.miniPlayerProgressPos] = pos.id }
+    suspend fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = store.edit { it[K.miniPlayerExtraAction] = action.id }
+    suspend fun setMiniPlayerArtworkSpin(enabled: Boolean) = store.edit { it[K.miniPlayerArtworkSpin] = enabled }
+    suspend fun setBottomNavLabelMode(mode: BottomNavLabelMode) = store.edit { it[K.bottomNavLabelMode] = mode.id }
+
     fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> =
         SettingsJsonCodecs.sortFor(screen, raw)
 

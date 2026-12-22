@@ -1,6 +1,7 @@
 package com.pulse.player.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,16 +18,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -56,9 +61,69 @@ import com.pulse.player.library.SmartPlaylistEngine.Match
 import com.pulse.player.library.SmartPlaylistEngine.Operator
 import com.pulse.player.library.SmartPlaylistEngine.SmartField
 import com.pulse.player.library.SmartPlaylistEngine.SmartRules
+import com.pulse.player.playback.Track
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.SmartPlaylistBuilderTarget
+
+private data class SmartRuleTemplate(
+    val id: String,
+    val label: String,
+    val match: Match,
+    val uiConditions: List<Condition>,
+    val sortKey: String = "dateAdded",
+    val sortDesc: Boolean = true,
+    val limit: String = ""
+)
+
+private val smartRuleTemplates = listOf(
+    SmartRuleTemplate(
+        id = "lossless_hifi",
+        label = "Lossless Hi-Fi",
+        match = Match.ANY,
+        uiConditions = listOf(
+            Condition(SmartField.CODEC, Operator.CONTAINS, "flac"),
+            Condition(SmartField.CODEC, Operator.CONTAINS, "wav"),
+            Condition(SmartField.CODEC, Operator.CONTAINS, "alac")
+        ),
+        sortKey = "artist",
+        sortDesc = false
+    ),
+    SmartRuleTemplate(
+        id = "unplayed_gems",
+        label = "Unplayed Gems",
+        match = Match.ALL,
+        uiConditions = listOf(Condition(SmartField.PLAY_COUNT, Operator.EQUALS, "0")),
+        sortKey = "dateAdded",
+        sortDesc = true,
+        limit = "40"
+    ),
+    SmartRuleTemplate(
+        id = "classics_90s",
+        label = "90s Classics",
+        match = Match.ALL,
+        uiConditions = listOf(Condition(SmartField.YEAR, Operator.BETWEEN, "1990", "1999")),
+        sortKey = "year",
+        sortDesc = false
+    ),
+    SmartRuleTemplate(
+        id = "long_epics",
+        label = "Long Epics (> 6m)",
+        match = Match.ALL,
+        uiConditions = listOf(Condition(SmartField.DURATION_MS, Operator.GREATER_THAN, "360")),
+        sortKey = "duration",
+        sortDesc = true
+    ),
+    SmartRuleTemplate(
+        id = "heavy_rotation",
+        label = "Heavy Rotation",
+        match = Match.ALL,
+        uiConditions = listOf(Condition(SmartField.PLAY_COUNT, Operator.GREATER_THAN, "2")),
+        sortKey = "playCount",
+        sortDesc = true,
+        limit = "50"
+    )
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -87,6 +152,7 @@ fun SmartPlaylistBuilderSheet(
     var sortDesc by remember(existing) { mutableStateOf((existing?.sortOrder ?: -1) <= 0) }
     var limitText by remember(existing) { mutableStateOf(existing?.limitCount?.toString().orEmpty()) }
     var previewCount by remember { mutableIntStateOf(0) }
+    var sampleTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
 
     val engineRules = remember(matchMode, conditions) {
         SmartRules(
@@ -97,9 +163,11 @@ fun SmartPlaylistBuilderSheet(
     val parsedLimit = limitText.trim().toIntOrNull()?.takeIf { it > 0 }
 
     LaunchedEffect(engineRules, parsedLimit) {
-        previewCount = runCatching {
-            vm.previewSmartRuleMatchCount(engineRules, parsedLimit)
-        }.getOrDefault(0)
+        val preview = runCatching {
+            vm.previewSmartRuleTracks(engineRules, parsedLimit, sampleSize = 5)
+        }.getOrDefault(0 to emptyList())
+        previewCount = preview.first
+        sampleTracks = preview.second
     }
 
     val canSave = name.isNotBlank() && conditions.isNotEmpty()
@@ -154,6 +222,100 @@ fun SmartPlaylistBuilderSheet(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("smart_playlist_match_badge")
                     )
+                }
+            }
+
+            // One-tap Starter Templates
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Quick Templates",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    smartRuleTemplates.forEach { tpl ->
+                        AssistChip(
+                            onClick = {
+                                if (name.isBlank() || existing == null) name = tpl.label
+                                matchMode = tpl.match
+                                conditions = tpl.uiConditions
+                                sortKey = tpl.sortKey
+                                sortDesc = tpl.sortDesc
+                                limitText = tpl.limit
+                            },
+                            label = { Text(tpl.label, maxLines = 1) },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = AssistChipDefaults.assistChipBorder(
+                                enabled = true,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_template_${tpl.id}")
+                        )
+                    }
+                }
+            }
+
+            // Live sample preview of matching tracks
+            if (sampleTracks.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_playlist_sample_preview")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Previewing ${sampleTracks.size} of $previewCount matching tracks",
+                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        sampleTracks.forEachIndexed { idx, track ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
