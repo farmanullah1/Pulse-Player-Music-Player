@@ -1,172 +1,288 @@
 <div align="center">
 
-<img src="docs/assets/favicon.svg" width="96" alt="Pulse Player icon">
+<img src="docs/assets/favicon.svg" width="96" alt="Pulse Music Player icon">
 
-# Pulse Player
+# Pulse Music Player
 
 ### A private, expressive, offline-first music player for Android
 
-Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Media3**, **Room**, and **Jetpack Glance**.
+Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Media3 (ExoPlayer)**, **Room**, and **Jetpack Glance**.
 
 <p>
-  <img src="https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/platform-Android%207.0%2B%20(API%2024%E2%80%9336)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/Kotlin-2.1%2B-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin">
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
-  <img src="https://img.shields.io/badge/privacy-local--first-00C3FF?style=flat-square" alt="Local first">
+  <img src="https://img.shields.io/badge/Player%20Layouts-18-FF9F1C?style=flat-square" alt="18 Player Layouts">
+  <img src="https://img.shields.io/badge/Skins-25-C084FC?style=flat-square" alt="25 Skins">
+  <img src="https://img.shields.io/badge/Sample%20Songs-12%20Offline-00C3FF?style=flat-square" alt="12 Offline Sample Songs">
+  <img src="https://img.shields.io/badge/privacy-local--first-22C55E?style=flat-square" alt="Local first">
 </p>
+
+<br>
+
+<img src="docs/screenshots/hero-banner.jpg" width="100%" alt="Pulse Music Player showcase banner featuring the Library, Frosted Glass player, and Equalizer">
+
+<br>
+
+[Screenshots](#-screenshots) · [Features](#-features-at-a-glance) · [Frosted Glass](#-frosted-glass--dynamic-blur) · [Sample Music](#-built-in-sample-music-library) · [Layouts & Skins](#-player-layouts--skins) · [Backups](#-backup--restore) · [Build Guide](#-build-requirements--commands)
 
 </div>
 
-## ✨ Why Pulse Player?
+---
 
-Pulse Player combines a fast local library with expressive player screens inspired by modern Android music-player patterns. It keeps the original Pulse experience while adding selectable layouts, atmospheric visuals, powerful queue controls, and portable backups.
+## ✨ Why Pulse Music Player?
 
-- **Local-first by default:** optional online integrations are off by default and enforced by runtime privacy switches (`onlineFeaturesEnabled`, `offlineOnlyMode`) plus an OkHttp interceptor guard; no ads, tracking, or mandatory accounts
-- **Material 3 light, dark, AMOLED, and system appearance modes**
-- **Responsive phone, foldable, tablet, and large-screen layouts**
-- **Safe library scanning with MediaStore and Storage Access Framework support**
+Pulse Music Player is a fast, local-first Android audio player that pairs audiophile playback tooling with calm, tactile visuals. Enjoy a complete offline music experience right out of the box—complete with **12 synthesized stereo sample songs**, synced lyrics, curated starter playlists, **18 interchangeable Now Playing layouts**, **25 color skins**, and a signature **Frosted Glass** experience that breathes with each track's album art.
 
-## 🎵 Features at a Glance
+- **Private & offline-first:** No ads, tracking, mandatory accounts, or background uploads. Optional network helpers are disabled by default and strictly gated behind runtime privacy toggles and an OkHttp interceptor.
+- **Ready on first launch:** Empty libraries automatically load 12 curated 36-second offline sample songs with bespoke album artwork, synced `.lrc` lyrics, and 3 starter playlists—and can be removed in one tap anytime.
+- **Expressive Material 3 design:** System, Light, Dark, and true-black AMOLED modes, custom typography presets, reduced-motion mode, and a Battery Saver mode that scales down continuous visual effects.
+- **Adaptive across form factors:** Purpose-built layouts for compact phones, foldables, expanded tablets, and large screens using Window Size Classes.
+- **Safe, reliable storage:** MediaStore + Storage Access Framework (SAF) scanning, Recycle Bin with undo/restore, Duplicate Finder, and atomic Room backup/restore with SHA-256 verification.
 
-### Network & Privacy Behavior
+---
 
-Pulse Player ships as a single build declaring `INTERNET` and `ACCESS_NETWORK_STATE` for optional user-enabled AI studio tools (disabled by default):
+## 📸 Screenshots
 
-| Layer | Enforcement | Behavior |
-| --- | --- | --- |
-| Build & Factory | `BuildConfig.NETWORK_FEATURES_INCLUDED` (`true` by default) | Selects `FullNetworkGateway` when enabled or `OfflineNetworkGateway` when false |
-| Runtime & Interceptor | `onlineFeaturesEnabled` (default `false`), `offlineOnlyMode`, and `NetworkGateInterceptor` | Blocks all OkHttp requests unless explicitly enabled by the user |
+> _Note: The visuals below are high-resolution UI preview renders illustrating Pulse Music Player's screens and sample library._
 
-| Area | Included |
+### Now Playing, Lyrics & Driving Mode
+
+| Frosted Glass Player | Synced Lyrics View | Driving Mode |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/frosted-player.jpg" width="260" alt="Frosted Glass Now Playing screen showing Pulse Horizon"> | <img src="docs/screenshots/synced-lyrics.jpg" width="260" alt="Synced Lyrics view inside Frosted Glass backdrop"> | <img src="docs/screenshots/driving-mode.jpg" width="260" alt="High-contrast Driving Mode with live synced lyric bar and sleep pill"> |
+| Dynamic album-art blur backdrop, Song/Lyrics toggle, Focus Mode, waveform seek bar, spectrum visualizer & Up Next pill | Illuminated active lyric line, dimmed neighbors, in-lyrics search, `A- / A+` font stepper & quick copy | Oversized touch targets, sleep timer pill, live synced lyric line & high-contrast legibility |
+
+### Home, Library & Insights
+
+| For You Home | Songs Library | Playlists & Listening Recap |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home-foryou.jpg" width="260" alt="For You Home screen with Resume Listening card and Daily Mix"> | <img src="docs/screenshots/library-songs.jpg" width="260" alt="Songs library screen with inline search, filter chips, and A-Z scroller"> | <img src="docs/screenshots/playlists-recap.jpg" width="260" alt="Playlists with mosaic artwork and Listening Recap streak chart"> |
+| Resume Listening card, quick shuffle shortcuts, Daily Mix, subtle ambient glow & frosted Mini Player | Inline search & filter chips (`All`, `Favourites`, `Lyrics`, `Notes`), active track equalizer indicator & A–Z scroller | Starter & custom playlists with pins/mosaic art, listening streaks, genre breakdown & shareable recap card |
+
+### Customization, Equalizer & Backup
+
+| Custom Player Studio | 10-Band Equalizer | Backup & Restore |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/player-studio.jpg" width="260" alt="Player Studio showing Frosted Glass Tuning sliders and Live Wallpapers"> | <img src="docs/screenshots/equalizer.jpg" width="260" alt="Hardware-aware Equalizer with frequency curve, bass boost, and reverb"> | <img src="docs/screenshots/backup-restore.jpg" width="260" alt="Backup and Restore screen with CSV/M3U8 export and archive checks"> |
+| Blur Intensity & Glass Tint sliders, app-wide vs. Now Playing-only toggle, Live Wallpapers & Theme Modes | 5/10-band EQ curve, sound profiles, A/B compare, Bass Boost, Virtualizer, Reverb, Mono & Limiter | Portable Classic folder export, Full Archive `.wav`/ZIP backup, CSV & M3U8 tracklist exports & integrity checks |
+
+---
+
+## 🧊 Frosted Glass & Dynamic Blur
+
+Pulse Music Player's signature visual mode extracts a **multi-stop color palette** (`primary`, `secondary`, `tertiary`, and `deepBase`) from the currently playing track's album cover and drives a silky, battery-conscious blur backdrop across the interface:
+
+- **Cross-API blur pipeline:** Combines cached off-thread box blur (`BlurCache`) across Android 7.0–16+ (API 24–36) with hardware `RenderEffect` diffusion on Android 12+ (API 31+) when Battery Saver is off.
+- **Zero-recomposition ambient motion:** Drifting multi-stop radial glow halos animate strictly inside the Compose draw phase and automatically pause under **Reduced Motion** or **Battery Saver**.
+- **Minimalist Focus Mode:** A dedicated toggle in the Frosted Glass top bar smoothly collapses badges, the spectrum visualizer, quick actions, and the Up Next pill so only album art, title/artist, seek bar, and transport controls remain.
+- **Studio Tuning Controls:** Open **Settings → Custom Player Studio → Colors** to fine-tune:
+  - **Blur Intensity** (`20%`–`100%`, default `72%`)
+  - **Glass Tint Opacity** (`8%`–`48%`, default `22%`)
+  - **Glass Mini Player & Nav Bar** — choose whether frosted glass extends to the persistent Mini Player and navigation chrome, or stays inside Now Playing only.
+- **Subtle Library Ambient Glow:** Even outside the Frosted Glass skin, non-AMOLED Library screens softly echo the playing track's artwork colors in the background halo.
+- **Live Wallpaper & One-Tap Preset:** Select the **Album Blur** live wallpaper under **Skin & Wallpaper**, or apply the complete **Frosted Glass** preset bundle from **Custom Player Studio**.
+
+---
+
+## 🎶 Built-in Sample Music Library
+
+To make exploring every visual, lyrics, equalizer, and playlist feature effortless even on a fresh device with no local MP3 files, Pulse Music Player includes **12 offline synthesized 44.1 kHz stereo PCM `.wav` songs**—each **36 seconds** long so they cleanly pass the default 30-second minimum duration filter.
+
+Every sample song includes:
+- Multi-section stereo arrangements (detuned chorus pads, sub-bass pulse, melodic arpeggios, lifted second section, and soft percussion tailored to the genre)
+- Bespoke 512×512 generated cover art saved directly into `custom_art` for instant display and vibrant palette extraction
+- **7-line time-synced `.lrc` lyrics** stored directly in Room and as sidecar `.lrc` files
+
+| # | Title | Artist | Album | Genre | Cover Motif | Duration |
+| :-: | --- | --- | --- | --- | --- | :-: |
+| 1 | **Pulse Horizon** | Pulse Studio | Neon Drift | Synthwave | Retro Sun | 0:36 |
+| 2 | **Frosted Glass** | Aurora Lab | Glass Sessions | Ambient | Glass Prism | 0:36 |
+| 3 | **Midnight Coast** | Sora Tide | Ocean Echoes | Chillwave | Ocean Waves | 0:36 |
+| 4 | **Amber Vinyl** | The Warm Keys | Studio Tape | Lo-Fi | Vinyl Disc | 0:36 |
+| 5 | **Rose Dusk** | Velvet Signal | After Hours | Downtempo | Dusk Rings | 0:36 |
+| 6 | **Emerald Mist** | Kuro Pine | Forest Pulse | Electronic | Aurora Mist | 0:36 |
+| 7 | **Velvet Subway** | Miles Harbor | Blue Hour | Jazz Hop | Vinyl Disc | 0:36 |
+| 8 | **Glass Rain** | Lina Grey | Cloudline | Dream Pop | Glass Prism | 0:36 |
+| 9 | **Harbor Lights** | Northline | Signal Path | Future Garage | Ocean Waves | 0:36 |
+| 10 | **Warm Solitude** | Juniper Room | Wood & Wire | Acoustic Synth | Golden Sun | 0:36 |
+| 11 | **Chrome Mall** | Laser Peach | Plaza 1998 | Vaporwave | Neon Rings | 0:36 |
+| 12 | **Night Terrace** | Borealis Duo | Rooftop | Deep House | Aurora Mist | 0:36 |
+
+### Curated Starter Playlists
+Loading the sample library also creates **3 starter playlists** idempotently:
+- **Frosted Night Drive** (6 songs) — *Pulse Horizon, Midnight Coast, Harbor Lights, Chrome Mall, Night Terrace, Emerald Mist*
+- **Focus & Ambient** (4 songs) — *Frosted Glass, Amber Vinyl, Warm Solitude, Glass Rain*
+- **Late Night Chill** (5 songs) — *Velvet Subway, Rose Dusk, Midnight Coast, Amber Vinyl, Glass Rain*
+
+### Managing Sample Music
+- **Auto-seed once on empty library:** Fresh installs automatically load all 12 sample songs on first launch.
+- **Load manually anytime:** Tap **Load Sample Music (12 Songs)** on the empty library screen, or open **Settings → Library → Load Sample Music**.
+- **One-tap cleanup:** Open **Settings → Library → Remove Sample Music** to cleanly delete all sample audio files, generated covers, synced lyrics, and starter playlists. Once removed, Pulse remembers your choice and will not re-add them automatically.
+
+---
+
+## 🚀 Features at a Glance
+
+| Area | Capabilities |
 | --- | --- |
-| Library | For You, Songs, Playlists, Folders, Albums, Artists, search, sorting, duplicate finder |
-| Playback | Media3 playback, queue editing, shuffle, repeat, sleep timer, fade-out, resume playback |
-| Player designs | 17 selectable layouts with previews and persistent settings |
-| Visual customization | 24 skins, procedural wallpapers, custom wallpapers, reduced-motion mode |
-| Audio | Hardware-aware equalizer, bass boost, virtualizer, reverb, signal-path details |
-| Backup | Portable favourites folder, v1 JSON compatibility, fuzzy matching, full reference archive backup |
-| Insights | Multi-range recap, listening streaks, top tracks, session tracking, shareable recap card |
-| Extras | 2×2, 4×1, and 4×2 home-screen widgets; offline sample track; lyrics import |
+| **Library & Discovery** | For You hub, Songs, Playlists, Folders (flat or tree mode), Albums, Artists, inline filtering, jump-to-playing, pinned favorites (albums, artists, folders, playlists), per-track quick notes, star ratings, Smart Playlists builder, Genres/Decades/Library Health, Duplicate Finder, Recycle Bin with restore & age badges |
+| **Playback Engine** | Media3 (ExoPlayer) engine, gapless album playback, configurable equal-power crossfade, ReplayGain (Track / Album + preamp), fade on play/pause, speed & pitch presets, A–B loop, timestamp bookmarks, smart shuffle, queue snapshots & ETA, sleep timer (time, tracks, end of track/queue + fade-out), resume playback |
+| **Now Playing** | 18 selectable player layouts, swipe-to-skip & double-tap seek gestures, waveform / wavy / classic seek bar, real-time spectrum visualizer, customizable button ordering & visibility, audio signal path badge, quick ReplayGain/Crossfade/Loop sheet |
+| **Lyrics Studio** | Synced `.lrc` playback & sidecar discovery, in-lyrics search, font size stepper, alignment/spacing/dimming controls, multi-line lyric copy, Tap-Sync LRC studio, `.lrc` import & export |
+| **Driving Mode** | High-contrast glanceable overlay, oversized controls, live synced lyric line, active sleep timer pill, optional keep-screen-on |
+| **Equalizer & DSP** | Hardware-aware 5/10-band EQ, Bass Boost, Virtualizer, Reverb, Channel Balance, Mono Mode, Limiter, A/B snapshot comparison, custom Sound Profiles & per-device DSP auto-rules |
+| **Search & Tags** | Fast SQLite FTS4 search matching titles, artists, albums, genres, folders, **personal track notes**, and pinned items; single & batch tag editor |
+| **Insights & Recap** | Listening History, multi-range Recap (week/month/year/all-time), streak tracking, top tracks/artists/genres charts, shareable styled Recap cards |
+| **Backup & Export** | Portable Classic folder backup (`pulseplayer.favorites.json` v1 + copied audio), Full Archive ZIP/`.wav` backup with SHA-256 verification, **CSV & M3U8 tracklist export** |
+| **Widgets & System** | 2×2, 4×1, and 4×2 Jetpack Glance home-screen widgets with opacity/layout/element controls, launcher shortcuts, MediaStyle notification, output route picker |
+| **Diagnostics & Safety** | Built-in Error Log & Crash Recovery screen, breadcrumb history, copyable diagnostic reports, offline-only privacy guard |
+| **Optional AI Studio** | Disabled by default (`onlineFeaturesEnabled = false`, `offlineOnlyMode`). When explicitly enabled by the user with a key, unlocks audio transcription, cover art generation, wallpaper generation, and clip generation |
+
+---
 
 ## 🎨 Player Layouts & Skins
 
-Open **Settings → Player Layout** to switch layouts without changing the library or queue:
+### 18 Selectable Player Layouts
 
-1. Classic
-2. Mountain Horizon
-3. Mesh Glass
-4. Minimal Mood
-5. Acoustic
-6. Vinyl
-7. Coastal Ocean
-8. Starry Sky
-9. Immersive Artwork
-10. Pixel Expressive
-11. Namida Waveform
-12. Atmospheric Queue
+Switch anytime under **Settings → Player Layout** or **Custom Player Studio** without interrupting playback or your queue:
 
-The original Pulse layouts remain available. Pixel-style expressive controls, Namida-inspired waveform seeking, and the forest/mist queue player are integrated into the same state-hoisted playback system.
+| # | Layout | Style |
+| :-: | --- | --- |
+| 1 | **Classic** | Balanced artwork, seek bar & standard transport controls |
+| 2 | **Mountain Horizon** | Atmospheric sunset ridge canvas with expandable queue sheet |
+| 3 | **Mesh Glass** | Soft gradient mesh glass panel with bright highlights |
+| 4 | **Minimal Mood** | Clean, distraction-free dark typography & calm controls |
+| 5 | **Acoustic** | Warm wooden studio aesthetic with classic dials |
+| 6 | **Vinyl** | Spinning vinyl disc artwork & sleeve presentation |
+| 7 | **Coastal Ocean** | Deep cerulean ocean canvas with tranquil motion |
+| 8 | **Starry Sky** | Night sky starfield canvas with soft twinkling glow |
+| 9 | **Immersive Artwork** | Full-bleed edge-to-edge album artwork stage |
+| 10 | **Pixel Expressive** | Bold rounded Material 3 expressive shapes & controls |
+| 11 | **Namida Waveform** | Warm analog tone with signature waveform focus |
+| 12 | **Atmospheric Queue** | Mist & forest atmospheric backdrop with integrated queue |
+| 13 | **Vinyl Turntable** | Studio turntable tonearm & rotating platter layout |
+| 14 | **Minimal Typography** | Editorial typographic focus with crisp hierarchy |
+| 15 | **Split Artwork-Left** | Side-by-side split layout with adjustable upper ratio |
+| 16 | **Compact Card** | Tight, floating rounded card ideal for one-handed use |
+| 17 | **Waveform Studio** | Wide studio waveform monitor with precision scrubbing |
+| 18 | **Frosted Glass** | Dynamic album-art blur backdrop, translucent glass console & Focus Mode |
 
-Open **Settings → Skin Theme** for:
+### 25 Skins & Wallpapers
 
-- Plum, Aurora, Afterglow, Ocean, Sunrise, Forest, Mono, Pure Black AMOLED, Neon, Candy, and Lava
-- Pixel Material You, Namida Amber, Namida Cyberpunk, and Atmospheric Mist
-- Starry, waves, and sunset procedural wallpapers
-- Custom photo wallpapers with readable overlays
+Open **Settings → Skin & Wallpaper** to choose from **25 color skins** with automatic light/dark/AMOLED polarity:
 
-The active Material 3 color scheme is used for navigation, text, controls, cards, dialogs, progress indicators, and empty states so light and dark modes remain readable throughout the app.
+- **Core & Dark:** Studio Amber, Plum, Aurora, Afterglow, Ocean, Sunrise, Forest, Mono, Pure Black (AMOLED), Neon, Candy, Lava, Dark Plum
+- **Expressive & Signature:** Pixel Material, Namida Amber, Cyberpunk, Atmospheric Mist, Expressive Indigo, Monochrome, **Frosted Glass**
+- **Light & Soft:** Warm Linen, Daylight Mist, Soft Lavender, Sky Studio, Botanical Sage
+- **Live Wallpapers:** **Album Blur**, Starry, Waves, Mountain — plus any custom photo from your device with automatic readable contrast scrims
+- **Color Sources:** Pulse Palette, Material You (Android 12+ dynamic color), Artwork-Driven, or Custom Seed color
+- **Typography Presets:** Modern Sans, Editorial Serif, and Studio Mono
 
-## 💾 Portable Classic Backup
+---
 
-Classic Backup preserves the existing `pulseplayer.favorites` **v1 JSON format** while making the backup self-contained.
+## 💾 Backup & Restore
 
-### Export
+### Portable Classic Backup (`v1 JSON`)
+Self-contained export that preserves your favourites alongside copies of the actual audio files:
 
-1. Open **Settings → Backup & Restore → Classic Backup**.
-2. Tap **Export to Music/Pulse Player**.
-3. Pulse Player creates:
+1. Open **Settings → Backup & Restore → Classic**.
+2. Tap **Export to Music/Pulse Player** to generate:
 
    ```text
    Music/
    └── Pulse Player/
        ├── pulseplayer.favorites.json
-       ├── favourite-song-1.mp3
-       ├── favourite-song-2.flac
-       └── ...
+       ├── favourite-song-1.flac
+       └── favourite-song-2.mp3
    ```
 
-4. The JSON keeps the v1 schema and metadata. Audio files are copied beside it so the favourites survive deletion or movement of the originals.
+3. Copy that folder to a new device, tap **Import Folder**, and preview fuzzy matches (filename/size → title/artist/album/duration) before choosing **Merge** or **Replace**.
 
-Existing copies with matching sizes are reused. Files that cannot be read are reported without invalidating the JSON export.
+### Tracklist Export (CSV & M3U8)
+Export your entire library tracklist (including metadata and ratings) directly from **Backup & Restore** as:
+- **CSV** for spreadsheets, archiving, and cataloging
+- **M3U8** for cross-player playlist portability
 
-### Import on another device
+### Full Archive Backup
+Comprehensive reference backup supporting ZIP and `.wav`-named ZIP archives:
+- Magic-byte inspection for ZIP, JSON, and real WAV files
+- ZIP-slip and archive-size safety guards
+- Backs up playlists, settings, ratings, notes, tags, lyrics, scan exclusions, and listening history
+- Deterministic 5-tier track resolution inside atomic Room transactions
+- Explicit **Merge** or **Replace** modes with post-restore unmatched-track report
+- SHA-256 manifest verification
 
-1. Copy or paste the complete `Pulse Player` folder into the device’s `Music` directory.
-2. Open **Settings → Backup & Restore**.
-3. Tap **Import Folder** and select the `Pulse Player` folder.
-4. Pulse Player scans the pasted audio, previews fuzzy matches, and lets you merge or replace favourites.
+---
 
-Matching uses filename and size when available, then title, artist, album, and duration. Ambiguous or missing tracks are shown instead of guessed.
+## 📱 Responsive & Accessible Design
 
-JSON-only import/export remains available for compatibility with older backups.
+- **Compact phones:** Top/bottom navigation tabs, slide-out drawer, floating or docked frosted Mini Player, full-screen Now Playing
+- **Medium screens & foldables:** Balanced spacing, responsive album grids (2–4 columns), adaptive sheets
+- **Expanded tablets & desktop:** Persistent `NavigationRail`, constrained readable content widths, and docked side-by-side Now Playing panel
+- **Accessibility:** Minimum `48dp` touch targets on interactive controls, meaningful `contentDescription` labels, `TabularMono` numerals on timers and seek indicators, Reduced Motion toggle, and Battery Saver graphics scaling
 
-## 🛡️ Full Backup & Restore
+---
 
-The Full Backup system supports the reference archive format, including `.wav`-named ZIP archives:
+## 🔐 Privacy, Network Gate & Permissions
 
-- Magic-byte detection for ZIP, JSON, and real WAV files
-- ZIP-slip and archive-size protection
-- Metadata, playlists, settings, tags, lyrics, scan exclusions, and listening history
-- Deterministic five-tier track resolution
-- Atomic Room transactions
-- Merge and explicit replace modes
-- Unmatched-track report after restore
-- SHA-256 manifest verification for generated archives
+Pulse Music Player is designed so your library stays strictly on your device unless you explicitly opt in to optional features:
 
-## 📱 Responsive Design
+| Layer | Enforcement | Behavior |
+| --- | --- | --- |
+| Build & Factory | `BuildConfig.NETWORK_FEATURES_INCLUDED` | Selects `FullNetworkGateway` or `OfflineNetworkGateway` |
+| Runtime & Interceptor | `onlineFeaturesEnabled` (default `false`), `offlineOnlyMode`, `NetworkGateInterceptor` | Blocks all outbound OkHttp requests unless explicitly enabled by the user |
 
-Pulse Player adapts to available width:
+### Declared Permissions
+- **Audio Library (`READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` on older Android):** MediaStore scanning
+- **Notifications (`POST_NOTIFICATIONS` on Android 13+):** Playback controls notification
+- **Storage Access Framework (SAF):** User-selected folders on internal or SD storage without broad file permissions
+- **Zero-permission Photo Picker:** Used for selecting custom wallpapers or cover images
 
-- **Compact phones:** top tabs, drawer navigation, floating mini-player, full-screen Now Playing
-- **Medium screens and foldables:** flexible content spacing and adaptive grids
-- **Expanded tablets:** NavigationRail, wider library cards, and docked Now Playing panel
-- **Large layouts:** constrained content widths prevent stretched controls and improve readability
-
-All important controls maintain Material touch-target guidance, and reduced-motion mode disables continuous visual animations.
-
-## 🔐 Permissions & Privacy
-
-Pulse Player requests only permissions needed for local playback and notifications:
-
-- Audio-library access for MediaStore scanning
-- Notification permission on Android 13+
-- Storage write permission only on Android 9 and older when creating a portable backup
-- User-selected SAF folder access for restricted or removable storage
-
-No audio, metadata, or usage statistics leave the device.
+---
 
 ## 🧱 Project Structure
 
 ```text
 app/src/main/java/com/pulse/player/
-├── data/       Room database, scanning, settings, backup, lyrics, AI helpers
-├── playback/   Media3 controller, queue, transitions, effects, statistics
+├── data/
+│   ├── backup/         Portable Classic & Full Archive backup/restore + CSV/M3U8 exporters
+│   ├── db/             Room v8 database, FTS4 search, DAOs, entities & migrations
+│   ├── errorlog/       Structured diagnostics & breadcrumb recorder
+│   ├── favorites/      Favourites repository & helpers
+│   ├── lyrics/         LRC parser, serializer, sidecar discovery
+│   ├── playlists/      Smart playlist rules & evaluation
+│   ├── scan/           MediaStore/SAF scanner, ArtworkLoader & SampleMusicHelper (12 songs)
+│   ├── settings/       DataStore Preferences, Studio presets & JSON codecs
+│   └── waveform/       Peak extraction & caching for waveform seekbars
+├── playback/           Media3 controller, queue engine, crossfade, ReplayGain, AudioFx, spectrum bus
+├── system/             Shortcuts, notifications & platform helpers
 └── ui/
-    ├── components/
-    ├── screens/
-    ├── theme/
-    └── themes/  Player layout registry and previews
+    ├── components/     MiniPlayer, DynamicBlurBackdrop, WaveformSeekBar, AudioControlsSheet, dialogs
+    ├── screens/        18 screens + sheets (ForYou, Songs, Albums, Artists, Playlists, Studio, EQ, Recap, Backup, Driving Mode, etc.)
+    ├── theme/          Color skins (25), ArtworkPalette, FrostedGlassStyle, Typography & frosted player skin
+    ├── themes/         PlayerThemes registry (18 layouts) & procedural canvases
+    ├── viewmodel/      MainViewModel & modular state coordinators
+    └── widget/         Jetpack Glance widgets (2×2, 4×1, 4×2) & state store
+
+docs/
+├── assets/             Vector icon & branding assets
+├── screenshots/        UI preview renders displayed in this README
+├── DECISIONS.md        Architecture & product decisions
+└── THIRD_PARTY_NOTICES.md
 ```
 
-## 🛠️ Build Requirements
+---
 
-- Android Studio Ladybug or newer
-- Android SDK 35+
-- JDK 17+
-- Kotlin 2.1+
-- Gradle 8.10+
+## 🛠️ Build Requirements & Commands
 
-### Compile
+- **Android Studio:** Ladybug or newer
+- **Android SDK:** 35+ (API 24 minimum)
+- **JDK:** 17+
+- **Kotlin:** 2.1+
+- **Gradle:** 8.10+ (via bundled wrapper)
+
+### Compile Debug App
 
 ```bash
 ./gradlew :app:compileDebugKotlin
@@ -178,14 +294,22 @@ Windows PowerShell:
 .\gradlew.bat :app:compileDebugKotlin
 ```
 
-### Run unit tests
+### Run Local Unit & Robolectric Tests
 
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
 
-The test suite covers JSON codecs, fuzzy matching, layout/theme registries, backup validation, queue transitions, sleep timers, and listening statistics.
+The test suite covers JSON codecs, fuzzy backup matching, ZIP/archive safety validation, 18-layout & theme registries, `ArtworkPalette` & `FrostedGlassStyle` clamping, `SampleMusicHelper` (12 songs, 36s duration, valid synced LRC lyrics), queue transitions, sleep timers, smart playlists, and listening statistics.
+
+### Build Debug APK
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+---
 
 ## 📄 License & Contributions
 
-Keep changes focused, preserve existing player behavior, and run the relevant Gradle checks before opening a pull request. Do not add credentials, local SDK paths, generated build output, or private media files to the repository.
+Contributions are welcome! Please keep pull requests focused, preserve existing player behavior, maintain `48dp` accessible touch targets and Material 3 theming conventions, and verify both `:app:compileDebugKotlin` and `:app:testDebugUnitTest` before submitting. Never commit API keys, credentials, `local.properties`, generated build output, or private media files.
