@@ -3,10 +3,13 @@ package com.pulse.player.ui.screens
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +28,8 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,12 +59,14 @@ import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.db.ArtistStat
 import com.pulse.player.data.db.TrackEntity
+import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.library.RecapAggregator
 import com.pulse.player.library.RecapAnalytics
 import com.pulse.player.library.RecapRangeMode
 import com.pulse.player.library.StreakStats
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
+import com.pulse.player.ui.util.rememberPulseHaptics
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +103,9 @@ fun RecapScreen(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     val vmStreak by vm.streakDays.collectAsStateWithLifecycle()
     val historyRefreshNonce by vm.historyRefreshNonce.collectAsStateWithLifecycle()
+    val shareCardTheme by vm.shareCardTheme.collectAsStateWithLifecycle()
+    val pulseHaptics = rememberPulseHaptics()
+    val accentArgb = MaterialTheme.colorScheme.primary.toArgb()
 
     val today = remember { LocalDate.now() }
     var rangeMode by remember { mutableStateOf(RecapRangeMode.MONTH) }
@@ -373,20 +384,44 @@ fun RecapScreen(vm: MainViewModel) {
                     )
                 }
 
-                item(key = "recap_streaks_highlights") {
-                    RecapStreaksAndHighlightsCard(
-                        streak = streakStats,
-                        totalPlays = r.analytics.totalPlays,
-                        distinctTracks = r.analytics.distinctTracks,
-                        distinctArtists = r.analytics.distinctArtists,
-                        activeDaysInPeriod = r.analytics.activeDaysCount,
-                        mode = rangeMode
-                    )
-                }
-
-                if (r.analytics.buckets.any { it.totalMs > 0L }) {
-                    item(key = "recap_daily_chart") {
-                        RecapActivityChartCard(mode = rangeMode, analytics = r.analytics)
+                item(key = "recap_streaks_and_chart") {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val hasChart = r.analytics.buckets.any { it.totalMs > 0L }
+                        if (maxWidth >= 700.dp && hasChart) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    RecapStreaksAndHighlightsCard(
+                                        streak = streakStats,
+                                        totalPlays = r.analytics.totalPlays,
+                                        distinctTracks = r.analytics.distinctTracks,
+                                        distinctArtists = r.analytics.distinctArtists,
+                                        activeDaysInPeriod = r.analytics.activeDaysCount,
+                                        mode = rangeMode
+                                    )
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    RecapActivityChartCard(mode = rangeMode, analytics = r.analytics)
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                RecapStreaksAndHighlightsCard(
+                                    streak = streakStats,
+                                    totalPlays = r.analytics.totalPlays,
+                                    distinctTracks = r.analytics.distinctTracks,
+                                    distinctArtists = r.analytics.distinctArtists,
+                                    activeDaysInPeriod = r.analytics.activeDaysCount,
+                                    mode = rangeMode
+                                )
+                                if (hasChart) {
+                                    RecapActivityChartCard(mode = rangeMode, analytics = r.analytics)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -407,61 +442,99 @@ fun RecapScreen(vm: MainViewModel) {
                 }
 
                 item(key = "share_recap") {
-                    Button(
-                        enabled = !sharingCard,
-                        onClick = {
-                            if (sharingCard) return@Button
-                            sharingCard = true
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val file = renderRecapSharePng(ctx, periodTitle, r, streakStats.currentDays)
-                                        FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Share Card Theme",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ShareCardTheme.entries.forEach { option ->
+                                FilterChip(
+                                    selected = shareCardTheme == option,
+                                    onClick = {
+                                        pulseHaptics.tick()
+                                        vm.setShareCardTheme(option)
+                                    },
+                                    label = { Text(option.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("recap_card_theme_${option.id}")
+                                )
+                            }
+                        }
+                        Button(
+                            enabled = !sharingCard,
+                            onClick = {
+                                if (sharingCard) return@Button
+                                sharingCard = true
+                                scope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val file = renderRecapSharePng(
+                                                ctx = ctx,
+                                                periodTitle = periodTitle,
+                                                r = r,
+                                                streak = streakStats.currentDays,
+                                                theme = shareCardTheme,
+                                                accentArgb = accentArgb
+                                            )
+                                            FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+                                        }
                                     }
-                                }
-                                sharingCard = false
-                                res.onSuccess { uri ->
-                                    val share = Intent(Intent.ACTION_SEND).apply {
-                                        type = "image/png"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    runCatching {
-                                        ctx.startActivity(Intent.createChooser(share, "Share Recap Card"))
+                                    sharingCard = false
+                                    res.onSuccess { uri ->
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        runCatching {
+                                            ctx.startActivity(Intent.createChooser(share, "Share Recap Card"))
+                                        }.onFailure { err ->
+                                            ErrorDispatcher.post(
+                                                ErrorCategory.STORAGE,
+                                                "Unable to share recap card",
+                                                err.message ?: "No share app available.",
+                                                err.stackTraceToString()
+                                            )
+                                            vm.snackbarMessage.value = "Unable to share recap card"
+                                        }
                                     }.onFailure { err ->
                                         ErrorDispatcher.post(
                                             ErrorCategory.STORAGE,
                                             "Unable to share recap card",
-                                            err.message ?: "No share app available.",
+                                            err.message ?: "Could not generate or share recap image.",
                                             err.stackTraceToString()
                                         )
                                         vm.snackbarMessage.value = "Unable to share recap card"
                                     }
-                                }.onFailure { err ->
-                                    ErrorDispatcher.post(
-                                        ErrorCategory.STORAGE,
-                                        "Unable to share recap card",
-                                        err.message ?: "Could not generate or share recap image.",
-                                        err.stackTraceToString()
-                                    )
-                                    vm.snackbarMessage.value = "Unable to share recap card"
                                 }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .padding(vertical = 8.dp)
-                            .testTag("share_recap_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Share, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (sharingCard) "Preparing Card…" else "Share Recap Card", fontWeight = FontWeight.Bold)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(vertical = 8.dp)
+                                .testTag("share_recap_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(Icons.Rounded.Share, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (sharingCard) "Preparing Card…" else "Share Recap Card", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

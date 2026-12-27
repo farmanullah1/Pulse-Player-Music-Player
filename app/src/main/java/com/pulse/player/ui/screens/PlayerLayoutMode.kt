@@ -3,6 +3,7 @@ package com.pulse.player.ui.screens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
@@ -96,6 +97,13 @@ enum class PlayerLayoutMode(
         subtitle = "Centered oscilloscope spectrum & glow",
         icon = Icons.Rounded.GraphicEq,
         layout = PlayerLayout.WAVEFORM_STUDIO
+    ),
+    FROSTED_GLASS(
+        id = "frosted_glass",
+        displayName = "Frosted Glass",
+        subtitle = "Glassmorphism cards & dynamic album blur",
+        icon = Icons.Rounded.BlurOn,
+        layout = PlayerLayout.FROSTED_GLASS
     );
 
     val title: String get() = displayName

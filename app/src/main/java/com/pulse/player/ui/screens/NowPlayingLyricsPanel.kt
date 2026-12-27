@@ -1,5 +1,6 @@
 package com.pulse.player.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,11 +33,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -44,9 +53,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,24 +78,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.BuildConfig
+import com.pulse.player.data.ErrorCategory
+import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.lyrics.Lrc
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.data.settings.LyricsAlignment
+import com.pulse.player.data.settings.LyricsTextSize
+import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
+import com.pulse.player.ui.theme.LocalSeekStepSeconds
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.findLyricMatchIndices
+import com.pulse.player.ui.util.rememberPulseHaptics
+import com.pulse.player.ui.util.shiftSyncedTimestamps
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.ResolvedLyrics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -154,10 +181,27 @@ fun LyricsView(
     var tapSyncActive by remember(mediaId) { mutableStateOf(false) }
     var tapSyncCursor by remember(mediaId) { mutableIntStateOf(0) }
     var showPasteDialog by remember(mediaId) { mutableStateOf(false) }
+    var showShareQuoteDialog by remember(mediaId) { mutableStateOf(false) }
+    var sharingQuote by remember { mutableStateOf(false) }
     var autoScrollPaused by remember(mediaId) { mutableStateOf(false) }
     var speedBeforeSlowSync by remember(mediaId) { mutableFloatStateOf(1f) }
     var slowSyncEnabled by remember(mediaId) { mutableStateOf(false) }
     val draftLines = remember(mediaId) { mutableStateListOf<LrcLine>() }
+    var searchOpen by remember(mediaId) { mutableStateOf(false) }
+    var searchQuery by remember(mediaId) { mutableStateOf("") }
+    var currentMatchCursor by remember(mediaId) { mutableIntStateOf(0) }
+    var selectCopyMode by remember(mediaId) { mutableStateOf(false) }
+    val selectedIndices = remember(mediaId) { mutableStateListOf<Int>() }
+    val clipboard = LocalClipboardManager.current
+    val matchIndices = remember(lrcLines, searchQuery, searchOpen) {
+        if (!searchOpen || searchQuery.isBlank()) emptyList()
+        else findLyricMatchIndices(lrcLines.map { it.text }, searchQuery)
+    }
+    val seekStepSeconds = LocalSeekStepSeconds.current
+    val shareCardTheme by vm.shareCardTheme.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val pulseHaptics = rememberPulseHaptics()
+    val accentArgb = MaterialTheme.colorScheme.primary.toArgb()
 
     // Ensure playback speed is restored if leaving Tap-to-Sync while slow mode is active
     DisposableEffect(tapSyncActive, slowSyncEnabled) {
@@ -339,7 +383,13 @@ fun LyricsView(
                     lrcOffsetMs = 0L
                     exitTapSync()
                 },
-                onCancel = exitTapSync
+                onCancel = exitTapSync,
+                seekStepSeconds = seekStepSeconds,
+                onShiftAllMs = { deltaMs ->
+                    val shifted = shiftSyncedTimestamps(draftLines.toList(), deltaMs)
+                    draftLines.clear()
+                    draftLines.addAll(shifted)
+                }
             )
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -420,6 +470,190 @@ fun LyricsView(
                             .heightIn(min = 48.dp)
                             .testTag("lyrics_export_lrc_chip")
                     )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            pulseHaptics.tick()
+                            showShareQuoteDialog = true
+                        },
+                        label = { Text("Share Card") },
+                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = pillBg,
+                            labelColor = primaryAccent,
+                            iconColor = primaryAccent
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("lyrics_share_card_chip")
+                    )
+                    FilterChip(
+                        selected = searchOpen,
+                        onClick = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) {
+                                searchQuery = ""
+                                currentMatchCursor = 0
+                            }
+                        },
+                        label = { Text("Search") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = pillBg,
+                            labelColor = secondaryInk,
+                            iconColor = primaryAccent,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("lyrics_search_toggle")
+                    )
+                    FilterChip(
+                        selected = selectCopyMode,
+                        onClick = {
+                            selectCopyMode = !selectCopyMode
+                            if (!selectCopyMode) selectedIndices.clear()
+                        },
+                        label = { Text(if (selectCopyMode) "Selecting (${selectedIndices.size})" else "Select Copy") },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = pillBg,
+                            labelColor = secondaryInk,
+                            iconColor = primaryAccent,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("lyrics_select_copy_toggle")
+                    )
+                    // Inline Font Size Stepper
+                    val sizes = LyricsTextSize.entries
+                    val curSizeIdx = sizes.indexOf(lyricsTextSize).coerceAtLeast(0)
+                    val sizeShortLabel = when (lyricsTextSize) {
+                        LyricsTextSize.COMPACT -> "Compact"
+                        LyricsTextSize.STANDARD -> "Standard"
+                        LyricsTextSize.LARGE -> "Large"
+                        LyricsTextSize.EXTRA_LARGE -> "XL"
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = pillBg
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    if (curSizeIdx > 0) vm.setLyricsTextSize(sizes[curSizeIdx - 1])
+                                },
+                                enabled = curSizeIdx > 0,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("lyrics_font_dec")
+                            ) {
+                                Text("A−", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (curSizeIdx > 0) primaryAccent else secondaryInk.copy(alpha = 0.4f))
+                            }
+                            Text(
+                                text = sizeShortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryInk,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (curSizeIdx < sizes.lastIndex) vm.setLyricsTextSize(sizes[curSizeIdx + 1])
+                                },
+                                enabled = curSizeIdx < sizes.lastIndex,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("lyrics_font_inc")
+                            ) {
+                                Text("A+", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (curSizeIdx < sizes.lastIndex) primaryAccent else secondaryInk.copy(alpha = 0.4f))
+                            }
+                        }
+                    }
+                }
+
+                // Inline Search Bar with Prev / Next match navigation
+                AnimatedVisibility(visible = searchOpen) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                                currentMatchCursor = 0
+                                val firstMatch = findLyricMatchIndices(lrcLines.map { l -> l.text }, it).firstOrNull()
+                                if (firstMatch != null) {
+                                    autoScrollPaused = true
+                                    scope.launch { listState.animateScrollToItem(firstMatch) }
+                                }
+                            },
+                            placeholder = { Text("Search lyrics…") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            currentMatchCursor = 0
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear lyric search")
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("lyrics_search_input")
+                        )
+                        if (matchIndices.isNotEmpty()) {
+                            val clamped = currentMatchCursor.coerceIn(0, matchIndices.lastIndex)
+                            Text(
+                                text = "${clamped + 1}/${matchIndices.size}",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                color = secondaryInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = {
+                                    val prev = if (clamped > 0) clamped - 1 else matchIndices.lastIndex
+                                    currentMatchCursor = prev
+                                    autoScrollPaused = true
+                                    scope.launch { listState.animateScrollToItem(matchIndices[prev]) }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous lyric match", tint = primaryAccent)
+                            }
+                            IconButton(
+                                onClick = {
+                                    val next = if (clamped < matchIndices.lastIndex) clamped + 1 else 0
+                                    currentMatchCursor = next
+                                    autoScrollPaused = true
+                                    scope.launch { listState.animateScrollToItem(matchIndices[next]) }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next lyric match", tint = primaryAccent)
+                            }
+                        } else if (searchQuery.isNotBlank()) {
+                            Text(
+                                text = "0",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                color = secondaryInk.copy(alpha = 0.65f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                        }
+                    }
                 }
 
                 // Inline Sync Offset Nudger (coarse ±0.5s & fine ±0.1s) + Persistent Save
@@ -486,12 +720,27 @@ fun LyricsView(
                             contentType = { _, _ -> "lrc_line" }
                         ) { idx, line ->
                             val isActive = idx == activeIdx
+                            val isSelected = selectCopyMode && idx in selectedIndices
+                            val isMatch = searchOpen && idx in matchIndices
+                            val isFocusedMatch = isMatch && matchIndices.getOrNull(currentMatchCursor.coerceIn(0, (matchIndices.size - 1).coerceAtLeast(0))) == idx
                             val rowBg by animateColorAsState(
-                                targetValue = if (isActive) primaryAccent.copy(alpha = 0.16f) else Color.Transparent,
+                                targetValue = when {
+                                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                    isFocusedMatch -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)
+                                    isMatch -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
+                                    isActive -> primaryAccent.copy(alpha = 0.16f)
+                                    else -> Color.Transparent
+                                },
                                 label = "lyric_row_bg"
                             )
                             val rowTextColor by animateColorAsState(
-                                targetValue = if (isActive) primaryAccent else secondaryInk.copy(alpha = lyricsDimLevel.inactiveAlpha),
+                                targetValue = when {
+                                    isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    isFocusedMatch -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    isActive -> primaryAccent
+                                    isMatch -> secondaryInk
+                                    else -> secondaryInk.copy(alpha = lyricsDimLevel.inactiveAlpha)
+                                },
                                 label = "lyric_row_text"
                             )
                             val baseStyle = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
@@ -499,38 +748,92 @@ fun LyricsView(
                                 fontSize = (if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp).sp,
                                 lineHeight = ((if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp) * 1.32f).sp
                             )
-                            val blurMod = if (!isActive && activeIdx >= 0 && canApplySoftBlur) {
+                            val blurMod = if (!isActive && !isMatch && !selectCopyMode && activeIdx >= 0 && canApplySoftBlur) {
                                 Modifier.blur(2.dp)
                             } else {
                                 Modifier
                             }
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(rowBg)
-                                    .clickable(enabled = line.timeMs >= 0) {
-                                        val target = (line.timeMs - lrcOffsetMs).coerceAtLeast(0L)
-                                        autoScrollPaused = false
-                                        vm.player.seekTo(target)
+                                    .clickable(enabled = selectCopyMode || line.timeMs >= 0) {
+                                        if (selectCopyMode) {
+                                            pulseHaptics.tick()
+                                            if (idx in selectedIndices) selectedIndices.remove(idx)
+                                            else selectedIndices.add(idx)
+                                        } else {
+                                            val target = (line.timeMs - lrcOffsetMs).coerceAtLeast(0L)
+                                            autoScrollPaused = false
+                                            vm.player.seekTo(target)
+                                        }
                                     }
                                     .padding(vertical = 10.dp, horizontal = 16.dp),
-                                contentAlignment = boxAlign
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = line.text,
-                                    style = sizedStyle,
-                                    color = rowTextColor,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Normal,
-                                    textAlign = textAlign,
-                                    modifier = blurMod
-                                )
+                                if (selectCopyMode) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = if (isSelected) "Selected line" else "Tap to select line",
+                                        tint = if (isSelected) primaryAccent else secondaryInk.copy(alpha = 0.25f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = boxAlign
+                                ) {
+                                    Text(
+                                        text = line.text,
+                                        style = sizedStyle,
+                                        color = rowTextColor,
+                                        fontWeight = if (isActive || isFocusedMatch || isSelected) FontWeight.ExtraBold else FontWeight.Normal,
+                                        textAlign = textAlign,
+                                        modifier = blurMod
+                                    )
+                                }
                             }
                         }
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = autoScrollPaused && activeIdx >= 0,
+                        visible = selectCopyMode && selectedIndices.isNotEmpty(),
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val sorted = selectedIndices.sorted()
+                                val text = sorted.mapNotNull { lrcLines.getOrNull(it)?.text }
+                                    .filter { it.isNotBlank() }
+                                    .joinToString("\n")
+                                clipboard.setText(AnnotatedString(text))
+                                vm.snackbarMessage.value = "Copied ${sorted.size} lyric line(s)"
+                                selectedIndices.clear()
+                                selectCopyMode = false
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("lyrics_copy_selected_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Copy Selected (${selectedIndices.size})", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !selectCopyMode && autoScrollPaused && activeIdx >= 0,
                         enter = fadeIn(),
                         exit = fadeOut(),
                         modifier = Modifier
@@ -574,6 +877,140 @@ fun LyricsView(
                 slowSyncEnabled = false
                 showPasteDialog = false
                 tapSyncActive = true
+            }
+        )
+    }
+
+    if (showShareQuoteDialog && lrcLines.isNotEmpty()) {
+        val quoteSnippet = remember(lrcLines, activeIdx) {
+            val anchor = if (activeIdx >= 0) activeIdx else 0
+            val start = (anchor - 1).coerceAtLeast(0)
+            val end = (start + 3).coerceAtMost(lrcLines.size)
+            lrcLines.subList(start, end).map { it.text }.filter { it.isNotBlank() }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!sharingQuote) showShareQuoteDialog = false },
+            title = { Text("Share Lyric Card", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = when (shareCardTheme) {
+                            ShareCardTheme.DAYLIGHT -> Color(0xFFF3EFE6)
+                            ShareCardTheme.VINYL_WARM -> Color(0xFF28170D)
+                            ShareCardTheme.MIDNIGHT -> Color(0xFF13152A)
+                            ShareCardTheme.ACTIVE -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quoteSnippet.forEach { line ->
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (shareCardTheme == ShareCardTheme.DAYLIGHT) Color(0xFF1E1B18) else Color.White
+                                )
+                            }
+                            Text(
+                                text = "${currentTrack?.title ?: "Track"} · ${currentTrack?.artist ?: "Artist"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (shareCardTheme == ShareCardTheme.DAYLIGHT) Color(0xFF5D574F) else Color(0xFFD0D6E4)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ShareCardTheme.entries.forEach { option ->
+                            FilterChip(
+                                selected = shareCardTheme == option,
+                                onClick = {
+                                    pulseHaptics.tick()
+                                    vm.setShareCardTheme(option)
+                                },
+                                label = { Text(option.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("lyric_card_theme_${option.id}")
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !sharingQuote && quoteSnippet.isNotEmpty(),
+                    onClick = {
+                        sharingQuote = true
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val file = renderLyricQuoteCardPng(
+                                        ctx = ctx,
+                                        quoteLines = quoteSnippet,
+                                        title = currentTrack?.title.orEmpty(),
+                                        artist = currentTrack?.artist.orEmpty(),
+                                        theme = shareCardTheme,
+                                        accentArgb = accentArgb
+                                    )
+                                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+                                }
+                            }
+                            sharingQuote = false
+                            showShareQuoteDialog = false
+                            res.onSuccess { uri ->
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/png"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching {
+                                    ctx.startActivity(Intent.createChooser(share, "Share Lyric Card"))
+                                }.onFailure { err ->
+                                    ErrorDispatcher.post(
+                                        ErrorCategory.STORAGE,
+                                        "Unable to share lyric card",
+                                        err.message ?: "No compatible app found.",
+                                        err.stackTraceToString()
+                                    )
+                                    vm.snackbarMessage.value = "Unable to share lyric card"
+                                }
+                            }.onFailure { err ->
+                                ErrorDispatcher.post(
+                                    ErrorCategory.STORAGE,
+                                    "Unable to share lyric card",
+                                    err.message ?: "Could not render lyric card.",
+                                    err.stackTraceToString()
+                                )
+                                vm.snackbarMessage.value = "Unable to share lyric card"
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("lyric_card_share_confirm_button")
+                ) {
+                    Text(if (sharingQuote) "Preparing…" else "Share PNG", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showShareQuoteDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }

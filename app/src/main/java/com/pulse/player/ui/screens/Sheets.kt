@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -66,6 +67,7 @@ import com.pulse.player.playback.RingtoneHelper
 import com.pulse.player.playback.RingtoneResult
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.Artwork
+import com.pulse.player.ui.components.StarRatingRow
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -227,7 +229,60 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                     Text("${track.artist} · ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+            val trackNotes by vm.trackNotes.collectAsStateWithLifecycle()
+            val currentRating = trackRatings[track.id] ?: 0
+            val currentNote = trackNotes[track.id].orEmpty()
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (currentRating > 0) "Rating · $currentRating/5" else "Rate track",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium
+                )
+                StarRatingRow(
+                    rating = currentRating,
+                    onRate = { newRating -> vm.setTrackRating(track.id, newRating) },
+                    testTagPrefix = "track_menu_star"
+                )
+            }
+            if (currentNote.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            vm.trackNoteDialogTrack.value = track
+                            vm.closeTrackMenu()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .testTag("track_menu_note_preview"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = currentNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             data class TrackActionItem(
@@ -261,6 +316,13 @@ fun TrackMenuSheet(vm: MainViewModel, track: Track) {
                     if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
                 ) {
                     vm.toggleFavorite(track.id)
+                },
+                TrackActionItem(
+                    label = if (currentNote.isBlank()) "Add quick note" else "Edit quick note",
+                    icon = Icons.Rounded.EditNote,
+                    tag = "track_menu_quick_note"
+                ) {
+                    vm.trackNoteDialogTrack.value = track
                 },
                 TrackActionItem("Song details", Icons.Rounded.Info) {
                     vm.songDetailsTrack.value = track

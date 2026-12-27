@@ -17,5 +17,6 @@ sealed interface Screen {
     data object RecycleBin : Screen
     data object ErrorLog : Screen
     data object ListeningHistory : Screen
+    data object GenresAndMetadata : Screen
     data class Detail(val kind: String, val key: String) : Screen // album / artist / folder / playlist / system
 }

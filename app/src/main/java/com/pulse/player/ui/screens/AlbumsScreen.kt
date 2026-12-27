@@ -27,14 +27,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +47,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +66,9 @@ import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.LocalAlbumGridColumns
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.computeAlbumStatsMap
+import com.pulse.player.ui.util.formatTotalDurationCompact
+import com.pulse.player.ui.util.sortWithPinnedPaths
 import com.pulse.player.ui.viewmodel.MainViewModel
 
 @Immutable
@@ -68,8 +77,26 @@ data class AlbumItem(val name: String, val artist: String, val artUri: String?, 
 @Composable
 fun AlbumsScreen(vm: MainViewModel) {
     val albums by vm.albums.collectAsStateWithLifecycle()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+    val pinnedAlbums by vm.pinnedAlbums.collectAsStateWithLifecycle()
     val preferredCols = LocalAlbumGridColumns.current
     val bottomPad = LocalBottomOverlayPadding.current
+    var filterQuery by rememberSaveable { mutableStateOf("") }
+
+    val statsMap = remember(allTracks, trackRatings) {
+        computeAlbumStatsMap(allTracks, trackRatings)
+    }
+
+    val displayedAlbums = remember(albums, filterQuery, pinnedAlbums) {
+        val q = filterQuery.trim().lowercase()
+        val filtered = if (q.isEmpty()) albums else {
+            albums.filter {
+                it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
+            }
+        }
+        sortWithPinnedPaths(filtered, pinnedAlbums) { it.name.trim().lowercase() }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -90,12 +117,34 @@ fun AlbumsScreen(vm: MainViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${albums.size} Albums",
+                    text = if (filterQuery.isBlank()) "${albums.size} Albums" else "${displayedAlbums.size} of ${albums.size} Albums",
                     style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text("Filter albums or artists…") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (filterQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { filterQuery = "" },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear album filter")
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .testTag("albums_filter_input")
+            )
             UnifiedFilterBar(vm = vm, isTrackTab = false)
         }
 
@@ -117,7 +166,7 @@ fun AlbumsScreen(vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (albums.isEmpty()) {
+                if (displayedAlbums.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                         Column(
                             Modifier
@@ -138,7 +187,7 @@ fun AlbumsScreen(vm: MainViewModel) {
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Adjust your active filters or scan your library from For You.",
+                                "Adjust your filter or scan your library from For You.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -146,13 +195,30 @@ fun AlbumsScreen(vm: MainViewModel) {
                         }
                     }
                 } else {
-                    items(albums, key = { it.name.lowercase() }, contentType = { "album" }) { album ->
+                    items(displayedAlbums, key = { it.name.lowercase() }, contentType = { "album" }) { album ->
                         var menuOpen by remember(album.name) { mutableStateOf(false) }
+                        val albumKey = album.name.trim().lowercase()
+                        val isPinned = albumKey in pinnedAlbums
+                        val stats = statsMap[albumKey]
+                        val metaLine = remember(album.count, stats) {
+                            val parts = buildList {
+                                if (stats != null && stats.latestYear in 1900..2100) add(stats.latestYear.toString())
+                                else add("${album.count} ${if (album.count == 1) "song" else "songs"}")
+                                if (stats != null && stats.totalDurationMs > 0L) {
+                                    add(formatTotalDurationCompact(stats.totalDurationMs))
+                                }
+                            }
+                            parts.joinToString(" · ")
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            border = BorderStroke(
+                                width = if (isPinned) 1.5.dp else 1.dp,
+                                color = if (isPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .pressScale()
@@ -163,7 +229,7 @@ fun AlbumsScreen(vm: MainViewModel) {
                                 modifier = Modifier.background(
                                     Brush.verticalGradient(
                                         listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = if (isPinned) 0.1f else 0.05f),
                                             Color.Transparent
                                         )
                                     )
@@ -185,6 +251,34 @@ fun AlbumsScreen(vm: MainViewModel) {
                                             radius = 14.dp,
                                             px = 384
                                         )
+                                        if (isPinned) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.PushPin,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Pinned",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Surface(
                                             shape = CircleShape,
                                             color = Color.Black.copy(alpha = 0.62f),
@@ -202,69 +296,110 @@ fun AlbumsScreen(vm: MainViewModel) {
                                         }
                                     }
                                     Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = album.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = album.artist,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = metaLine,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                text = album.name,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = album.artist,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    Box {
                                         IconButton(
-                                            onClick = { menuOpen = true },
+                                            onClick = { vm.playAlbum(album.name, shuffle = false) },
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .testTag("album_menu_${album.name}")
+                                                .testTag("album_play_${album.name}")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.MoreVert,
-                                                contentDescription = "Album options for ${album.name}",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "Play ${album.name}",
+                                                tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
-                                        DropdownMenu(
-                                            expanded = menuOpen,
-                                            onDismissRequest = { menuOpen = false }
+                                        IconButton(
+                                            onClick = { vm.togglePinnedAlbum(album.name) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("album_pin_${album.name}")
                                         ) {
-                                            DropdownMenuItem(
-                                                text = { Text("Play Album") },
-                                                leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
-                                                onClick = {
-                                                    menuOpen = false
-                                                    vm.playAlbum(album.name, shuffle = false)
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Shuffle Album") },
-                                                leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
-                                                onClick = {
-                                                    menuOpen = false
-                                                    vm.playAlbum(album.name, shuffle = true)
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Queue Next") },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
-                                                onClick = {
-                                                    menuOpen = false
-                                                    vm.queueAlbumNext(album.name)
-                                                }
+                                            Icon(
+                                                imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                                contentDescription = if (isPinned) "Unpin ${album.name}" else "Pin ${album.name}",
+                                                tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
+                                        Box {
+                                            IconButton(
+                                                onClick = { menuOpen = true },
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("album_menu_${album.name}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.MoreVert,
+                                                    contentDescription = "Album options for ${album.name}",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = menuOpen,
+                                                onDismissRequest = { menuOpen = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Play Album") },
+                                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        vm.playAlbum(album.name, shuffle = false)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Shuffle Album") },
+                                                    leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        vm.playAlbum(album.name, shuffle = true)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Queue Next") },
+                                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        vm.queueAlbumNext(album.name)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(if (isPinned) "Unpin Album" else "Pin Album") },
+                                                    leadingIcon = {
+                                                        Icon(if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null)
+                                                    },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        vm.togglePinnedAlbum(album.name)
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }

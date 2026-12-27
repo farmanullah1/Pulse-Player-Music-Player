@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -211,9 +212,34 @@ fun ErrorLogScreen(vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SummaryStatChip("Open", unresolvedCount, if (unresolvedCount > 0) tokens.error else tokens.success, Modifier.weight(1f))
-                SummaryStatChip("Fatal/Err", criticalCount, if (criticalCount > 0) tokens.error else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                SummaryStatChip("Repeat", recurringCount, if (recurringCount > 0) tokens.warning else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                SummaryStatChip(
+                    label = "Open",
+                    value = unresolvedCount,
+                    accent = if (unresolvedCount > 0) tokens.error else tokens.success,
+                    selected = hideClosed,
+                    modifier = Modifier.weight(1f).testTag("error_log_stat_open"),
+                    onClick = { vm.errorLogHideClosed.value = !hideClosed }
+                )
+                SummaryStatChip(
+                    label = "Fatal/Err",
+                    value = criticalCount,
+                    accent = if (criticalCount > 0) tokens.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    selected = selectedSeverity == ErrorSeverity.ERROR || selectedSeverity == ErrorSeverity.FATAL,
+                    modifier = Modifier.weight(1f).testTag("error_log_stat_critical"),
+                    onClick = {
+                        vm.errorLogSeverityFilter.value = if (selectedSeverity == ErrorSeverity.ERROR || selectedSeverity == ErrorSeverity.FATAL) null else ErrorSeverity.ERROR
+                    }
+                )
+                SummaryStatChip(
+                    label = "Repeat",
+                    value = recurringCount,
+                    accent = if (recurringCount > 0) tokens.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                    selected = selectedStatus == ErrorStatus.RECURRING,
+                    modifier = Modifier.weight(1f).testTag("error_log_stat_repeat"),
+                    onClick = {
+                        vm.errorLogStatusFilter.value = if (selectedStatus == ErrorStatus.RECURRING) null else ErrorStatus.RECURRING
+                    }
+                )
                 Surface(
                     color = tokens.success.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(10.dp)
@@ -286,13 +312,25 @@ fun ErrorLogScreen(vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (hasActiveFilter) {
+                    AssistChip(
+                        onClick = { vm.resetErrorLogFilters() },
+                        leadingIcon = { Icon(Icons.Rounded.Clear, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Reset") },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("error_log_inline_reset_chip")
+                    )
+                }
                 FilterChip(
                     selected = hideClosed,
                     onClick = { vm.errorLogHideClosed.value = !hideClosed },
                     leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Hide Closed") },
                     colors = chipColors,
-                    modifier = Modifier.testTag("error_log_hide_closed_chip")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("error_log_hide_closed_chip")
                 )
                 ErrorSeverity.entries.forEach { sev ->
                     val count = allEntries.count { it.severity == sev }
@@ -302,7 +340,9 @@ fun ErrorLogScreen(vm: MainViewModel) {
                         onClick = { vm.errorLogSeverityFilter.value = if (isSelected) null else sev },
                         label = { Text("${sev.label} ($count)") },
                         colors = chipColors,
-                        modifier = Modifier.testTag("error_log_sev_${sev.name.lowercase()}")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("error_log_sev_${sev.name.lowercase()}")
                     )
                 }
             }
@@ -325,7 +365,9 @@ fun ErrorLogScreen(vm: MainViewModel) {
                             onClick = { vm.errorLogCauseFilter.value = if (isSelected) null else cause },
                             label = { Text("Cause: ${cause.label} ($count)") },
                             colors = chipColors,
-                            modifier = Modifier.testTag("error_log_cause_${cause.name.lowercase()}")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("error_log_cause_${cause.name.lowercase()}")
                         )
                     }
                 }
@@ -338,7 +380,9 @@ fun ErrorLogScreen(vm: MainViewModel) {
                             onClick = { vm.errorLogStatusFilter.value = if (isSelected) null else status },
                             label = { Text("${status.label} ($count)") },
                             colors = chipColors,
-                            modifier = Modifier.testTag("error_log_status_${status.name.lowercase()}")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("error_log_status_${status.name.lowercase()}")
                         )
                     }
                 }
@@ -506,16 +550,21 @@ private fun SummaryStatChip(
     label: String,
     value: Int,
     accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        onClick = onClick,
+        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+        border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.55f)) else null,
         shape = RoundedCornerShape(10.dp),
-        modifier = modifier
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = value.toString(),

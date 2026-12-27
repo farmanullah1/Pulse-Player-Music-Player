@@ -66,7 +66,8 @@ internal fun ButtonsTab(
     onSelect: (String) -> Unit,
     onUpdateOrder: (List<String>) -> Unit,
     recommendation: String?,
-    onRecommend: (goal: String, presetId: String) -> Unit
+    onRecommend: (goal: String, presetId: String) -> Unit,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -75,6 +76,11 @@ internal fun ButtonsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalBottomOverlayPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (headerContent != null) {
+            item(key = "buttons_tab_header") {
+                headerContent()
+            }
+        }
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
@@ -98,10 +104,10 @@ internal fun ButtonsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(selected = currentId == "minimal", onClick = { onRecommend("Minimal", "minimal") }, label = { Text("Minimal") })
-                        FilterChip(selected = currentId == "thumb_zone", onClick = { onRecommend("One-Handed", "thumb_zone") }, label = { Text("One-Handed") })
-                        FilterChip(selected = currentId == "queue_inline", onClick = { onRecommend("Queue", "queue_inline") }, label = { Text("Queue") })
-                        FilterChip(selected = currentId == "expanded", onClick = { onRecommend("Accessible", "expanded") }, label = { Text("Accessible") })
+                        FilterChip(selected = currentId == "minimal", onClick = { onRecommend("Minimal", "minimal") }, label = { Text("Minimal") }, modifier = Modifier.heightIn(min = 48.dp))
+                        FilterChip(selected = currentId == "thumb_zone", onClick = { onRecommend("One-Handed", "thumb_zone") }, label = { Text("One-Handed") }, modifier = Modifier.heightIn(min = 48.dp))
+                        FilterChip(selected = currentId == "queue_inline", onClick = { onRecommend("Queue", "queue_inline") }, label = { Text("Queue") }, modifier = Modifier.heightIn(min = 48.dp))
+                        FilterChip(selected = currentId == "expanded", onClick = { onRecommend("Accessible", "expanded") }, label = { Text("Accessible") }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                     if (recommendation != null) {
                         Spacer(Modifier.height(8.dp))

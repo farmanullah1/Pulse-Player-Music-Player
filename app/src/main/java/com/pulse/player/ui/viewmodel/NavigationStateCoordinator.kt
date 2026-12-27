@@ -60,6 +60,7 @@ class NavigationStateCoordinator(
         playerLayoutPickerOpen.value = false
         outputRouteSheetOpen.value = false
         smartPlaylistBuilderTarget.value = null
+        trackNoteDialogTrack.value = null
     }
 
     private fun screenBreadcrumbLabel(s: Screen): String = when (s) {
@@ -79,6 +80,7 @@ class NavigationStateCoordinator(
         Screen.RecycleBin -> "Recycle Bin"
         Screen.ErrorLog -> "Error Log"
         Screen.ListeningHistory -> "Listening History"
+        Screen.GenresAndMetadata -> "Genres & Metadata"
         is Screen.Detail -> "Detail (${s.kind})"
     }
 
@@ -192,6 +194,7 @@ class NavigationStateCoordinator(
     val createPlaylistOpen = MutableStateFlow(false)
     val batchAddToPlaylistOpen = MutableStateFlow<List<String>?>(null)
     val outputRouteSheetOpen = MutableStateFlow(false)
+    val trackNoteDialogTrack = MutableStateFlow<Track?>(null)
 
     fun openDiagnostics() {
         diagnosticsOpen.value = true

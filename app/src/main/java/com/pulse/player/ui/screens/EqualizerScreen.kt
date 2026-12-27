@@ -3,6 +3,8 @@ package com.pulse.player.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -89,6 +91,9 @@ fun EqualizerScreen(vm: MainViewModel) {
             }
         }
     }
+    var abSlot by remember { mutableStateOf("A") }
+    var snapshotA by remember(bandCount) { mutableStateOf(List(bandCount) { AudioFx.bandLevel(it).toFloat() }) }
+    var snapshotB by remember(bandCount) { mutableStateOf(List(bandCount) { 0f }) }
 
     LaunchedEffect(activeProfileId, selectedPreset, fxStatus.sessionId, fxStatus.tenBandSupported) {
         val current = AudioFx.currentBandLevels()
@@ -268,7 +273,8 @@ fun EqualizerScreen(vm: MainViewModel) {
                                         selected = isSelected,
                                         borderColor = MaterialTheme.colorScheme.outlineVariant,
                                         selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                    )
+                                    ),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
@@ -284,22 +290,42 @@ fun EqualizerScreen(vm: MainViewModel) {
                         bandLevels = bandLevels.toList(),
                         minLevel = minLevel,
                         maxLevel = maxLevel,
+                        abSlot = abSlot,
+                        onSelectAbSlot = { nextSlot ->
+                            if (nextSlot == abSlot) return@EqBandsCard
+                            if (abSlot == "A") snapshotA = bandLevels.toList() else snapshotB = bandLevels.toList()
+                            val target = if (nextSlot == "A") snapshotA else snapshotB
+                            for (b in 0 until minOf(bandCount, target.size)) {
+                                bandLevels[b] = target[b]
+                                AudioFx.setBand(b, target[b].toInt())
+                            }
+                            abSlot = nextSlot
+                        },
+                        onCopyAToB = {
+                            if (abSlot == "A") {
+                                snapshotA = bandLevels.toList()
+                                snapshotB = bandLevels.toList()
+                            } else {
+                                snapshotB = snapshotA
+                                for (b in 0 until minOf(bandCount, snapshotB.size)) {
+                                    bandLevels[b] = snapshotB[b]
+                                    AudioFx.setBand(b, snapshotB[b].toInt())
+                                }
+                            }
+                        },
+                        onResetFlat = {
+                            for (b in 0 until bandCount) {
+                                bandLevels[b] = 0f
+                                AudioFx.setBand(b, 0)
+                            }
+                            if (abSlot == "A") snapshotA = bandLevels.toList() else snapshotB = bandLevels.toList()
+                            selectedPreset = "Flat"
+                        },
                         onBandChange = { bandIndex, nextVal ->
                             if (bandIndex < bandLevels.size) bandLevels[bandIndex] = nextVal
                             AudioFx.setBand(bandIndex, nextVal.toInt())
+                            if (abSlot == "A") snapshotA = bandLevels.toList() else snapshotB = bandLevels.toList()
                         }
-                    )
-                }
-            }
-
-            if (AudioFx.bassSupported || AudioFx.virtSupported) {
-                item {
-                    BassAndVirtualizerCard(
-                        enabled = enabled,
-                        bassVal = bassVal,
-                        virtVal = virtVal,
-                        onBassChange = { bassVal = it; AudioFx.setBass(it.toInt()) },
-                        onVirtChange = { virtVal = it; AudioFx.setVirtualizer(it.toInt()) }
                     )
                 }
             }
@@ -327,7 +353,8 @@ fun EqualizerScreen(vm: MainViewModel) {
                                         selected = isSelected,
                                         borderColor = MaterialTheme.colorScheme.outlineVariant,
                                         selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                    )
+                                    ),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
@@ -335,16 +362,59 @@ fun EqualizerScreen(vm: MainViewModel) {
                 }
             }
 
-            item(key = "output_stage_controls") {
-                OutputStageCard(
-                    fxStatus = fxStatus,
-                    limiterEnabled = limiterEnabled,
-                    monoMode = monoMode,
-                    channelBalance = channelBalance,
-                    onLimiterChange = vm::setEqLimiterEnabled,
-                    onMonoChange = vm::setEqMonoMode,
-                    onBalanceChange = vm::setEqChannelBalance
-                )
+            item(key = "output_stage_and_bass_controls") {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val showBass = AudioFx.bassSupported || AudioFx.virtSupported
+                    if (maxWidth >= 700.dp && showBass) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                BassAndVirtualizerCard(
+                                    enabled = enabled,
+                                    bassVal = bassVal,
+                                    virtVal = virtVal,
+                                    onBassChange = { bassVal = it; AudioFx.setBass(it.toInt()) },
+                                    onVirtChange = { virtVal = it; AudioFx.setVirtualizer(it.toInt()) }
+                                )
+                            }
+                            Box(Modifier.weight(1f)) {
+                                OutputStageCard(
+                                    fxStatus = fxStatus,
+                                    limiterEnabled = limiterEnabled,
+                                    monoMode = monoMode,
+                                    channelBalance = channelBalance,
+                                    onLimiterChange = vm::setEqLimiterEnabled,
+                                    onMonoChange = vm::setEqMonoMode,
+                                    onBalanceChange = vm::setEqChannelBalance
+                                )
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (showBass) {
+                                BassAndVirtualizerCard(
+                                    enabled = enabled,
+                                    bassVal = bassVal,
+                                    virtVal = virtVal,
+                                    onBassChange = { bassVal = it; AudioFx.setBass(it.toInt()) },
+                                    onVirtChange = { virtVal = it; AudioFx.setVirtualizer(it.toInt()) }
+                                )
+                            }
+                            OutputStageCard(
+                                fxStatus = fxStatus,
+                                limiterEnabled = limiterEnabled,
+                                monoMode = monoMode,
+                                channelBalance = channelBalance,
+                                onLimiterChange = vm::setEqLimiterEnabled,
+                                onMonoChange = vm::setEqMonoMode,
+                                onBalanceChange = vm::setEqChannelBalance
+                            )
+                        }
+                    }
+                }
             }
 
             item {

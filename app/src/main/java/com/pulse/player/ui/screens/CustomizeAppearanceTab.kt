@@ -500,6 +500,8 @@ internal fun HomeAndLibraryTab(
             }
             CustomizeMotionAndVisualizerBlock(vm)
             CustomizeMiniPlayerAndNavCard(vm)
+            CustomizeFrostedGlassCard(vm)
+            CustomizeHomeWidgetCard(vm)
         }
     }
 }

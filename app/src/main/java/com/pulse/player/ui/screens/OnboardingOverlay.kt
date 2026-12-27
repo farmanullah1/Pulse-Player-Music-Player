@@ -12,7 +12,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +72,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -81,6 +79,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.R
 import com.pulse.player.data.scan.audioPermission
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.ui.components.AsyncDrawableBanner
+import com.pulse.player.ui.components.glassBorderBrush
+import com.pulse.player.ui.components.glassTopSheen
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -444,16 +445,19 @@ fun OnboardingOverlay(vm: MainViewModel) {
 
 @Composable
 private fun OnboardingHeroArtwork(modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = remember { RoundedCornerShape(22.dp) }
+    val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), shape)
+            .glassTopSheen(strength = 0.7f)
+            .border(1.dp, glassBorderBrush(accent = primary, accentWeight = 0.38f), shape)
     ) {
-        Image(
-            painter = painterResource(R.drawable.img_onboarding_hero_1797418239589),
+        AsyncDrawableBanner(
+            resId = R.drawable.img_onboarding_hero_1797418239589,
             contentDescription = "Pulse Music Player acoustic studio artwork",
             contentScale = ContentScale.Crop,
+            targetPx = 768,
             modifier = Modifier.fillMaxSize()
         )
         Box(

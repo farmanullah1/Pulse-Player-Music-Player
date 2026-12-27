@@ -23,11 +23,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +62,9 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.isSuggestedNoisyFolder
 import com.pulse.player.ui.viewmodel.MainViewModel
 import java.util.Locale
-
-private val NOISY_FOLDER_HINTS = listOf("whatsapp", "record", "ringtone", "alarm", "notification", "voice", "call")
 
 @Composable
 fun ExcludedFoldersScreen(vm: MainViewModel) {
@@ -72,6 +76,12 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var showExcludePicker by remember { mutableStateOf(false) }
+    var excludedQuery by rememberSaveable { mutableStateOf("") }
+    var pickerQuery by remember { mutableStateOf("") }
+    val filteredExcluded = remember(sorted, excludedQuery) {
+        val q = excludedQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) sorted else sorted.filter { it.lowercase(Locale.US).contains(q) }
+    }
 
     BackHandler { vm.back() }
 
@@ -263,10 +273,39 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                     }
                 }
 
+                if (sorted.size > 5) {
+                    item(key = "excluded_filter_input") {
+                        OutlinedTextField(
+                            value = excludedQuery,
+                            onValueChange = { excludedQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("excluded_filter_input"),
+                            placeholder = { Text("Filter excluded folders") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            trailingIcon = {
+                                if (excludedQuery.isNotEmpty()) {
+                                    IconButton(onClick = { excludedQuery = "" }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Rounded.Close, "Clear excluded folder filter")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        )
+                    }
+                }
+
                 if (sorted.isNotEmpty()) {
                     item(key = "excluded_section_label") {
                         Text(
-                            text = "Hidden Folders (${sorted.size})",
+                            text = if (excludedQuery.isNotBlank()) "Hidden Folders (${filteredExcluded.size} of ${sorted.size})" else "Hidden Folders (${sorted.size})",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -275,7 +314,7 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                     }
                 }
 
-                items(sorted, key = { it }) { folderPath ->
+                items(filteredExcluded, key = { it }) { folderPath ->
                     val hiddenFavCount = hiddenFavorites.count {
                         isFolderExcluded(it.folderPath, folderPath)
                     }
@@ -386,13 +425,24 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
             activeFolders
                 .filterNot { f -> sorted.any { ex -> f.path.equals(ex, ignoreCase = true) } }
                 .sortedWith(
-                    compareByDescending<FolderItem> { item ->
-                        NOISY_FOLDER_HINTS.any { hint -> item.path.contains(hint, ignoreCase = true) }
-                    }.thenBy { it.name.lowercase(Locale.US) }
+                    compareByDescending<FolderItem> { item -> isSuggestedNoisyFolder(item.path) }
+                        .thenBy { it.name.lowercase(Locale.US) }
                 )
         }
+        val suggestedCandidates = remember(candidates) {
+            candidates.filter { isSuggestedNoisyFolder(it.path) }
+        }
+        val visibleCandidates = remember(candidates, pickerQuery) {
+            val q = pickerQuery.trim().lowercase(Locale.US)
+            if (q.isEmpty()) candidates else candidates.filter {
+                it.name.lowercase(Locale.US).contains(q) || it.path.lowercase(Locale.US).contains(q)
+            }
+        }
         AlertDialog(
-            onDismissRequest = { showExcludePicker = false },
+            onDismissRequest = {
+                pickerQuery = ""
+                showExcludePicker = false
+            },
             title = { Text("Exclude a Folder") },
             text = {
                 if (candidates.isEmpty()) {
@@ -402,24 +452,60 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(candidates, key = { it.path }) { folder ->
-                            val isSuggested = NOISY_FOLDER_HINTS.any { folder.path.contains(it, ignoreCase = true) }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = pickerQuery,
+                            onValueChange = { pickerQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("exclude_picker_filter_input"),
+                            placeholder = { Text("Search folders") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = {
+                                if (pickerQuery.isNotEmpty()) {
+                                    IconButton(onClick = { pickerQuery = "" }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Rounded.Close, "Clear folder search")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        if (suggestedCandidates.size > 1 && pickerQuery.isBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    vm.excludeFolders(suggestedCandidates.map { it.path })
+                                    pickerQuery = ""
+                                    showExcludePicker = false
+                                },
+                                shape = CircleShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        vm.excludeFolder(folder.path)
-                                        showExcludePicker = false
-                                    }
+                                    .testTag("exclude_all_suggested_button")
                             ) {
+                                Text("Exclude All Suggested (${suggestedCandidates.size})", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(visibleCandidates, key = { it.path }) { folder ->
+                                val isSuggested = isSuggestedNoisyFolder(folder.path)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            vm.excludeFolder(folder.path)
+                                            pickerQuery = ""
+                                            showExcludePicker = false
+                                        }
+                                ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -471,11 +557,15 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                             }
                         }
                     }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { showExcludePicker = false },
+                    onClick = {
+                        pickerQuery = ""
+                        showExcludePicker = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Close")

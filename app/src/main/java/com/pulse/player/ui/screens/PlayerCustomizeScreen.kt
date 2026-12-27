@@ -57,6 +57,8 @@ import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
+import com.pulse.player.data.settings.GlassBorderStyle
+import com.pulse.player.data.settings.HapticStrength
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -66,6 +68,8 @@ import com.pulse.player.data.settings.MiniPlayerProgressPos
 import com.pulse.player.data.settings.MiniPlayerStyle
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.data.settings.VisualizerStyle
+import com.pulse.player.data.settings.WidgetLayoutStyle
+import com.pulse.player.data.settings.WidgetOpacityPreset
 import com.pulse.player.ui.components.CustomizePreviewTarget
 import com.pulse.player.ui.components.LiveCustomizePreviewCard
 import com.pulse.player.ui.components.PulseTopBar
@@ -80,7 +84,10 @@ private data class StudioPresetBundle(
     val playerThemeId: String,
     val buttonPresetId: String,
     val fontStyle: FontStylePreset,
-    val cornerRadiusDp: Int
+    val cornerRadiusDp: Int,
+    val colorSource: ColorSource = ColorSource.PULSE_PALETTE,
+    val wallpaperPath: String? = null,
+    val glassBorderStyle: com.pulse.player.data.settings.GlassBorderStyle? = null
 )
 
 private val studioPresetBundles = listOf(
@@ -127,6 +134,20 @@ private val studioPresetBundles = listOf(
         buttonPresetId = "split",
         fontStyle = FontStylePreset.EDITORIAL,
         cornerRadiusDp = 18
+    ),
+    StudioPresetBundle(
+        id = "frosted_glass",
+        label = "Frosted Glass",
+        themeMode = ThemeMode.DARK,
+        skinId = "frosted_glass",
+        layout = PlayerLayoutMode.FROSTED_GLASS,
+        playerThemeId = "frosted_glass",
+        buttonPresetId = "centered",
+        fontStyle = FontStylePreset.MODERN,
+        cornerRadiusDp = 22,
+        colorSource = ColorSource.ARTWORK_DRIVEN,
+        wallpaperPath = "preset:dynamic_blur",
+        glassBorderStyle = com.pulse.player.data.settings.GlassBorderStyle.LUMINOUS
     )
 )
 
@@ -269,7 +290,9 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                     onClick = {
                         vm.setThemeMode(bundle.themeMode)
                         vm.setSkin(bundle.skinId)
-                        vm.setColorSource(ColorSource.PULSE_PALETTE)
+                        vm.setColorSource(bundle.colorSource)
+                        vm.setWallpaper(bundle.wallpaperPath)
+                        bundle.glassBorderStyle?.let { vm.setGlassBorderStyle(it) }
                         vm.setPlayerLayout(bundle.layout)
                         vm.applyPlayerTheme(bundle.playerThemeId)
                         vm.setButtonPreset(bundle.buttonPresetId)
@@ -372,7 +395,12 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             onSetSeedColor = vm::setSeedColor,
                             onSetCornerRadius = vm::setCornerRadius,
                             onSetFontStyle = vm::setFontStyle,
-                            headerContent = { SavedStudioPresetsCard(vm) }
+                            headerContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SavedStudioPresetsCard(vm)
+                                    CustomizeGlassAndGrainCard(vm)
+                                }
+                            }
                         )
                     } else {
                         ThemesTab(
@@ -418,7 +446,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             onRecommend = { goal, presetId ->
                                 vm.setButtonPreset(presetId)
                                 recommendationNotice = "Applied '$goal' button preset."
-                            }
+                            },
+                            headerContent = { CustomizeHapticsAndSeekCard(vm) }
                         )
                     } else {
                         ElementsTab(
@@ -453,6 +482,8 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                                 vm.setSeedColor(0)
                                 vm.setCornerRadius(16)
                                 vm.setFontStyle(FontStylePreset.MODERN)
+                                vm.setGlassBorderStyle(GlassBorderStyle.SUBTLE)
+                                vm.setFilmGrainEnabled(true)
                                 vm.applyPlayerTheme("atmospheric_queue")
                             }
                             1 -> {
@@ -476,6 +507,9 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                                 vm.setButtonPreset("centered")
                                 vm.setCustomButtonOrder(listOf("Shuffle", "Previous", "Play/Pause", "Next", "Repeat", "Favorite", "Queue", "More"))
                                 vm.clearHiddenPlayerElements()
+                                vm.setHapticStrength(HapticStrength.LIGHT)
+                                vm.setSeekStepSeconds(10)
+                                vm.setDoubleTapSeekEnabled(true)
                             }
                             else -> {
                                 vm.resetForYouLayout()
@@ -489,6 +523,10 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                                 vm.setMiniPlayerExtraAction(MiniPlayerExtraAction.AUTO)
                                 vm.setMiniPlayerArtworkSpin(true)
                                 vm.setBottomNavLabelMode(BottomNavLabelMode.ALWAYS)
+                                vm.setWidgetOpacityPreset(WidgetOpacityPreset.SOLID)
+                                vm.setWidgetLayoutStyle(WidgetLayoutStyle.STANDARD)
+                                vm.setWidgetShowProgress(true)
+                                vm.setWidgetShowFavorite(true)
                             }
                         }
                         showResetDialog = false
@@ -539,6 +577,15 @@ fun PlayerCustomizeScreen(vm: MainViewModel) {
                             vm.setMiniPlayerExtraAction(MiniPlayerExtraAction.AUTO)
                             vm.setMiniPlayerArtworkSpin(true)
                             vm.setBottomNavLabelMode(BottomNavLabelMode.ALWAYS)
+                            vm.setGlassBorderStyle(GlassBorderStyle.SUBTLE)
+                            vm.setFilmGrainEnabled(true)
+                            vm.setWidgetOpacityPreset(WidgetOpacityPreset.SOLID)
+                            vm.setWidgetLayoutStyle(WidgetLayoutStyle.STANDARD)
+                            vm.setWidgetShowProgress(true)
+                            vm.setWidgetShowFavorite(true)
+                            vm.setHapticStrength(HapticStrength.LIGHT)
+                            vm.setSeekStepSeconds(10)
+                            vm.setDoubleTapSeekEnabled(true)
                             showResetDialog = false
                         }
                     ) { Text("Reset All", color = MaterialTheme.colorScheme.error) }

@@ -13,6 +13,7 @@ import com.pulse.player.ui.components.PlayerLayoutBottomSheet
 import com.pulse.player.ui.components.SimilarTracksDialog
 import com.pulse.player.ui.components.SortFilterBottomSheet
 import com.pulse.player.ui.components.TagEditorSheet
+import com.pulse.player.ui.components.TrackNoteDialog
 import com.pulse.player.ui.components.WhyThisTrackDialog
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -33,6 +34,8 @@ internal fun AppShellOverlays(vm: MainViewModel) {
     val createPlaylistOpen by vm.createPlaylistOpen.collectAsStateWithLifecycle()
     val importPreview by vm.importPreview.collectAsStateWithLifecycle()
     val songDetailsTrack by vm.songDetailsTrack.collectAsStateWithLifecycle()
+    val trackNoteDialogTrack by vm.trackNoteDialogTrack.collectAsStateWithLifecycle()
+    val trackNotes by vm.trackNotes.collectAsStateWithLifecycle()
     val tagEditorTrack by vm.tagEditorTrack.collectAsStateWithLifecycle()
     val batchTagTracks by vm.batchTagTracksOpen.collectAsStateWithLifecycle()
     val playerLayoutPickerOpen by vm.playerLayoutPickerOpen.collectAsStateWithLifecycle()
@@ -73,6 +76,14 @@ internal fun AppShellOverlays(vm: MainViewModel) {
     }
     songDetailsTrack?.let { track ->
         SongDetailsDialog(track) { vm.songDetailsTrack.value = null }
+    }
+    trackNoteDialogTrack?.let { track ->
+        TrackNoteDialog(
+            trackTitle = track.title,
+            initialNote = trackNotes[track.id].orEmpty(),
+            onSave = { note -> vm.setTrackNote(track.id, note) },
+            onDismiss = { vm.trackNoteDialogTrack.value = null }
+        )
     }
     tagEditorTrack?.let { track ->
         TagEditorSheet(

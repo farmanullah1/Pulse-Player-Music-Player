@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import com.pulse.player.ui.util.smartShuffleTracks
 import kotlin.random.Random
 
 @OptIn(UnstableApi::class)
@@ -53,6 +54,13 @@ internal class PlayerQueueCoordinator(
 
     private val _queue = MutableStateFlow<List<Track>>(emptyList())
     val queue = _queue.asStateFlow()
+
+    private val _smartShuffleEnabled = MutableStateFlow(true)
+    val smartShuffleEnabled = _smartShuffleEnabled.asStateFlow()
+
+    fun setSmartShuffleEnabled(enabled: Boolean) {
+        _smartShuffleEnabled.value = enabled
+    }
 
     val isShuffleEnabled: Boolean
         get() = queueModel.shuffleEnabled
@@ -245,7 +253,14 @@ internal class PlayerQueueCoordinator(
                 val startId = ids.getOrNull(startIdx) ?: ids.firstOrNull()
                 val model = QueueModel(ids, startId)
                 if (shuffle) {
-                    model.enableShuffle(Random.nextLong())
+                    val seed = Random.nextLong()
+                    if (_smartShuffleEnabled.value) {
+                        val orderedTracks = ids.mapNotNull { trackMap[it] }
+                        val smartIds = smartShuffleTracks(orderedTracks, anchorId = startId, seed = seed).map { it.id }
+                        model.enableShuffleFrom(smartIds, seed, startId)
+                    } else {
+                        model.enableShuffle(seed)
+                    }
                 }
                 val activeIds = model.active
                 val items = activeIds.mapNotNull { builtMap[it] }
@@ -331,7 +346,18 @@ internal class PlayerQueueCoordinator(
         if (queueModel.shuffleEnabled) {
             queueModel.disableShuffle()
         } else {
-            queueModel.enableShuffle(Random.nextLong())
+            val seed = Random.nextLong()
+            if (_smartShuffleEnabled.value) {
+                val tracks = queueModel.original.mapNotNull { trackLookup[it] }
+                if (tracks.size == queueModel.original.size) {
+                    val smartIds = smartShuffleTracks(tracks, anchorId = curId, seed = seed).map { it.id }
+                    queueModel.enableShuffleFrom(smartIds, seed, curId)
+                } else {
+                    queueModel.enableShuffle(seed)
+                }
+            } else {
+                queueModel.enableShuffle(seed)
+            }
         }
         val order = queueModel.active.mapNotNull { itemCache[it] }
         if (order.isNotEmpty()) {
@@ -463,7 +489,25 @@ internal class PlayerQueueCoordinator(
         val curIdx = stateFlow.value.index.coerceIn(0, (current.lastIndex).coerceAtLeast(0))
         if (current.size - curIdx <= 2) return 0
         val head = current.subList(0, curIdx + 1)
-        val tail = current.subList(curIdx + 1, current.size).shuffled(Random(System.currentTimeMillis()))
+        val rawTail = current.subList(curIdx + 1, current.size)
+        val seed = System.currentTimeMillis()
+        val tail = if (_smartShuffleEnabled.value) {
+            val currentArtist = current.getOrNull(curIdx)?.artist.orEmpty().trim().lowercase()
+            val smart = smartShuffleTracks(rawTail, anchorId = null, seed = seed)
+            // If first upcoming track shares current track's artist, swap with first different artist
+            if (currentArtist.isNotEmpty() && smart.size > 1 && smart.first().artist.trim().lowercase() == currentArtist) {
+                val altIdx = smart.indexOfFirst { it.artist.trim().lowercase() != currentArtist }
+                if (altIdx > 0) {
+                    smart.toMutableList().apply {
+                        val tmp = this[0]
+                        this[0] = this[altIdx]
+                        this[altIdx] = tmp
+                    }
+                } else smart
+            } else smart
+        } else {
+            rawTail.shuffled(Random(seed))
+        }
         val reordered = head + tail
         val curId = queueModel.currentId ?: reordered.getOrNull(curIdx)?.id
         queueModel = QueueModel(reordered.map { it.id }, curId)

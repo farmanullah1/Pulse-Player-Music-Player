@@ -110,6 +110,18 @@ fun PlayerStagePreview(
                 PlayerLayout.STARRY -> StarField(Modifier.fillMaxSize())
                 PlayerLayout.COAST -> WavesCanvas(Modifier.fillMaxSize())
                 PlayerLayout.SHEET_QUEUE -> MountainSunset(Modifier.fillMaxSize())
+                PlayerLayout.FROSTED_GLASS -> {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0xFF8BE2FF).copy(alpha = 0.42f), Color.Transparent),
+                                    radius = 180f
+                                )
+                            )
+                    )
+                }
                 else -> Unit
             }
             val safeBlur = (if (backdropBlur.isFinite()) backdropBlur else 0.60f).coerceIn(0f, 1f)
@@ -241,6 +253,21 @@ fun PlayerStagePreview(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Artwork(uri = artworkUri, size = 32.dp, radius = artRadiusDp, px = 96)
                                         MiniPill(text = "WAVE", accent = PreviewAmber)
+                                    }
+                                }
+                            }
+
+                            PlayerLayout.FROSTED_GLASS -> {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.36f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Artwork(uri = artworkUri, size = 36.dp, radius = artRadiusDp, px = 96)
                                     }
                                 }
                             }

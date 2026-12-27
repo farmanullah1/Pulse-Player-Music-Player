@@ -28,11 +28,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.formatClockTime
+import com.pulse.player.ui.util.rememberPulseHaptics
 import com.pulse.player.ui.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,16 +67,65 @@ fun SleepSheet(vm: MainViewModel) {
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val haptics = rememberPulseHaptics()
+            val sleepActive = ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack || ps.sleepRemainingTracks > 0 || ps.sleepEndOfQueue
             Text("Sleep Timer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            if (ps.sleepRemainingMs > 0) {
-                Text(
-                    text = "Timer active: ${formatTime(ps.sleepRemainingMs)} remaining",
-                    style = MaterialTheme.typography.bodyMedium.merge(TabularMono),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-            } else if (ps.sleepEndOfTrack) {
-                Text("Will stop at the end of this track", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            when {
+                ps.sleepRemainingMs > 0 -> {
+                    val etaClock = remember(ps.sleepRemainingMs / 30_000L) {
+                        formatClockTime(System.currentTimeMillis() + ps.sleepRemainingMs)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Timer active: ${formatTime(ps.sleepRemainingMs)} remaining",
+                            style = MaterialTheme.typography.bodyMedium.merge(TabularMono),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Stops around $etaClock",
+                            style = MaterialTheme.typography.labelMedium.merge(TabularMono),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(5, 10, 15).forEach { extra ->
+                            FilterChip(
+                                selected = true,
+                                onClick = {
+                                    haptics.tick()
+                                    vm.player.extendSleep(extra)
+                                },
+                                label = { Text("+${extra}m") },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = true,
+                                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sleep_extend_${extra}m")
+                            )
+                        }
+                    }
+                }
+                ps.sleepEndOfTrack -> {
+                    Text("Will stop at the end of this track", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+                ps.sleepRemainingTracks > 1 -> {
+                    Text(
+                        text = "Will stop after ${ps.sleepRemainingTracks} tracks",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                ps.sleepEndOfQueue -> {
+                    Text("Will stop at the end of the queue", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
             }
 
             Row(
@@ -82,10 +134,11 @@ fun SleepSheet(vm: MainViewModel) {
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(15, 30, 45, 60).forEach { min ->
+                listOf(15, 30, 45, 60, 90).forEach { min ->
                     FilterChip(
                         selected = false,
                         onClick = {
+                            haptics.tick()
                             vm.player.startSleep(min)
                             vm.closeSleepSheet()
                         },
@@ -95,7 +148,10 @@ fun SleepSheet(vm: MainViewModel) {
                             enabled = true,
                             selected = false,
                             borderColor = MaterialTheme.colorScheme.outlineVariant
-                        )
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("sleep_preset_${min}m")
                     )
                 }
             }
@@ -122,14 +178,35 @@ fun SleepSheet(vm: MainViewModel) {
                                 selected = isSelected,
                                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                            )
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("sleep_fade_${sec}s")
                         )
                     }
                 }
             }
 
             Column {
-                Text("Custom: ${customMin.toInt()} minutes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val customEtaClock = remember(customMin.toInt()) {
+                    formatClockTime(System.currentTimeMillis() + customMin.toInt() * 60_000L)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Custom: ${customMin.toInt()} minutes",
+                        style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Stops ~$customEtaClock",
+                        style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Slider(
                     value = customMin,
                     onValueChange = { customMin = it },
@@ -149,26 +226,104 @@ fun SleepSheet(vm: MainViewModel) {
                 }
             }
 
-            Button(
-                onClick = {
-                    vm.player.sleepAtEndOfTrack()
-                    vm.closeSleepSheet()
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)
-            ) {
-                Text("Stop after this track", fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Smart stop",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = ps.sleepEndOfTrack,
+                        onClick = {
+                            haptics.confirm()
+                            vm.player.sleepAtEndOfTrack()
+                            vm.closeSleepSheet()
+                        },
+                        label = { Text("End of Track") },
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = ps.sleepEndOfTrack,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("sleep_end_of_track")
+                    )
+                    FilterChip(
+                        selected = ps.sleepRemainingTracks == 2,
+                        onClick = {
+                            haptics.confirm()
+                            vm.player.sleepAfterTracks(2)
+                            vm.closeSleepSheet()
+                        },
+                        label = { Text("After 2 Tracks") },
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = ps.sleepRemainingTracks == 2,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("sleep_after_2_tracks")
+                    )
+                    FilterChip(
+                        selected = ps.sleepRemainingTracks == 3,
+                        onClick = {
+                            haptics.confirm()
+                            vm.player.sleepAfterTracks(3)
+                            vm.closeSleepSheet()
+                        },
+                        label = { Text("After 3 Tracks") },
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = ps.sleepRemainingTracks == 3,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("sleep_after_3_tracks")
+                    )
+                    FilterChip(
+                        selected = ps.sleepEndOfQueue,
+                        onClick = {
+                            haptics.confirm()
+                            vm.player.sleepAtEndOfQueue()
+                            vm.closeSleepSheet()
+                        },
+                        label = { Text("End of Queue") },
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = ps.sleepEndOfQueue,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("sleep_end_of_queue")
+                    )
+                }
             }
 
-            if (ps.sleepRemainingMs > 0 || ps.sleepEndOfTrack) {
+            if (sleepActive) {
                 Button(
                     onClick = {
+                        haptics.confirm()
                         vm.player.cancelSleep()
                         vm.closeSleepSheet()
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("sleep_cancel_button"),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,

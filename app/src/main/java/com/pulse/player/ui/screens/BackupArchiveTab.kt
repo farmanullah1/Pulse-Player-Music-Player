@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
@@ -63,7 +65,9 @@ internal fun LazyListScope.fullArchiveTabItems(
     onToggleExportCategory: (String) -> Unit,
     onSetExportAsZip: (Boolean) -> Unit,
     onCreateFullBackup: (String) -> Unit,
-    onInspectSampleReference: () -> Unit
+    onInspectSampleReference: () -> Unit,
+    onExportLibraryCsv: () -> Unit,
+    onExportLibraryM3u8: () -> Unit
 ) {
     if (!lastBackupJson.isNullOrBlank()) {
         item(key = "last_verified_backup") {
@@ -241,6 +245,63 @@ internal fun LazyListScope.fullArchiveTabItems(
                     Icon(Icons.Rounded.Upload, null)
                     Spacer(Modifier.width(8.dp))
                     Text("Create Full Backup", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    item(key = "export_tracklist_card") {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.TableChart, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Export Tracklist",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Text(
+                    "Export all $allTracksCount songs as a spreadsheet-ready CSV (title, artist, album, genre, year, duration, rating, path) or a portable M3U8 playlist.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onExportLibraryCsv,
+                        enabled = !archiveOp.inProgress && allTracksCount > 0,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("backup_export_csv_button"),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.TableChart, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export CSV", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    OutlinedButton(
+                        onClick = onExportLibraryM3u8,
+                        enabled = !archiveOp.inProgress && allTracksCount > 0,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("backup_export_m3u8_button"),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export M3U8", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         }

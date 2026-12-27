@@ -43,15 +43,27 @@ object ArtworkLoader {
             value.allocationByteCount.coerceAtLeast(1)
     }
 
+    private val drawableCache = object : LruCache<String, Bitmap>(
+        maxOf(4 shl 20, (Runtime.getRuntime().maxMemory() / 32).toInt())
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
+    }
+
     private val noArtworkCache = LruCache<String, Boolean>(16_384)
+
+    private val sha256Local = object : ThreadLocal<MessageDigest>() {
+        override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
+    }
 
     fun key(r: ArtRef, px: Int): String = "${r.stableKey}|${r.modifiedMs}|${bucket(px)}"
 
     private fun noArtKey(r: ArtRef): String = "${r.stableKey}|${r.modifiedMs}"
 
     internal fun diskCacheFileName(cacheKey: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(cacheKey.toByteArray(Charsets.UTF_8))
+        val md = sha256Local.get() ?: MessageDigest.getInstance("SHA-256")
+        md.reset()
+        val digest = md.digest(cacheKey.toByteArray(Charsets.UTF_8))
         val hex = StringBuilder(digest.size * 2)
         for (b in digest) {
             val v = b.toInt() and 0xFF
@@ -131,6 +143,28 @@ object ArtworkLoader {
     fun hasNoArtwork(r: ArtRef): Boolean = noArtworkCache.get(noArtKey(r)) == true
 
     fun hasNoArtwork(uri: String): Boolean = hasNoArtwork(ArtRef(uri, uri, 0L))
+
+    fun getCachedDrawable(resId: Int, px: Int): Bitmap? =
+        drawableCache.get("$resId|${bucket(px)}")?.takeIf { !it.isRecycled }
+
+    suspend fun loadDrawable(ctx: Context, resId: Int, px: Int): Bitmap? = withContext(Dispatchers.IO) {
+        val b = bucket(px)
+        val dk = "$resId|$b"
+        drawableCache.get(dk)?.takeIf { !it.isRecycled }?.let { return@withContext it }
+        val res = ctx.applicationContext.resources
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeResource(res, resId, opts) }
+        opts.inSampleSize = calculateInSampleSize(opts, b, b)
+        opts.inPreferredConfig = if (b <= 384) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        opts.inJustDecodeBounds = false
+        val bmp = runCatching { BitmapFactory.decodeResource(res, resId, opts) }
+            .getOrNull()
+            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        if (bmp != null) {
+            drawableCache.put(dk, bmp)
+        }
+        bmp
+    }
 
     suspend fun load(ctx: Context, r: ArtRef, px: Int): Bitmap? = withContext(Dispatchers.IO) {
         val b = bucket(px)
@@ -298,6 +332,7 @@ object ArtworkLoader {
 
     fun clearCache() {
         cache.evictAll()
+        drawableCache.evictAll()
         noArtworkCache.evictAll()
     }
 
@@ -316,9 +351,11 @@ object ArtworkLoader {
     fun trim(level: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             cache.evictAll()
+            drawableCache.evictAll()
             noArtworkCache.evictAll()
         } else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             cache.trimToSize(cache.size() / 2)
+            drawableCache.trimToSize(drawableCache.size() / 2)
         }
     }
 

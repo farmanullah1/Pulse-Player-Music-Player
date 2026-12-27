@@ -141,8 +141,20 @@ object PlaybackEngine {
         if (::sleep.isInitialized && exo != null) sleep.start(minutes)
     }
 
+    fun extendSleep(extraMinutes: Int) {
+        if (::sleep.isInitialized && exo != null) sleep.extend(extraMinutes)
+    }
+
     fun startSleepEndOfTrack() {
         if (::sleep.isInitialized && exo != null) sleep.startEndOfTrack()
+    }
+
+    fun startSleepAfterTracks(count: Int) {
+        if (::sleep.isInitialized && exo != null) sleep.startAfterTracks(count)
+    }
+
+    fun startSleepEndOfQueue() {
+        if (::sleep.isInitialized && exo != null) sleep.startEndOfQueue()
     }
 
     fun cancelSleep() {
@@ -252,6 +264,9 @@ object PlaybackEngine {
                     applyTrackAudioProfileForTrack(id)
                 }
                 if (id != null) {
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                        sleep.onMediaItemTransition()
+                    }
                     tracker.onTrackStarted(id, dur, player.isPlaying, speed)
                     if (!isCrossfadeHandoff && crossfadeMs > 0 && player.isPlaying) {
                         transitions.snapTo(0.25f)

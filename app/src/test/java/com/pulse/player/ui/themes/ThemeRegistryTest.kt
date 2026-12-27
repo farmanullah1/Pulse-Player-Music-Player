@@ -9,7 +9,7 @@ class ThemeRegistryTest {
 
     @Test
     fun playerThemesContainsConceptAndAtmosphericThemes() {
-        assertEquals("PlayerThemes must register all existing, concept, and studio themes", 17, PlayerThemes.size)
+        assertEquals("PlayerThemes must register all existing, concept, and studio themes", 18, PlayerThemes.size)
     }
 
     @Test
@@ -43,6 +43,7 @@ class ThemeRegistryTest {
         assertTrue(registeredIds.contains("pixel"))
         assertTrue(registeredIds.contains("namida"))
         assertTrue(registeredIds.contains("atmospheric_queue"))
+        assertTrue(registeredIds.contains("frosted_glass"))
         assertTrue(registeredIds.containsAll(studioIds))
         assertEquals("All theme IDs must be unique", PlayerThemes.size, registeredIds.size)
     }
@@ -76,6 +77,13 @@ class ThemeRegistryTest {
         assertNotNull("Immersive theme must be registered", immersive)
         assertEquals("Immersive Artwork Player", immersive!!.name)
         assertEquals(PlayerLayout.IMMERSIVE, immersive.layout)
+    }
+
+    @Test
+    fun frostedGlassThemeIsRegisteredCorrectly() {
+        val frosted = PlayerThemes.firstOrNull { it.id == "frosted_glass" }
+        assertNotNull("Frosted Glass theme must be registered", frosted)
+        assertEquals(PlayerLayout.FROSTED_GLASS, frosted!!.layout)
     }
 
     @Test

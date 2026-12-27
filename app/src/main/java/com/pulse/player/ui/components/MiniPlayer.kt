@@ -14,11 +14,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -107,7 +109,8 @@ fun MiniPlayer(
     style: MiniPlayerStyle = MiniPlayerStyle.FLOATING_PILL,
     progressPos: MiniPlayerProgressPos = MiniPlayerProgressPos.BOTTOM,
     extraAction: MiniPlayerExtraAction = MiniPlayerExtraAction.AUTO,
-    artworkSpin: Boolean = true
+    artworkSpin: Boolean = true,
+    rating: Int = 0
 ) {
     val rot = remember { Animatable(0f) }
     val reduced = LocalReducedMotion.current
@@ -161,19 +164,45 @@ fun MiniPlayer(
     )
     val secondaryGlow = MaterialTheme.colorScheme.secondary
     val tertiaryGlow = MaterialTheme.colorScheme.tertiary
-    val containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, effectiveTint, 0.14f)
-    val borderBrush = if (s.trackError != null) {
-        Brush.verticalGradient(
-            listOf(
-                MaterialTheme.colorScheme.error.copy(alpha = 0.72f),
-                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-            )
-        )
+    val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val errorColor = MaterialTheme.colorScheme.error
+    val frostedStyle = com.pulse.player.ui.theme.LocalFrostedStyle.current
+    val artPalette = com.pulse.player.ui.theme.LocalArtworkPalette.current
+    val glassChrome = frostedStyle.chromeGlassEnabled
+    val containerColor = if (glassChrome) {
+        lerp(surfaceHigh, artPalette.primary, 0.16f).copy(alpha = (0.34f + frostedStyle.tintAlpha * 0.65f).coerceIn(0.36f, 0.68f))
     } else {
-        Brush.verticalGradient(
+        lerp(surfaceHigh, effectiveTint, 0.11f)
+    }
+    val borderBrush = if (s.trackError != null) {
+        remember(errorColor) {
+            Brush.verticalGradient(
+                listOf(
+                    errorColor.copy(alpha = 0.72f),
+                    errorColor.copy(alpha = 0.32f)
+                )
+            )
+        }
+    } else if (glassChrome) {
+        remember(artPalette.primary, artPalette.secondary) {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.38f),
+                    artPalette.primary.copy(alpha = 0.30f),
+                    artPalette.secondary.copy(alpha = 0.22f)
+                )
+            )
+        }
+    } else {
+        glassBorderBrush(accent = effectiveTint, accentWeight = 0.24f)
+    }
+    val surfaceGradient = remember(effectiveTint, secondaryGlow, glassChrome) {
+        Brush.horizontalGradient(
             listOf(
-                Color.White.copy(alpha = 0.16f),
-                effectiveTint.copy(alpha = 0.24f)
+                effectiveTint.copy(alpha = if (glassChrome) 0.18f else 0.11f),
+                if (glassChrome) Color.White.copy(alpha = 0.06f) else Color.Transparent,
+                secondaryGlow.copy(alpha = if (glassChrome) 0.12f else 0.06f)
             )
         )
     }
@@ -186,7 +215,9 @@ fun MiniPlayer(
     )
 
     val isDocked = style == MiniPlayerStyle.DOCKED_BAR
-    val cornerDp = if (isDocked) 0.dp else 24.dp
+    val cornerDp = if (isDocked) 0.dp else 22.dp
+    val containerShape = remember(cornerDp) { RoundedCornerShape(cornerDp) }
+    val dockedDividerColor = outlineVariant.copy(alpha = 0.45f)
 
     Surface(
         modifier = modifier
@@ -195,10 +226,10 @@ fun MiniPlayer(
             .height(if (isDocked) 64.dp else 68.dp)
             .graphicsLayer {
                 translationX = (dragDx * 0.35f).coerceIn(-44f, 44f)
-                translationY = (dragDy * 0.25f).coerceIn(-24f, 0f)
+                translationY = (dragDy * 0.25f).coerceIn(-24f, 20f)
             }
             .testTag("mini_player_bar")
-            .pointerInput(s.mediaId, onNext, onPrevious, onExpand) {
+            .pointerInput(s.mediaId, onNext, onPrevious, onExpand, onQueue) {
                 detectDragGestures(
                     onDragStart = {
                         dragDx = 0f
@@ -208,6 +239,9 @@ fun MiniPlayer(
                         if (abs(dragDy) > abs(dragDx) && dragDy < -56f) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onExpand()
+                        } else if (abs(dragDy) > abs(dragDx) && dragDy > 56f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onQueue()
                         } else if (abs(dragDx) >= abs(dragDy)) {
                             if (dragDx < -70f && onNext != null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -232,24 +266,32 @@ fun MiniPlayer(
                 )
             }
             .clickable(onClick = onExpand),
-        shape = RoundedCornerShape(cornerDp),
+        shape = containerShape,
         color = containerColor,
-        border = if (isDocked) null else BorderStroke(1.dp, borderBrush),
-        tonalElevation = if (isDocked) 0.dp else 3.dp,
-        shadowElevation = if (isDocked) 0.dp else 4.dp
+        border = if (isDocked) null else BorderStroke(0.9.dp, borderBrush),
+        tonalElevation = if (isDocked) 0.dp else 2.dp,
+        shadowElevation = if (isDocked) 0.dp else 3.dp
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            effectiveTint.copy(alpha = 0.14f),
-                            Color.Transparent,
-                            effectiveTint.copy(alpha = 0.08f)
-                        )
-                    )
-                )
+                .subtleFilmGrain(alpha = 0.08f)
+                .glassTopSheen(strength = if (isDocked) 0.45f else 0.75f)
+                .background(surfaceGradient)
+                .drawWithCache {
+                    val lineStroke = 1.dp.toPx()
+                    onDrawWithContent {
+                        drawContent()
+                        if (isDocked) {
+                            drawLine(
+                                color = dockedDividerColor,
+                                start = Offset(0f, lineStroke / 2f),
+                                end = Offset(size.width, lineStroke / 2f),
+                                strokeWidth = lineStroke
+                            )
+                        }
+                    }
+                }
         ) {
             val showInlineQueue = when (extraAction) {
                 MiniPlayerExtraAction.AUTO -> maxWidth >= 372.dp
@@ -269,35 +311,49 @@ fun MiniPlayer(
             Box(modifier = Modifier.fillMaxSize()) {
                 if (partyActive && s.trackError == null) {
                     val glowStrength = (0.30f + breathePhase * 0.26f + partyEnergy * 0.44f).coerceIn(0.25f, 0.95f)
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        if (size.width <= 1f || size.height <= 1f) return@Canvas
-                        val cornerPx = cornerDp.toPx()
-                        val strokePx = (1.6f + glowStrength * 2.2f).dp.toPx()
-                        val partyBrush = Brush.horizontalGradient(
+                    val baseBorderBrush = remember(effectiveTint, secondaryGlow, tertiaryGlow) {
+                        Brush.horizontalGradient(
+                            colors = listOf(effectiveTint, secondaryGlow, tertiaryGlow, effectiveTint)
+                        )
+                    }
+                    val baseWashBrush = remember(effectiveTint, tertiaryGlow) {
+                        Brush.verticalGradient(
                             colors = listOf(
-                                effectiveTint.copy(alpha = glowStrength),
-                                secondaryGlow.copy(alpha = glowStrength * 0.9f),
-                                tertiaryGlow.copy(alpha = glowStrength),
-                                effectiveTint.copy(alpha = glowStrength)
-                            )
-                        )
-                        drawRoundRect(
-                            brush = partyBrush,
-                            topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
-                            cornerRadius = CornerRadius(cornerPx, cornerPx),
-                            style = Stroke(width = strokePx)
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    effectiveTint.copy(alpha = glowStrength * 0.18f),
-                                    Color.Transparent,
-                                    tertiaryGlow.copy(alpha = glowStrength * 0.14f)
-                                )
+                                effectiveTint.copy(alpha = 0.20f),
+                                Color.Transparent,
+                                tertiaryGlow.copy(alpha = 0.15f)
                             )
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val cornerPx = cornerDp.toPx()
+                                val radius = CornerRadius(cornerPx, cornerPx)
+                                val minStroke = 1.6.dp.toPx()
+                                val maxExtraStroke = 2.2.dp.toPx()
+                                onDrawBehind {
+                                    if (size.width <= 1f || size.height <= 1f) return@onDrawBehind
+                                    val strokePx = minStroke + glowStrength * maxExtraStroke
+                                    drawRoundRect(
+                                        brush = baseBorderBrush,
+                                        alpha = glowStrength,
+                                        topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                                        size = Size(
+                                            (size.width - strokePx).coerceAtLeast(1f),
+                                            (size.height - strokePx).coerceAtLeast(1f)
+                                        ),
+                                        cornerRadius = radius,
+                                        style = Stroke(width = strokePx)
+                                    )
+                                    drawRect(
+                                        brush = baseWashBrush,
+                                        alpha = glowStrength
+                                    )
+                                }
+                            }
+                    )
                 }
                 if (abs(dragDx) > 22f && abs(dragDx) > abs(dragDy)) {
                     Icon(
@@ -308,6 +364,16 @@ fun MiniPlayer(
                             .align(if (dragDx < 0f) Alignment.CenterEnd else Alignment.CenterStart)
                             .padding(horizontal = 10.dp)
                             .size(20.dp)
+                    )
+                } else if (dragDy > 22f && abs(dragDy) > abs(dragDx)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = null,
+                        tint = effectiveTint.copy(alpha = (dragDy / 72f).coerceIn(0.3f, 0.95f)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 4.dp)
+                            .size(18.dp)
                     )
                 }
                 Row(
@@ -333,7 +399,19 @@ fun MiniPlayer(
                             Artwork(
                                 s.artworkUri,
                                 46.dp,
-                                Modifier.graphicsLayer { rotationZ = if (artworkSpin) rot.value else 0f },
+                                Modifier
+                                    .graphicsLayer { rotationZ = if (artworkSpin) rot.value else 0f }
+                                    .pointerInput(s.mediaId, onToggleFavorite, onExpand) {
+                                        detectTapGestures(
+                                            onTap = { onExpand() },
+                                            onDoubleTap = {
+                                                if (onToggleFavorite != null && s.mediaId != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onToggleFavorite()
+                                                }
+                                            }
+                                        )
+                                    },
                                 radius = if (artworkSpin) 23.dp else 12.dp,
                                 px = 128
                             )
@@ -371,14 +449,37 @@ fun MiniPlayer(
                                             MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
+                                        },
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (rating > 0 && s.trackError == null) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = "Rated $rating stars",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "$rating",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     if (showInlineFavorite && onToggleFavorite != null && s.mediaId != null) {
+                        val favScale = remember { Animatable(1f) }
+                        LaunchedEffect(isFavorite) {
+                            if (isFavorite && !reduced) {
+                                favScale.animateTo(1.32f, spring(Spring.DampingRatioMediumBouncy))
+                                favScale.animateTo(1f, spring())
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -392,7 +493,12 @@ fun MiniPlayer(
                                 imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
                                 tint = if (isFavorite) Pulse.Coral else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = favScale.value
+                                        scaleY = favScale.value
+                                    }
                             )
                         }
                     }
@@ -465,13 +571,15 @@ fun MiniPlayer(
                         durationMs = s.durationMs,
                         bufferedFraction = s.bufferedFraction,
                         barColor = barColor,
+                        secondaryColor = if (s.trackError != null) barColor else secondaryGlow,
+                        tertiaryColor = if (s.trackError != null) barColor else tertiaryGlow,
                         bufferedColor = effectiveTint.copy(alpha = 0.36f),
                         trackColor = effectiveTint.copy(alpha = 0.16f),
                         modifier = Modifier
                             .align(barAlign)
                             .padding(horizontal = if (isDocked) 0.dp else 24.dp)
                             .fillMaxWidth()
-                            .height(2.5.dp)
+                            .height(3.dp)
                     )
                 }
             }
@@ -485,40 +593,68 @@ private fun MiniPlayerProgressBar(
     durationMs: Long,
     bufferedFraction: Float,
     barColor: Color,
+    secondaryColor: Color,
+    tertiaryColor: Color,
     bufferedColor: Color,
     trackColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val position by pos.collectAsStateWithLifecycle()
-    val rawPlayProgress = if (durationMs > 0L) position / durationMs.toFloat() else 0f
-    val playProgress = if (rawPlayProgress.isFinite()) rawPlayProgress.coerceIn(0f, 1f) else 0f
-    val bufProgress = if (bufferedFraction.isFinite()) bufferedFraction.coerceIn(0f, 1f) else 0f
-    Canvas(modifier = modifier.clip(RoundedCornerShape(2.dp))) {
-        if (size.width <= 1f || size.height <= 1f) return@Canvas
-        val radius = CornerRadius(size.height / 2f, size.height / 2f)
-        drawRoundRect(
-            color = trackColor,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = radius
-        )
-        if (durationMs > 0L && bufProgress > playProgress) {
-            drawRoundRect(
-                color = bufferedColor,
-                topLeft = Offset.Zero,
-                size = Size(size.width * bufProgress, size.height),
-                cornerRadius = radius
-            )
-        }
-        if (playProgress > 0f) {
-            drawRoundRect(
-                color = barColor,
-                topLeft = Offset.Zero,
-                size = Size(size.width * playProgress, size.height),
-                cornerRadius = radius
-            )
-        }
+    val positionState = pos.collectAsStateWithLifecycle()
+    val progressShape = remember { RoundedCornerShape(2.dp) }
+    val fillColors = remember(secondaryColor, barColor, tertiaryColor) {
+        listOf(secondaryColor, barColor, tertiaryColor)
     }
+    val tipGlowColor = remember(tertiaryColor) { tertiaryColor.copy(alpha = 0.45f) }
+    Box(
+        modifier = modifier
+            .clip(progressShape)
+            .drawWithCache {
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                val fullWidthBrush = Brush.horizontalGradient(
+                    colors = fillColors,
+                    startX = 0f,
+                    endX = size.width.coerceAtLeast(1f)
+                )
+                val bufProgress = if (bufferedFraction.isFinite()) bufferedFraction.coerceIn(0f, 1f) else 0f
+                val tipRadius = size.height * 1.4f
+                val halfH = size.height / 2f
+                onDrawBehind {
+                    if (size.width <= 1f || size.height <= 1f) return@onDrawBehind
+                    val position = positionState.value
+                    val rawPlayProgress = if (durationMs > 0L) position / durationMs.toFloat() else 0f
+                    val playProgress = if (rawPlayProgress.isFinite()) rawPlayProgress.coerceIn(0f, 1f) else 0f
+                    drawRoundRect(
+                        color = trackColor,
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = radius
+                    )
+                    if (durationMs > 0L && bufProgress > playProgress) {
+                        drawRoundRect(
+                            color = bufferedColor,
+                            topLeft = Offset.Zero,
+                            size = Size(size.width * bufProgress, size.height),
+                            cornerRadius = radius
+                        )
+                    }
+                    if (playProgress > 0f) {
+                        val fillW = (size.width * playProgress).coerceAtLeast(1f)
+                        drawRoundRect(
+                            brush = fullWidthBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(fillW, size.height),
+                            cornerRadius = radius
+                        )
+                        val tipCenter = Offset(fillW.coerceAtMost(size.width - halfH), halfH)
+                        drawCircle(
+                            color = tipGlowColor,
+                            radius = tipRadius,
+                            center = tipCenter
+                        )
+                    }
+                }
+            }
+    )
 }
 
 @Composable

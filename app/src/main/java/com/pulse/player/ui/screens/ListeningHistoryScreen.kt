@@ -33,9 +33,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +58,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,15 +68,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.R
 import com.pulse.player.playback.ExternalHistoryFormat
 import com.pulse.player.ui.components.Artwork
+import com.pulse.player.ui.components.AsyncDrawableBanner
 import com.pulse.player.ui.components.ClearHistoryConfirmDialog
 import com.pulse.player.ui.components.HistoryImportPreviewDialog
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.ManualPlayDialog
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.components.glassBorderBrush
+import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.components.subtleFilmGrain
+import com.pulse.player.ui.theme.LocalDarkTheme
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.historyDayGroupLabel
+import com.pulse.player.ui.util.matchesHistoryEvent
 import com.pulse.player.ui.viewmodel.HistoryEventItem
 import com.pulse.player.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
@@ -92,11 +106,27 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
     val originFilter by vm.historyOriginFilter.collectAsStateWithLifecycle()
     val importPreview by vm.historyImportPreview.collectAsStateWithLifecycle()
     val importingHistory by vm.importingHistory.collectAsStateWithLifecycle()
+    val streakDays by vm.streakDays.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomOverlayPadding.current
 
     var selectedFormat by remember { mutableStateOf(ExternalHistoryFormat.AUTO) }
+    var historyQuery by remember { mutableStateOf("") }
     var showManualPlayDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+
+    val filteredEvents = remember(events, historyQuery) {
+        if (historyQuery.isBlank()) events
+        else events.filter { matchesHistoryEvent(it.title, it.artist, it.originLabel, historyQuery) }
+    }
+    val groupedEvents = remember(filteredEvents) {
+        val nowMs = System.currentTimeMillis()
+        val groups = linkedMapOf<String, MutableList<HistoryEventItem>>()
+        for (item in filteredEvents) {
+            val label = historyDayGroupLabel(item.playedAtMs, nowMs)
+            groups.getOrPut(label) { mutableListOf() }.add(item)
+        }
+        groups.toMap()
+    }
 
     val scrobblePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -178,6 +208,21 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
                     )
                 }
 
+                if (events.isNotEmpty()) {
+                    item(key = "history_streak_heatmap") {
+                        ListeningStreakHeatmapCard(
+                            events = events,
+                            streakDays = streakDays
+                        )
+                    }
+                    item(key = "history_on_this_day") {
+                        OnThisDayHistoryCard(
+                            events = events,
+                            onPlayTrack = { trackId -> vm.playTrackById(trackId) }
+                        )
+                    }
+                }
+
                 item(key = "history_origin_filters") {
                     val filters = listOf(
                         null to "All",
@@ -201,7 +246,9 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
                                 selected = selected,
                                 onClick = { vm.setHistoryOriginFilter(code) },
                                 label = { Text(label) },
-                                modifier = Modifier.testTag("history_filter_${code ?: "all"}"),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("history_filter_${code ?: "all"}"),
                                 colors = chipColors,
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
@@ -214,7 +261,48 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
                     }
                 }
 
-                if (events.isEmpty()) {
+                if (events.size > 4 || historyQuery.isNotBlank()) {
+                    item(key = "history_search_bar") {
+                        OutlinedTextField(
+                            value = historyQuery,
+                            onValueChange = { historyQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = if (historyQuery.isBlank()) {
+                                        "Filter history by song, artist, or source…"
+                                    } else {
+                                        "${filteredEvents.size} match(es)"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (historyQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { historyQuery = "" },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear history search")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("history_search_input")
+                        )
+                    }
+                }
+
+                if (filteredEvents.isEmpty()) {
                     item(key = "history_empty_state") {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
@@ -242,33 +330,75 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
                                     )
                                 }
                                 Text(
-                                    text = if (originFilter == null) "No listening history yet" else "No plays in this filter",
+                                    text = when {
+                                        historyQuery.isNotBlank() -> "No matching plays"
+                                        originFilter == null -> "No listening history yet"
+                                        else -> "No plays in this filter"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "Play songs in Pulse, import a Spotify / Last.fm / ListenBrainz / YouTube Music export, or log a manual play above.",
+                                    text = if (historyQuery.isNotBlank()) {
+                                        "Try another song title, artist, or import source."
+                                    } else {
+                                        "Play songs in Pulse, import a Spotify / Last.fm / ListenBrainz / YouTube Music export, or log a manual play above."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
+                                if (historyQuery.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { historyQuery = "" },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("history_clear_search_button")
+                                    ) {
+                                        Text("Clear Search")
+                                    }
+                                }
                             }
                         }
                     }
                 } else {
-                    items(events, key = { it.eventId }, contentType = { "history_event" }) { item ->
-                        HistoryEventRow(
-                            item = item,
-                            onPlay = {
-                                if (item.isTrackAvailable) {
-                                    vm.playTrackById(item.trackId)
-                                } else {
-                                    vm.snackbarMessage.value = "Track is no longer in active library"
-                                }
-                            },
-                            onDelete = { vm.deleteHistoryEvent(item.eventId) }
-                        )
+                    groupedEvents.forEach { (sectionLabel, sectionItems) ->
+                        item(key = "history_section_$sectionLabel", contentType = "history_section") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = sectionLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${sectionItems.size} ${if (sectionItems.size == 1) "play" else "plays"}",
+                                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        items(sectionItems, key = { it.eventId }, contentType = { "history_event" }) { item ->
+                            HistoryEventRow(
+                                item = item,
+                                onPlay = {
+                                    if (item.isTrackAvailable) {
+                                        vm.playTrackById(item.trackId)
+                                    } else {
+                                        vm.snackbarMessage.value = "Track is no longer in active library"
+                                    }
+                                },
+                                onDelete = { vm.deleteHistoryEvent(item.eventId) }
+                            )
+                        }
                     }
                 }
             }
@@ -323,16 +453,44 @@ private fun HistorySummaryAndImportCard(
     onImportFile: () -> Unit,
     onLogManual: () -> Unit
 ) {
+    val isDark = LocalDarkTheme.current
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val scrimBrush = remember(surfaceColor, primaryColor, isDark) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                surfaceColor.copy(alpha = if (isDark) 0.90f else 0.94f),
+                surfaceColor.copy(alpha = if (isDark) 0.68f else 0.80f),
+                primaryColor.copy(alpha = if (isDark) 0.14f else 0.08f)
+            )
+        )
+    }
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, glassBorderBrush(accent = primaryColor, accentWeight = 0.32f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .subtleFilmGrain(alpha = 0.07f)
+                .glassTopSheen(strength = 0.85f)
         ) {
+            AsyncDrawableBanner(
+                resId = R.drawable.img_history_hero_1798278983157,
+                contentDescription = null,
+                alpha = if (isDark) 0.42f else 0.16f,
+                targetPx = 768,
+                modifier = Modifier.matchParentSize()
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scrimBrush)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -363,6 +521,7 @@ private fun HistorySummaryAndImportCard(
                         selected = selected,
                         onClick = { onSelectFormat(fmt) },
                         label = { Text(fmt.label) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                         colors = chipColors,
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
@@ -418,6 +577,7 @@ private fun HistorySummaryAndImportCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        }
     }
 }
 
@@ -438,8 +598,10 @@ private fun HistoryEventRow(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (item.isTrackAvailable) 1f else 0.7f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onPlay)
+            .testTag("history_row_${item.eventId}")
     ) {
         Row(
             modifier = Modifier
@@ -473,6 +635,22 @@ private fun HistoryEventRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OriginPill(label = item.originLabel, isLive = item.origin == "LIVE")
+                    if (!item.isTrackAvailable) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Text(
+                                text = "Removed",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "$formattedDate · ${formatTime(item.listenedMs)}",
                         style = MaterialTheme.typography.labelSmall.merge(TabularMono),

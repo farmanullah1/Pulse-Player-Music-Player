@@ -47,7 +47,8 @@ enum class SortField(val label: String) {
     TITLE("Title"),
     ARTIST("Artist"),
     DATE_ADDED("Date Added"),
-    DURATION("Duration")
+    DURATION("Duration"),
+    RATING("Rating")
 }
 
 enum class EntitySortMode(val label: String) {
@@ -70,10 +71,11 @@ data class LibraryFilterState(
     val favoritesOnly: Boolean = false,
     val hiResOnly: Boolean = false,
     val longOnly: Boolean = false,
-    val unplayedOnly: Boolean = false
+    val unplayedOnly: Boolean = false,
+    val topRatedOnly: Boolean = false
 ) {
     val activeCount: Int
-        get() = listOf(favoritesOnly, hiResOnly, longOnly, unplayedOnly).count { it }
+        get() = listOf(favoritesOnly, hiResOnly, longOnly, unplayedOnly, topRatedOnly).count { it }
 }
 
 @Immutable

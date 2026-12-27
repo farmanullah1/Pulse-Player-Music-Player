@@ -35,7 +35,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -80,6 +84,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import com.pulse.player.data.db.BookmarkEntity
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.playback.PlayerController
@@ -330,6 +335,9 @@ fun SeekBar(
     seekBarHeight: Dp = 48.dp,
     abStartFraction: Float? = null,
     abEndFraction: Float? = null,
+    bookmarkPositionsMs: List<Long> = emptyList(),
+    bookmarks: List<BookmarkEntity> = emptyList(),
+    onManageBookmarks: (() -> Unit)? = null,
     onSeek: (Long) -> Unit
 ) {
     val pos by position.collectAsStateWithLifecycle()
@@ -392,47 +400,163 @@ fun SeekBar(
             .semantics { contentDescription = a11yDescription }
     ) {
         Column(Modifier.fillMaxWidth()) {
-            when (currentStyle) {
-                SeekStyle.WAVEFORM -> {
-                    WaveformSeekBar(
-                        value = value,
-                        onValueChange = ::handleDragChange,
-                        onValueChangeFinished = ::handleDragFinished,
-                        enabled = canScrub,
-                        isPlaying = isPlaying,
-                        seedKey = trackKey,
-                        bufferedValue = safeBuffered,
-                        abStartFraction = abStartFraction,
-                        abEndFraction = abEndFraction,
-                        height = effectiveHeight,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                when (currentStyle) {
+                    SeekStyle.WAVEFORM -> {
+                        WaveformSeekBar(
+                            value = value,
+                            onValueChange = ::handleDragChange,
+                            onValueChangeFinished = ::handleDragFinished,
+                            enabled = canScrub,
+                            isPlaying = isPlaying,
+                            seedKey = trackKey,
+                            bufferedValue = safeBuffered,
+                            abStartFraction = abStartFraction,
+                            abEndFraction = abEndFraction,
+                            height = effectiveHeight,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    SeekStyle.WAVY -> {
+                        WavyMusicSlider(
+                            value = value,
+                            onValueChange = ::handleDragChange,
+                            onValueChangeFinished = ::handleDragFinished,
+                            enabled = canScrub,
+                            isPlaying = isPlaying,
+                            trackKey = trackKey,
+                            bufferedValue = safeBuffered,
+                            abStartFraction = abStartFraction,
+                            abEndFraction = abEndFraction,
+                            modifier = Modifier.fillMaxWidth().height(effectiveHeight)
+                        )
+                    }
+                    SeekStyle.LINEAR -> {
+                        LinearBufferedSeekBar(
+                            value = value,
+                            onValueChange = ::handleDragChange,
+                            onValueChangeFinished = ::handleDragFinished,
+                            enabled = canScrub,
+                            bufferedValue = safeBuffered,
+                            abStartFraction = abStartFraction,
+                            abEndFraction = abEndFraction,
+                            modifier = Modifier.fillMaxWidth().height(effectiveHeight)
+                        )
+                    }
                 }
-                SeekStyle.WAVY -> {
-                    WavyMusicSlider(
-                        value = value,
-                        onValueChange = ::handleDragChange,
-                        onValueChangeFinished = ::handleDragFinished,
-                        enabled = canScrub,
-                        isPlaying = isPlaying,
-                        trackKey = trackKey,
-                        bufferedValue = safeBuffered,
-                        abStartFraction = abStartFraction,
-                        abEndFraction = abEndFraction,
-                        modifier = Modifier.fillMaxWidth().height(effectiveHeight)
-                    )
+
+                if (canScrub && bookmarkPositionsMs.isNotEmpty()) {
+                    val pinColor = MaterialTheme.colorScheme.tertiary
+                    val pinHalo = pinColor.copy(alpha = 0.35f)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(effectiveHeight)
+                    ) {
+                        val pinY = 6.dp.toPx()
+                        bookmarkPositionsMs.forEach { posMs ->
+                            val frac = (posMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                            val px = size.width * frac
+                            drawLine(
+                                color = pinColor.copy(alpha = 0.55f),
+                                start = Offset(px, pinY),
+                                end = Offset(px, size.height - 6.dp.toPx()),
+                                strokeWidth = 1.5.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(color = pinHalo, radius = 6.dp.toPx(), center = Offset(px, pinY))
+                            drawCircle(color = pinColor, radius = 3.2.dp.toPx(), center = Offset(px, pinY))
+                        }
+                    }
                 }
-                SeekStyle.LINEAR -> {
-                    LinearBufferedSeekBar(
-                        value = value,
-                        onValueChange = ::handleDragChange,
-                        onValueChangeFinished = ::handleDragFinished,
-                        enabled = canScrub,
-                        bufferedValue = safeBuffered,
-                        abStartFraction = abStartFraction,
-                        abEndFraction = abEndFraction,
-                        modifier = Modifier.fillMaxWidth().height(effectiveHeight)
-                    )
+            }
+
+            if (canScrub && bookmarkPositionsMs.isNotEmpty() && showLabels) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val displayPins = if (bookmarks.isNotEmpty()) {
+                        bookmarks.take(8).map { it.positionMs to it.label }
+                    } else {
+                        bookmarkPositionsMs.take(8).map { it to "" }
+                    }
+                    displayPins.forEachIndexed { idx, (bmMs, rawLabel) ->
+                        val timeStr = formatTime(bmMs)
+                        val customNote = rawLabel.trim().takeIf {
+                            it.isNotEmpty() && !it.startsWith("Moment @ ")
+                        }
+                        val chipText = if (customNote != null) "$timeStr · ${customNote.take(14)}" else timeStr
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSeek(bmMs.coerceIn(0L, duration))
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("seekbar_bookmark_pin_$idx")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Bookmark,
+                                    contentDescription = "Jump to bookmark at $timeStr",
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = chipText,
+                                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (onManageBookmarks != null) {
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onManageBookmarks()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("seekbar_manage_bookmarks_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Edit or manage pins",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "Edit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

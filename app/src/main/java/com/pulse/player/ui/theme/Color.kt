@@ -354,5 +354,10 @@ val Skins = listOf(
         lightColors = listOf(Color(0xFFF4FAF5), Color(0xFFDFEFE3)),
         accentDark = Color(0xFF6AD49F), accentLight = Color(0xFF1B6E47),
         isDaylight = true
+    ),
+    Skin("frosted_glass", "Frosted Glass",
+        colors = listOf(Color(0xFF283A52), Color(0xFF161B2B), Color(0xFF080A12)),
+        lightColors = listOf(Color(0xFFF2F6FC), Color(0xFFE1E9F6)),
+        accentDark = Color(0xFF9AD8FF), accentLight = Color(0xFF1B5E8C)
     )
 )

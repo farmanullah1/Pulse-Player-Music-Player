@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -250,6 +251,7 @@ fun PulseDrawer(
                         DrawerItemData("Favourites", Icons.Rounded.Favorite, Screen.Detail("system", "favorites")),
                         DrawerItemData("Folders", Icons.Rounded.Folder, null, selectedTab = "Folders") { onSelectHomeTab("Folders") },
                         DrawerItemData("Artists", Icons.Rounded.Person, null, selectedTab = "Artists") { onSelectHomeTab("Artists") },
+                        DrawerItemData("Genres & Tags", Icons.Rounded.Category, Screen.GenresAndMetadata),
                         DrawerItemData("Excluded Folders", Icons.Rounded.FolderOff, Screen.ExcludedFolders, badge = excludedBadge),
                         DrawerItemData("Duplicate Finder", Icons.Rounded.ContentCopy, Screen.Duplicates),
                         DrawerItemData("Recycle Bin", Icons.Rounded.DeleteSweep, Screen.RecycleBin, badge = if (recycleBinCount > 0) "$recycleBinCount" else null)

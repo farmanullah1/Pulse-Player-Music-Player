@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileOpen
@@ -32,19 +33,24 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,12 +66,14 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.sortWithPinnedPaths
 import com.pulse.player.ui.viewmodel.EntitySortMode
 import com.pulse.player.ui.viewmodel.MainViewModel
 
 @Composable
 fun PlaylistsScreen(vm: MainViewModel) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val pinnedPlaylists by vm.pinnedPlaylists.collectAsStateWithLifecycle()
     val customSmartPlaylists by vm.customSmartPlaylists.collectAsStateWithLifecycle()
     val genres by vm.genres.collectAsStateWithLifecycle()
     val decades by vm.decades.collectAsStateWithLifecycle()
@@ -80,6 +88,8 @@ fun PlaylistsScreen(vm: MainViewModel) {
 
     val ctx = LocalContext.current
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var mergeSource by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var playlistFilterQuery by rememberSaveable { mutableStateOf("") }
 
     val importM3uLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -94,12 +104,15 @@ fun PlaylistsScreen(vm: MainViewModel) {
         }
     }
 
-    val sortedPlaylists = remember(playlists, entitySort) {
-        when (entitySort) {
-            EntitySortMode.NAME_ASC -> playlists.sortedBy { it.name.lowercase() }
-            EntitySortMode.NAME_DESC -> playlists.sortedByDescending { it.name.lowercase() }
-            EntitySortMode.COUNT_DESC -> playlists.sortedByDescending { it.createdAtMs }
+    val sortedPlaylists = remember(playlists, entitySort, pinnedPlaylists, playlistFilterQuery) {
+        val q = playlistFilterQuery.trim().lowercase()
+        val filtered = if (q.isEmpty()) playlists else playlists.filter { it.name.lowercase().contains(q) }
+        val sorted = when (entitySort) {
+            EntitySortMode.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
+            EntitySortMode.NAME_DESC -> filtered.sortedByDescending { it.name.lowercase() }
+            EntitySortMode.COUNT_DESC -> filtered.sortedByDescending { it.createdAtMs }
         }
+        sortWithPinnedPaths(sorted, pinnedPlaylists) { it.id.toString() }
     }
 
     Box(
@@ -117,11 +130,49 @@ fun PlaylistsScreen(vm: MainViewModel) {
             item(key = "playlists_header", contentType = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${sortedPlaylists.size} Custom · ${customSmartPlaylists.size} Smart Rules",
+                        text = if (playlistFilterQuery.isNotBlank()) {
+                            "${sortedPlaylists.size} of ${playlists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
+                        } else {
+                            "${sortedPlaylists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
+                        },
                         style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    OutlinedTextField(
+                        value = playlistFilterQuery,
+                        onValueChange = { playlistFilterQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("playlists_filter_input"),
+                        placeholder = { Text("Filter custom playlists") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingIcon = {
+                            if (playlistFilterQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { playlistFilterQuery = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear playlist filter")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
                     )
                     UnifiedFilterBar(vm = vm, isTrackTab = false)
                 }
@@ -402,7 +453,10 @@ fun PlaylistsScreen(vm: MainViewModel) {
             if (sortedPlaylists.isEmpty()) {
                 item(key = "empty_custom_playlists", contentType = "empty") {
                     Surface(
-                        onClick = { vm.createPlaylistOpen.value = true },
+                        onClick = {
+                            if (playlistFilterQuery.isNotBlank()) playlistFilterQuery = ""
+                            else vm.createPlaylistOpen.value = true
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -419,13 +473,15 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                "No custom playlists yet",
+                                if (playlistFilterQuery.isNotBlank()) "No playlists match \"$playlistFilterQuery\""
+                                else "No custom playlists yet",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Tap here or press + to organize your favourite mixes.",
+                                if (playlistFilterQuery.isNotBlank()) "Tap here to clear the filter."
+                                else "Tap here or press + to organize your favourite mixes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -434,9 +490,15 @@ fun PlaylistsScreen(vm: MainViewModel) {
                 }
             } else {
                 items(sortedPlaylists, key = { it.id }, contentType = { "custom_playlist" }) { playlist ->
+                    val isPinned = playlist.id.toString() in pinnedPlaylists
                     CustomPlaylistRowCard(
                         playlist = playlist,
+                        isPinned = isPinned,
+                        canMerge = playlists.size > 1,
                         onOpen = { vm.go(Screen.Detail("playlist", playlist.id.toString())) },
+                        onTogglePin = { vm.togglePinnedPlaylist(playlist) },
+                        onClone = { vm.clonePlaylist(playlist) },
+                        onMerge = { mergeSource = playlist },
                         onDelete = { pendingDelete = playlist }
                     )
                 }
@@ -466,5 +528,22 @@ fun PlaylistsScreen(vm: MainViewModel) {
                 pendingDelete = null
             }
         )
+    }
+
+    mergeSource?.let { source ->
+        val targets = playlists.filter { it.id != source.id }
+        if (targets.isNotEmpty()) {
+            MergePlaylistDialog(
+                source = source,
+                targets = targets,
+                onDismiss = { mergeSource = null },
+                onSelectTarget = { target ->
+                    vm.mergePlaylistInto(source.id, target.id, source.name, target.name)
+                    mergeSource = null
+                }
+            )
+        } else {
+            mergeSource = null
+        }
     }
 }

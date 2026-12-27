@@ -21,17 +21,29 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -60,6 +72,7 @@ import com.pulse.player.ui.components.WidgetTile
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.Pulse
+import com.pulse.player.ui.util.formatSleepStatusShort
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -68,9 +81,17 @@ import kotlinx.coroutines.flow.map
 fun ForYouScreen(vm: MainViewModel) {
     val tracks by vm.tracks.collectAsStateWithLifecycle()
     val totalLibraryMs by vm.totalLibraryMs.collectAsStateWithLifecycle()
-    val sleepRemainingMs by remember(vm) {
-        vm.player.state.map { it.sleepRemainingMs }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = 0L)
+    val sleepStatusLabel by remember(vm) {
+        vm.player.state.map {
+            formatSleepStatusShort(
+                remainingMs = it.sleepRemainingMs,
+                endOfTrack = it.sleepEndOfTrack,
+                remainingTracks = it.sleepRemainingTracks,
+                endOfQueue = it.sleepEndOfQueue,
+                formatRemaining = ::formatTime
+            )
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
     val today by vm.todayMinutes.collectAsStateWithLifecycle()
     val streak by vm.streakDays.collectAsStateWithLifecycle()
     val favCount by vm.favoriteCount.collectAsStateWithLifecycle()
@@ -96,6 +117,31 @@ fun ForYouScreen(vm: MainViewModel) {
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val offlineOnlyMode by vm.offlineOnlyMode.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val pinnedPlaylists by vm.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by vm.pinnedAlbums.collectAsStateWithLifecycle()
+    val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
+    val pinnedFolders by vm.pinnedFolders.collectAsStateWithLifecycle()
+    val pinnedShortcuts = remember(pinnedPlaylists, pinnedAlbums, pinnedArtists, pinnedFolders, playlists, tracks) {
+        buildList {
+            pinnedPlaylists.forEach { pid ->
+                val p = playlists.firstOrNull { it.id.toString() == pid }
+                if (p != null) add(PinnedSearchShortcut("playlist", p.id.toString(), p.name))
+            }
+            pinnedAlbums.forEach { key ->
+                val display = tracks.firstOrNull { it.album.trim().lowercase() == key }?.album ?: key
+                add(PinnedSearchShortcut("album", display, display))
+            }
+            pinnedArtists.forEach { key ->
+                val display = tracks.firstOrNull { it.artist.trim().lowercase() == key }?.artist ?: key
+                add(PinnedSearchShortcut("artist", display, display))
+            }
+            pinnedFolders.forEach { path ->
+                val display = path.substringAfterLast('/').ifBlank { path }
+                add(PinnedSearchShortcut("folder", path, display))
+            }
+        }
+    }
     val bottomPad = LocalBottomOverlayPadding.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -136,7 +182,7 @@ fun ForYouScreen(vm: MainViewModel) {
                 .widthIn(max = 1040.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (audioPermissionDenied) {
                 item(key = "perm_banner") {
@@ -262,7 +308,7 @@ fun ForYouScreen(vm: MainViewModel) {
                 "actions" -> item(key = "sec_actions") {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             PillButton(
@@ -297,6 +343,83 @@ fun ForYouScreen(vm: MainViewModel) {
                             }
                         }
                         QuickShuffleShortcutsRow(vm)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                Triple("Top Rated", Icons.Rounded.Star) { vm.go(Screen.Detail("system", "top_rated")) },
+                                Triple("Fresh Finds", Icons.Rounded.AutoAwesome) { vm.go(Screen.Detail("system", "fresh_finds")) },
+                                Triple("Forgotten Favs", Icons.Rounded.Favorite) { vm.go(Screen.Detail("system", "forgotten_favorites")) },
+                                Triple("Never Played", Icons.Rounded.PlayArrow) { vm.go(Screen.Detail("system", "never_played")) },
+                                Triple("Genres & Health", Icons.Rounded.Category) { vm.go(Screen.GenresAndMetadata) }
+                            ).forEach { (label, icon, onClick) ->
+                                AssistChip(
+                                    onClick = onClick,
+                                    label = { Text(label, fontWeight = FontWeight.SemiBold) },
+                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    border = AssistChipDefaults.assistChipBorder(
+                                        enabled = true,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("for_you_mix_${label.lowercase().replace(" ", "_").replace("&", "and")}")
+                                )
+                            }
+                        }
+                        if (pinnedShortcuts.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PushPin,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        "Pinned Favorites",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pinnedShortcuts.forEach { shortcut ->
+                                        val icon = when (shortcut.type) {
+                                            "album" -> Icons.Rounded.Album
+                                            "artist" -> Icons.Rounded.Person
+                                            "folder" -> Icons.Rounded.Folder
+                                            else -> Icons.AutoMirrored.Rounded.PlaylistPlay
+                                        }
+                                        AssistChip(
+                                            onClick = { vm.go(Screen.Detail(shortcut.type, shortcut.arg)) },
+                                            label = { Text(shortcut.label, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("for_you_pinned_${shortcut.type}_${shortcut.arg}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 "widgets" -> item(key = "sec_widgets") {
@@ -324,8 +447,8 @@ fun ForYouScreen(vm: MainViewModel) {
                         add(
                             ForYouWidgetSpec(
                                 title = "Sleep timer",
-                                value = if (sleepRemainingMs > 0) formatTime(sleepRemainingMs) else "Off",
-                                subtitle = if (sleepRemainingMs > 0) "Active" else "Set countdown",
+                                value = sleepStatusLabel ?: "Off",
+                                subtitle = if (sleepStatusLabel != null) "Active" else "Set countdown",
                                 icon = Icons.Rounded.Bedtime,
                                 colors = listOf(Pulse.Coral, Pulse.Pink),
                                 onClick = { vm.openSleepSheet() }

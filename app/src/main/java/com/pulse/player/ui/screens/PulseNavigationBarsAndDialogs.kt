@@ -1,6 +1,8 @@
 package com.pulse.player.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -47,6 +50,8 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.pulse.player.data.CrashRecord
 import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.ui.theme.LocalPulseTokens
+import com.pulse.player.ui.util.rememberPulseHaptics
 
 internal fun resolveBottomBarTabs(tabs: List<String>, activeTab: String, maxItems: Int = 5): List<String> {
     val source = (if (tabs.isNotEmpty()) tabs else defaultHomeTabs)
@@ -186,13 +192,38 @@ internal fun PulseBottomBar(
     val visibleTabs = remember(tabs, activeTab) {
         resolveBottomBarTabs(tabs, activeTab)
     }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberPulseHaptics()
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showTopDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            val rimAccent = MaterialTheme.colorScheme.primary
+            val rimOutline = MaterialTheme.colorScheme.outlineVariant
+            val frosted = com.pulse.player.ui.theme.LocalFrostedStyle.current
+            val artPalette = com.pulse.player.ui.theme.LocalArtworkPalette.current
+            val glassChrome = frosted.chromeGlassEnabled
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                if (glassChrome) Color.White.copy(alpha = 0.18f) else rimOutline.copy(alpha = 0.16f),
+                                if (glassChrome) artPalette.primary.copy(alpha = 0.48f) else rimAccent.copy(alpha = 0.34f),
+                                Color.White.copy(alpha = if (glassChrome) 0.28f else 0.16f),
+                                if (glassChrome) Color.White.copy(alpha = 0.14f) else rimOutline.copy(alpha = 0.16f)
+                            )
+                        )
+                    )
+            )
+        }
+        val frostedBar = com.pulse.player.ui.theme.LocalFrostedStyle.current
+        val barContainer = if (frostedBar.chromeGlassEnabled) {
+            MaterialTheme.colorScheme.surface.copy(alpha = (0.36f + frostedBar.tintAlpha * 0.72f).coerceIn(0.40f, 0.74f))
+        } else {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
         }
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            containerColor = barContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp
         ) {
@@ -214,7 +245,7 @@ internal fun PulseBottomBar(
                 NavigationBarItem(
                     selected = selected,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         onSelectTab(tabKey)
                     },
                     icon = { Icon(icon, contentDescription = label) },
@@ -224,7 +255,7 @@ internal fun PulseBottomBar(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (frostedBar.chromeGlassEnabled) 0.78f else 1f),
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -239,10 +270,16 @@ fun PulseRail(
     currentScreen: Screen,
     onNavigate: (Screen) -> Unit
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberPulseHaptics()
+    val frostedRail = com.pulse.player.ui.theme.LocalFrostedStyle.current
+    val railContainer = if (frostedRail.chromeGlassEnabled) {
+        MaterialTheme.colorScheme.surface.copy(alpha = (0.36f + frostedRail.tintAlpha * 0.72f).coerceIn(0.40f, 0.74f))
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     Row(modifier = Modifier.fillMaxHeight()) {
         NavigationRail(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = railContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .statusBarsPadding()
@@ -275,7 +312,7 @@ fun PulseRail(
             NavigationRailItem(
                 selected = currentScreen is Screen.Home,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onNavigate(Screen.Home)
                 },
                 icon = { Icon(Icons.Rounded.Home, "Home") },
@@ -286,7 +323,7 @@ fun PulseRail(
             NavigationRailItem(
                 selected = currentScreen is Screen.Search,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onNavigate(Screen.Search)
                 },
                 icon = { Icon(Icons.Rounded.Search, "Search") },
@@ -295,9 +332,20 @@ fun PulseRail(
                 colors = railItemColors
             )
             NavigationRailItem(
+                selected = currentScreen is Screen.Recap,
+                onClick = {
+                    haptics.tick()
+                    onNavigate(Screen.Recap)
+                },
+                icon = { Icon(Icons.Rounded.Insights, "Recap") },
+                label = { Text("Recap") },
+                modifier = Modifier.testTag("rail_recap"),
+                colors = railItemColors
+            )
+            NavigationRailItem(
                 selected = currentScreen is Screen.Equalizer,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onNavigate(Screen.Equalizer)
                 },
                 icon = { Icon(Icons.Rounded.Equalizer, "Equalizer") },
@@ -308,7 +356,7 @@ fun PulseRail(
             NavigationRailItem(
                 selected = currentScreen is Screen.Customize || currentScreen is Screen.PlayerTheme,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onNavigate(Screen.Customize)
                 },
                 icon = { Icon(Icons.Rounded.DashboardCustomize, "Studio") },
@@ -319,7 +367,7 @@ fun PulseRail(
             NavigationRailItem(
                 selected = currentScreen is Screen.Settings,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onNavigate(Screen.Settings)
                 },
                 icon = { Icon(Icons.Rounded.Settings, "Settings") },

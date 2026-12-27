@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Card
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -67,7 +71,11 @@ import com.pulse.player.data.settings.SoundProfile
 import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.AudioFxStatus
 import com.pulse.player.playback.AudioOutputDevice
+import com.pulse.player.ui.components.glassBorderBrush
+import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.components.subtleFilmGrain
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.rememberPulseHaptics
 import kotlin.math.abs
 
 @Composable
@@ -86,21 +94,23 @@ internal fun ActiveOutputDeviceCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, com.pulse.player.ui.components.glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.30f)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .subtleFilmGrain(alpha = 0.06f)
+                .glassTopSheen(strength = 0.8f)
         ) {
-            Image(
-                painter = painterResource(R.drawable.img_equalizer_stage_1797419496302),
+            com.pulse.player.ui.components.AsyncDrawableBanner(
+                resId = R.drawable.img_equalizer_stage_1797419496302,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.24f)
+                alpha = 0.28f,
+                targetPx = 768,
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
@@ -238,15 +248,20 @@ internal fun EqBandsCard(
     bandLevels: List<Float>,
     minLevel: Int,
     maxLevel: Int,
+    abSlot: String,
+    onSelectAbSlot: (String) -> Unit,
+    onCopyAToB: () -> Unit,
+    onResetFlat: () -> Unit,
     onBandChange: (Int, Float) -> Unit
 ) {
+    val haptics = rememberPulseHaptics()
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, glassBorderBrush(accentWeight = 0.28f)),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.alpha(if (enabled) 1f else 0.55f)
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.glassTopSheen(strength = 0.55f).padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Frequency Response Curve", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -260,11 +275,81 @@ internal fun EqBandsCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("A" to "Curve A", "B" to "Ref B").forEach { (slot, label) ->
+                    val selected = abSlot == slot
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = enabled) {
+                                haptics.tick()
+                                onSelectAbSlot(slot)
+                            }
+                            .testTag("eq_ab_slot_${slot.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onCopyAToB()
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.size(48.dp).testTag("eq_ab_copy_button")
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy Curve A to Reference B",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onResetFlat()
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.size(48.dp).testTag("eq_flat_reset_button")
+                ) {
+                    Icon(
+                        Icons.Rounded.RestartAlt,
+                        contentDescription = "Reset active curve to flat 0 dB",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             EqCurveCanvas(
                 bandLevels = bandLevels,
                 minLevel = minLevel.toFloat(),
                 maxLevel = maxLevel.toFloat(),
-                accent = MaterialTheme.colorScheme.primary,
+                accent = if (abSlot == "A") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
                 gridColor = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -273,23 +358,73 @@ internal fun EqBandsCard(
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(horizontal = 12.dp, vertical = 14.dp)
             )
-            Spacer(Modifier.height(16.dp))
-            Text("Bands", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Bands", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Double-tap band to reset 0 dB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(6.dp))
             for (b in 0 until bandCount) {
                 val freq = AudioFx.bandFreqHz(b).let { if (it >= 1000) "${it / 1000} kHz" else "$it Hz" }
                 val level = bandLevels.getOrElse(b) { 0f }
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(freq, style = MaterialTheme.typography.bodySmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("eq_band_row_$b"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .heightIn(min = 48.dp)
+                            .pointerInput(enabled, b) {
+                                if (!enabled) return@pointerInput
+                                detectTapGestures(onDoubleTap = {
+                                    haptics.tick()
+                                    onBandChange(b, 0f)
+                                })
+                            },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(freq, style = MaterialTheme.typography.bodySmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Slider(
                         value = level,
                         enabled = enabled,
-                        onValueChange = { onBandChange(b, it) },
+                        onValueChange = { next ->
+                            if (abs(next) < 35f && abs(level) >= 35f) haptics.tick()
+                            onBandChange(b, next)
+                        },
                         valueRange = minLevel.toFloat()..maxLevel.toFloat(),
                         modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
                     )
-                    Text("${(level / 100).toInt()} dB", style = MaterialTheme.typography.bodySmall.merge(TabularMono), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(52.dp), textAlign = TextAlign.End)
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .heightIn(min = 48.dp)
+                            .pointerInput(enabled, b) {
+                                if (!enabled) return@pointerInput
+                                detectTapGestures(onDoubleTap = {
+                                    haptics.tick()
+                                    onBandChange(b, 0f)
+                                })
+                            },
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Text(
+                            text = "${(level / 100).toInt()} dB",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                            color = if (abs(level) >= 35f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (abs(level) >= 35f) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
         }
@@ -423,15 +558,26 @@ internal fun EqCurveCanvas(
         val zeroNorm = ((0f - minLevel) / range).coerceIn(0f, 1f)
         val zeroY = h * (1f - zeroNorm)
 
-        drawLine(color = gridColor.copy(alpha = 0.25f), start = Offset(0f, 0f), end = Offset(w, 0f), strokeWidth = 1.dp.toPx())
-        drawLine(color = gridColor.copy(alpha = 0.6f), start = Offset(0f, zeroY), end = Offset(w, zeroY), strokeWidth = 1.5.dp.toPx())
-        drawLine(color = gridColor.copy(alpha = 0.25f), start = Offset(0f, h), end = Offset(w, h), strokeWidth = 1.dp.toPx())
+        drawLine(color = gridColor.copy(alpha = 0.22f), start = Offset(0f, 0f), end = Offset(w, 0f), strokeWidth = 1.dp.toPx())
+        drawLine(color = gridColor.copy(alpha = 0.16f), start = Offset(0f, h * 0.25f), end = Offset(w, h * 0.25f), strokeWidth = 0.75.dp.toPx())
+        drawLine(color = gridColor.copy(alpha = 0.62f), start = Offset(0f, zeroY), end = Offset(w, zeroY), strokeWidth = 1.5.dp.toPx())
+        drawLine(color = gridColor.copy(alpha = 0.16f), start = Offset(0f, h * 0.75f), end = Offset(w, h * 0.75f), strokeWidth = 0.75.dp.toPx())
+        drawLine(color = gridColor.copy(alpha = 0.22f), start = Offset(0f, h), end = Offset(w, h), strokeWidth = 1.dp.toPx())
 
         val count = bandLevels.size
         val points = bandLevels.mapIndexed { idx, lvl ->
             val x = if (count == 1) w / 2f else w * (idx.toFloat() / (count - 1))
             val norm = ((lvl - minLevel) / range).coerceIn(0f, 1f)
             Offset(x, h * (1f - norm))
+        }
+        // Subtle vertical frequency rails
+        points.forEach { pt ->
+            drawLine(
+                color = gridColor.copy(alpha = 0.14f),
+                start = Offset(pt.x, 0f),
+                end = Offset(pt.x, h),
+                strokeWidth = 0.75.dp.toPx()
+            )
         }
         val linePath = Path().apply {
             moveTo(points.first().x, points.first().y)
@@ -448,11 +594,29 @@ internal fun EqCurveCanvas(
             lineTo(points.first().x, h)
             close()
         }
-        drawPath(path = fillPath, brush = Brush.verticalGradient(colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.03f)), startY = 0f, endY = h))
-        drawPath(path = linePath, color = accent, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(accent.copy(alpha = 0.42f), accent.copy(alpha = 0.12f), accent.copy(alpha = 0.01f)),
+                startY = 0f,
+                endY = h
+            )
+        )
+        // Soft outer luminous halo beneath main curve
+        drawPath(
+            path = linePath,
+            color = accent.copy(alpha = 0.28f),
+            style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawPath(
+            path = linePath,
+            color = accent,
+            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
         points.forEach { pt ->
-            drawCircle(color = accent.copy(alpha = 0.25f), radius = 7.dp.toPx(), center = pt)
+            drawCircle(color = accent.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = pt)
             drawCircle(color = accent, radius = 4.dp.toPx(), center = pt)
+            drawCircle(color = Color.White.copy(alpha = 0.72f), radius = 1.6.dp.toPx(), center = pt)
         }
     }
 }

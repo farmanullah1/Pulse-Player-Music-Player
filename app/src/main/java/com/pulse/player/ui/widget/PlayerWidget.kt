@@ -13,6 +13,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
@@ -39,12 +40,16 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.pulse.player.MainActivity
 import com.pulse.player.PulseApp
 import com.pulse.player.R
+import com.pulse.player.data.settings.WidgetLayoutStyle
+import com.pulse.player.data.settings.WidgetOpacityPreset
 import com.pulse.player.playback.MusicPlaybackService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,31 +80,66 @@ class PlayerWidget : GlanceAppWidget() {
 
         provideContent {
             GlanceTheme {
+                val glanceCtx = LocalContext.current
                 val size = LocalSize.current
                 val has = sp.getBoolean("has", false)
                 val playing = sp.getBoolean("playing", false)
                 val isFavorite = sp.getBoolean("isFavorite", false)
+                val shuffle = sp.getBoolean("shuffle", false)
+                val repeatMode = sp.getInt("repeatMode", Player.REPEAT_MODE_OFF)
                 val title = sp.getString("title", null) ?: "Nothing playing"
                 val artist = sp.getString("artist", null).orEmpty()
+                val modeSuffix = buildList {
+                    if (shuffle) add("Shuffle")
+                    if (repeatMode == Player.REPEAT_MODE_ONE) add("Repeat 1")
+                    else if (repeatMode == Player.REPEAT_MODE_ALL) add("Repeat")
+                }.joinToString(" · ")
                 val pos = sp.getLong("pos", 0L).coerceAtLeast(0L)
                 val dur = sp.getLong("dur", 0L).coerceAtLeast(0L)
                 val progress = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
 
+                val opacityPreset = WidgetOpacityPreset.fromId(sp.getString("widget_opacity", null))
+                val layoutStyle = WidgetLayoutStyle.fromId(sp.getString("widget_layout", null))
+                val showProgress = sp.getBoolean("widget_show_progress", true)
+                val showFavorite = sp.getBoolean("widget_show_favorite", true)
+
+                val bgColorProvider = if (opacityPreset == WidgetOpacityPreset.SOLID) {
+                    GlanceTheme.colors.widgetBackground
+                } else {
+                    val base = GlanceTheme.colors.widgetBackground.getColor(glanceCtx)
+                    ColorProvider(base.copy(alpha = (opacityPreset.bgAlphaByte / 255f).coerceIn(0f, 1f)))
+                }
+
+                val cardPadding = when (layoutStyle) {
+                    WidgetLayoutStyle.COMPACT -> 8.dp
+                    WidgetLayoutStyle.ARTWORK_FOCUS -> 10.dp
+                    WidgetLayoutStyle.STANDARD -> 12.dp
+                }
+
                 val bgModifier = GlanceModifier
                     .fillMaxSize()
-                    .background(GlanceTheme.colors.widgetBackground)
-                    .cornerRadius(24.dp)
-                    .padding(12.dp)
+                    .background(bgColorProvider)
+                    .cornerRadius(if (layoutStyle == WidgetLayoutStyle.COMPACT) 20.dp else 24.dp)
+                    .padding(cardPadding)
                     .clickable(actionStartActivity<MainActivity>())
 
                 val iconTint = ColorFilter.tint(GlanceTheme.colors.onSurface)
+                val mutedTint = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
                 val primaryTint = ColorFilter.tint(GlanceTheme.colors.primary)
                 val favRes = if (isFavorite) R.drawable.ic_w_fav_filled else R.drawable.ic_w_fav_outline
-                val favTint = if (isFavorite) primaryTint else ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
+                val favTint = if (isFavorite) primaryTint else mutedTint
+                val repeatRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_w_repeat_one else R.drawable.ic_w_repeat
+                val repeatTint = if (repeatMode != Player.REPEAT_MODE_OFF) primaryTint else mutedTint
+                val shuffleTint = if (shuffle) primaryTint else mutedTint
 
                 when {
                     size.width < 200.dp -> {
                         // 2x2 compact
+                        val artSize = when (layoutStyle) {
+                            WidgetLayoutStyle.ARTWORK_FOCUS -> 64.dp
+                            WidgetLayoutStyle.COMPACT -> 46.dp
+                            WidgetLayoutStyle.STANDARD -> 56.dp
+                        }
                         Column(
                             modifier = bgModifier,
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -109,17 +149,21 @@ class PlayerWidget : GlanceAppWidget() {
                                 Image(
                                     provider = ImageProvider(artBitmap),
                                     contentDescription = "Artwork",
-                                    modifier = GlanceModifier.size(56.dp).cornerRadius(12.dp)
+                                    modifier = GlanceModifier.size(artSize).cornerRadius(12.dp)
                                 )
                             } else {
                                 Image(
                                     provider = ImageProvider(R.drawable.ic_w_note),
                                     contentDescription = "Artwork",
                                     colorFilter = primaryTint,
-                                    modifier = GlanceModifier.size(56.dp)
+                                    modifier = GlanceModifier.size(artSize)
                                 )
                             }
-                            Spacer(GlanceModifier.height(8.dp))
+                            if (layoutStyle != WidgetLayoutStyle.ARTWORK_FOCUS) {
+                                Spacer(GlanceModifier.height(if (layoutStyle == WidgetLayoutStyle.COMPACT) 4.dp else 8.dp))
+                            } else {
+                                Spacer(GlanceModifier.height(6.dp))
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val playRes = if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
                                 Image(
@@ -144,6 +188,12 @@ class PlayerWidget : GlanceAppWidget() {
                     }
                     size.height < 150.dp -> {
                         // 4x1 wide strip
+                        val artSize = when (layoutStyle) {
+                            WidgetLayoutStyle.ARTWORK_FOCUS -> 62.dp
+                            WidgetLayoutStyle.COMPACT -> 40.dp
+                            WidgetLayoutStyle.STANDARD -> 50.dp
+                        }
+                        val showFullTransport = layoutStyle != WidgetLayoutStyle.ARTWORK_FOCUS
                         Column(
                             modifier = bgModifier,
                             verticalAlignment = Alignment.CenterVertically
@@ -156,14 +206,14 @@ class PlayerWidget : GlanceAppWidget() {
                                     Image(
                                         provider = ImageProvider(artBitmap),
                                         contentDescription = "Artwork",
-                                        modifier = GlanceModifier.size(50.dp).cornerRadius(12.dp)
+                                        modifier = GlanceModifier.size(artSize).cornerRadius(12.dp)
                                     )
                                 } else {
                                     Image(
                                         provider = ImageProvider(R.drawable.ic_w_note),
                                         contentDescription = "Artwork",
                                         colorFilter = primaryTint,
-                                        modifier = GlanceModifier.size(50.dp)
+                                        modifier = GlanceModifier.size(artSize)
                                     )
                                 }
                                 Spacer(GlanceModifier.width(10.dp))
@@ -174,19 +224,19 @@ class PlayerWidget : GlanceAppWidget() {
                                         style = TextStyle(
                                             color = GlanceTheme.colors.onSurface,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp
+                                            fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 13.sp else 14.sp
                                         )
                                     )
                                     Text(
-                                        text = artist.ifBlank { "Pulse Music" },
+                                        text = if (modeSuffix.isNotEmpty()) "${artist.ifBlank { "Pulse Music" }} · $modeSuffix" else artist.ifBlank { "Pulse Music" },
                                         maxLines = 1,
                                         style = TextStyle(
                                             color = GlanceTheme.colors.onSurfaceVariant,
-                                            fontSize = 12.sp
+                                            fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 11.sp else 12.sp
                                         )
                                     )
                                 }
-                                if (has) {
+                                if (has && showFavorite && layoutStyle != WidgetLayoutStyle.COMPACT) {
                                     Image(
                                         provider = ImageProvider(favRes),
                                         contentDescription = if (isFavorite) "Unfavorite" else "Favorite",
@@ -197,14 +247,16 @@ class PlayerWidget : GlanceAppWidget() {
                                             .clickable(actionRunCallback<ToggleFavoriteCb>())
                                     )
                                 }
-                                Image(
-                                    provider = ImageProvider(R.drawable.ic_w_prev),
-                                    contentDescription = "Previous",
-                                    colorFilter = iconTint,
-                                    modifier = GlanceModifier
-                                        .size(34.dp)
-                                        .clickable(actionRunCallback<PrevCb>())
-                                )
+                                if (showFullTransport) {
+                                    Image(
+                                        provider = ImageProvider(R.drawable.ic_w_prev),
+                                        contentDescription = "Previous",
+                                        colorFilter = iconTint,
+                                        modifier = GlanceModifier
+                                            .size(34.dp)
+                                            .clickable(actionRunCallback<PrevCb>())
+                                    )
+                                }
                                 val playRes = if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
                                 Image(
                                     provider = ImageProvider(playRes),
@@ -223,7 +275,7 @@ class PlayerWidget : GlanceAppWidget() {
                                         .clickable(actionRunCallback<NextCb>())
                                 )
                             }
-                            if (has && dur > 0L) {
+                            if (showProgress && has && dur > 0L) {
                                 Spacer(GlanceModifier.height(4.dp))
                                 LinearProgressIndicator(
                                     progress = progress,
@@ -236,6 +288,11 @@ class PlayerWidget : GlanceAppWidget() {
                     }
                     else -> {
                         // 4x2 expanded
+                        val artSize = when (layoutStyle) {
+                            WidgetLayoutStyle.ARTWORK_FOCUS -> 92.dp
+                            WidgetLayoutStyle.COMPACT -> 54.dp
+                            WidgetLayoutStyle.STANDARD -> 72.dp
+                        }
                         Column(modifier = bgModifier) {
                             Row(
                                 modifier = GlanceModifier.fillMaxWidth(),
@@ -245,38 +302,38 @@ class PlayerWidget : GlanceAppWidget() {
                                     Image(
                                         provider = ImageProvider(artBitmap),
                                         contentDescription = "Artwork",
-                                        modifier = GlanceModifier.size(72.dp).cornerRadius(14.dp)
+                                        modifier = GlanceModifier.size(artSize).cornerRadius(14.dp)
                                     )
                                 } else {
                                     Image(
                                         provider = ImageProvider(R.drawable.ic_w_note),
                                         contentDescription = "Artwork",
                                         colorFilter = primaryTint,
-                                        modifier = GlanceModifier.size(72.dp)
+                                        modifier = GlanceModifier.size(artSize)
                                     )
                                 }
                                 Spacer(GlanceModifier.width(12.dp))
                                 Column(modifier = GlanceModifier.defaultWeight()) {
                                     Text(
                                         text = title,
-                                        maxLines = 1,
+                                        maxLines = if (layoutStyle == WidgetLayoutStyle.ARTWORK_FOCUS) 2 else 1,
                                         style = TextStyle(
                                             color = GlanceTheme.colors.onSurface,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
+                                            fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 14.sp else 16.sp
                                         )
                                     )
                                     Spacer(GlanceModifier.height(4.dp))
                                     Text(
-                                        text = artist.ifBlank { "Pulse Music" },
+                                        text = if (modeSuffix.isNotEmpty()) "${artist.ifBlank { "Pulse Music" }} · $modeSuffix" else artist.ifBlank { "Pulse Music" },
                                         maxLines = 1,
                                         style = TextStyle(
                                             color = GlanceTheme.colors.onSurfaceVariant,
-                                            fontSize = 13.sp
+                                            fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 12.sp else 13.sp
                                         )
                                     )
                                 }
-                                if (has) {
+                                if (has && showFavorite) {
                                     Image(
                                         provider = ImageProvider(favRes),
                                         contentDescription = if (isFavorite) "Unfavorite" else "Favorite",
@@ -289,14 +346,14 @@ class PlayerWidget : GlanceAppWidget() {
                                 }
                             }
                             Spacer(GlanceModifier.defaultWeight())
-                            if (has && dur > 0L) {
+                            if (showProgress && has && dur > 0L) {
                                 LinearProgressIndicator(
                                     progress = progress,
                                     modifier = GlanceModifier.fillMaxWidth().height(4.dp).cornerRadius(2.dp),
                                     color = GlanceTheme.colors.primary,
                                     backgroundColor = GlanceTheme.colors.surfaceVariant
                                 )
-                                Spacer(GlanceModifier.height(10.dp))
+                                Spacer(GlanceModifier.height(if (layoutStyle == WidgetLayoutStyle.COMPACT) 6.dp else 10.dp))
                             }
                             Row(
                                 modifier = GlanceModifier.fillMaxWidth(),
@@ -304,34 +361,54 @@ class PlayerWidget : GlanceAppWidget() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Image(
+                                    provider = ImageProvider(R.drawable.ic_w_shuffle),
+                                    contentDescription = if (shuffle) "Disable shuffle" else "Enable shuffle",
+                                    colorFilter = shuffleTint,
+                                    modifier = GlanceModifier
+                                        .size(if (layoutStyle == WidgetLayoutStyle.COMPACT) 32.dp else 36.dp)
+                                        .padding(5.dp)
+                                        .clickable(actionRunCallback<ToggleShuffleCb>())
+                                )
+                                Spacer(GlanceModifier.width(if (layoutStyle == WidgetLayoutStyle.COMPACT) 6.dp else 10.dp))
+                                Image(
                                     provider = ImageProvider(R.drawable.ic_w_prev),
                                     contentDescription = "Previous",
                                     colorFilter = iconTint,
                                     modifier = GlanceModifier
-                                        .size(44.dp)
+                                        .size(if (layoutStyle == WidgetLayoutStyle.COMPACT) 40.dp else 44.dp)
                                         .padding(4.dp)
                                         .clickable(actionRunCallback<PrevCb>())
                                 )
-                                Spacer(GlanceModifier.width(18.dp))
+                                Spacer(GlanceModifier.width(if (layoutStyle == WidgetLayoutStyle.COMPACT) 8.dp else 14.dp))
                                 val playRes = if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
                                 Image(
                                     provider = ImageProvider(playRes),
                                     contentDescription = if (playing) "Pause" else "Play",
                                     colorFilter = primaryTint,
                                     modifier = GlanceModifier
-                                        .size(48.dp)
+                                        .size(if (layoutStyle == WidgetLayoutStyle.COMPACT) 44.dp else 48.dp)
                                         .padding(4.dp)
                                         .clickable(actionRunCallback<PlayPauseCb>())
                                 )
-                                Spacer(GlanceModifier.width(18.dp))
+                                Spacer(GlanceModifier.width(if (layoutStyle == WidgetLayoutStyle.COMPACT) 8.dp else 14.dp))
                                 Image(
                                     provider = ImageProvider(R.drawable.ic_w_next),
                                     contentDescription = "Next",
                                     colorFilter = iconTint,
                                     modifier = GlanceModifier
-                                        .size(44.dp)
+                                        .size(if (layoutStyle == WidgetLayoutStyle.COMPACT) 40.dp else 44.dp)
                                         .padding(4.dp)
                                         .clickable(actionRunCallback<NextCb>())
+                                )
+                                Spacer(GlanceModifier.width(if (layoutStyle == WidgetLayoutStyle.COMPACT) 6.dp else 10.dp))
+                                Image(
+                                    provider = ImageProvider(repeatRes),
+                                    contentDescription = "Cycle repeat mode",
+                                    colorFilter = repeatTint,
+                                    modifier = GlanceModifier
+                                        .size(if (layoutStyle == WidgetLayoutStyle.COMPACT) 32.dp else 36.dp)
+                                        .padding(5.dp)
+                                        .clickable(actionRunCallback<CycleRepeatCb>())
                                 )
                             }
                         }
@@ -394,6 +471,34 @@ class ToggleFavoriteCb : ActionCallback {
                     SessionCommand(MusicPlaybackService.ACTION_TOGGLE_FAVORITE, Bundle.EMPTY),
                     Bundle.EMPTY
                 )
+            }
+        }
+        runCatching {
+            PlayerWidget().updateAll(context)
+        }
+    }
+}
+
+class ToggleShuffleCb : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        runCatching {
+            WidgetControls.send(context) { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        }
+        runCatching {
+            PlayerWidget().updateAll(context)
+        }
+    }
+}
+
+class CycleRepeatCb : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        runCatching {
+            WidgetControls.send(context) {
+                it.repeatMode = when (it.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
             }
         }
         runCatching {

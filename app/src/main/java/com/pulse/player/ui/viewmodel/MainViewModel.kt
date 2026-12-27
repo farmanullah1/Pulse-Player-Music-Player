@@ -30,6 +30,7 @@ import com.pulse.player.data.backup.StagedBackup
 import com.pulse.player.data.backup.classic.FavoritesRepository
 import com.pulse.player.data.db.BookmarkEntity
 import com.pulse.player.data.db.GenreStat
+import com.pulse.player.data.db.LyricsEntity
 import com.pulse.player.data.db.PlaylistEntity
 import com.pulse.player.data.db.SavedQueueEntity
 import com.pulse.player.data.db.SmartPlaylistEntity
@@ -44,6 +45,8 @@ import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.DeviceDspRule
+import com.pulse.player.data.settings.GlassBorderStyle
+import com.pulse.player.data.settings.HapticStrength
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -55,10 +58,13 @@ import com.pulse.player.data.settings.SavedStudioPreset
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.data.settings.SeekStylePreset
+import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.data.settings.SoundProfile
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.data.settings.TrackSwipeAction
 import com.pulse.player.data.settings.VisualizerStyle
+import com.pulse.player.data.settings.WidgetLayoutStyle
+import com.pulse.player.data.settings.WidgetOpacityPreset
 import com.pulse.player.library.DiscoveryBundle
 import com.pulse.player.library.FolderTreeState
 import com.pulse.player.library.RecommendedTrack
@@ -149,6 +155,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val forgottenFavorites: StateFlow<List<Track>> = c.playlist.forgottenFavorites
     val longTracks: StateFlow<List<Track>> = c.playlist.longTracks
     val excludedFolders: StateFlow<Set<String>> = c.playlist.excludedFolders
+    val pinnedFolders: StateFlow<Set<String>> = c.playlist.pinnedFolders
+    val pinnedAlbums: StateFlow<Set<String>> = c.playlist.pinnedAlbums
+    val pinnedArtists: StateFlow<Set<String>> = c.playlist.pinnedArtists
+    val pinnedPlaylists: StateFlow<Set<String>> = c.playlist.pinnedPlaylists
 
     // Settings
     val themeMode: StateFlow<ThemeMode> = c.settingsState.themeMode
@@ -204,7 +214,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val miniPlayerExtraAction: StateFlow<MiniPlayerExtraAction> = c.settingsState.miniPlayerExtraAction
     val miniPlayerArtworkSpin: StateFlow<Boolean> = c.settingsState.miniPlayerArtworkSpin
     val bottomNavLabelMode: StateFlow<BottomNavLabelMode> = c.settingsState.bottomNavLabelMode
+    val glassBorderStyle: StateFlow<GlassBorderStyle> = c.settingsState.glassBorderStyle
+    val filmGrainEnabled: StateFlow<Boolean> = c.settingsState.filmGrainEnabled
+    val widgetOpacityPreset: StateFlow<WidgetOpacityPreset> = c.settingsState.widgetOpacityPreset
+    val widgetLayoutStyle: StateFlow<WidgetLayoutStyle> = c.settingsState.widgetLayoutStyle
+    val widgetShowProgress: StateFlow<Boolean> = c.settingsState.widgetShowProgress
+    val widgetShowFavorite: StateFlow<Boolean> = c.settingsState.widgetShowFavorite
+    val hapticStrength: StateFlow<HapticStrength> = c.settingsState.hapticStrength
+    val seekStepSeconds: StateFlow<Int> = c.settingsState.seekStepSeconds
+    val doubleTapSeekEnabled: StateFlow<Boolean> = c.settingsState.doubleTapSeekEnabled
+    val shareCardTheme: StateFlow<ShareCardTheme> = c.settingsState.shareCardTheme
+    val smartShuffleEnabled: StateFlow<Boolean> = c.settingsState.smartShuffleEnabled
+    val lastTempoPresetId: StateFlow<String> = c.settingsState.lastTempoPresetId
+    val frostedBlurIntensity: StateFlow<Float> = c.settingsState.frostedBlurIntensity
+    val frostedTintAlpha: StateFlow<Float> = c.settingsState.frostedTintAlpha
+    val frostedGlobalChrome: StateFlow<Boolean> = c.settingsState.frostedGlobalChrome
     val artworkAccent: MutableStateFlow<Color> = c.settingsState.artworkAccent
+    val artworkPalette: StateFlow<com.pulse.player.ui.theme.ArtworkPalette> = c.settingsState.artworkPalette
+    fun setFrostedBlurIntensity(value: Float) = c.settingsState.setFrostedBlurIntensity(value)
+    fun setFrostedTintAlpha(value: Float) = c.settingsState.setFrostedTintAlpha(value)
+    fun setFrostedGlobalChrome(enabled: Boolean) = c.settingsState.setFrostedGlobalChrome(enabled)
+    fun setSmartShuffleEnabled(enabled: Boolean) = c.settingsState.setSmartShuffleEnabled(enabled)
+    fun applyAndSaveTempoPreset(preset: com.pulse.player.ui.util.TempoPitchPreset) = c.settingsState.applyAndSaveTempoPreset(preset)
     fun setThemeMode(m: ThemeMode) = c.settingsState.setThemeMode(m)
     fun setSkin(id: String) = c.settingsState.setSkin(id)
     fun applyPlayerTheme(id: String) = c.settingsState.applyPlayerTheme(id)
@@ -258,6 +289,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = c.settingsState.setMiniPlayerExtraAction(action)
     fun setMiniPlayerArtworkSpin(enabled: Boolean) = c.settingsState.setMiniPlayerArtworkSpin(enabled)
     fun setBottomNavLabelMode(mode: BottomNavLabelMode) = c.settingsState.setBottomNavLabelMode(mode)
+    fun setGlassBorderStyle(style: GlassBorderStyle) = c.settingsState.setGlassBorderStyle(style)
+    fun setFilmGrainEnabled(enabled: Boolean) = c.settingsState.setFilmGrainEnabled(enabled)
+    fun setWidgetOpacityPreset(preset: WidgetOpacityPreset) = c.settingsState.setWidgetOpacityPreset(preset)
+    fun setWidgetLayoutStyle(style: WidgetLayoutStyle) = c.settingsState.setWidgetLayoutStyle(style)
+    fun setWidgetShowProgress(show: Boolean) = c.settingsState.setWidgetShowProgress(show)
+    fun setWidgetShowFavorite(show: Boolean) = c.settingsState.setWidgetShowFavorite(show)
+    fun setHapticStrength(strength: HapticStrength) = c.settingsState.setHapticStrength(strength)
+    fun setSeekStepSeconds(seconds: Int) = c.settingsState.setSeekStepSeconds(seconds)
+    fun setDoubleTapSeekEnabled(enabled: Boolean) = c.settingsState.setDoubleTapSeekEnabled(enabled)
+    fun setShareCardTheme(theme: ShareCardTheme) = c.settingsState.setShareCardTheme(theme)
 
     fun saveCurrentStudioPreset(name: String) {
         val preset = c.settingsState.captureCurrentPreset(name = name)
@@ -388,6 +429,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val createPlaylistOpen = c.nav.createPlaylistOpen
     val batchAddToPlaylistOpen = c.nav.batchAddToPlaylistOpen
     val outputRouteSheetOpen = c.nav.outputRouteSheetOpen
+    val trackNoteDialogTrack = c.nav.trackNoteDialogTrack
     val songDetailsTrack: MutableStateFlow<Track?> = c.tagEditor.songDetailsTrack
     val tagEditorTrack: MutableStateFlow<Track?> = c.tagEditor.tagEditorTrack
     val batchTagTracksOpen: MutableStateFlow<List<Track>?> = c.tagEditor.batchTagTracksOpen
@@ -442,6 +484,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val topPlayedTracks: StateFlow<List<Track>> = c.browser.topPlayedTracks
     val recentlyPlayedTracks: StateFlow<List<Track>> = c.browser.recentlyPlayedTracks
     val customSmartPlaylists: StateFlow<List<SmartPlaylistEntity>> = c.browser.customSmartPlaylists
+    val trackRatings: StateFlow<Map<String, Int>> = c.browser.trackRatings
+    fun setTrackRating(trackId: String, rating: Int) = c.browser.setTrackRating(trackId, rating)
+    val trackNotes: StateFlow<Map<String, String>> = c.browser.trackNotes
+    fun setTrackNote(trackId: String, note: String) = c.browser.setTrackNote(trackId, note)
     fun setSortField(field: SortField) = c.browser.setSortField(field)
     fun toggleSortOrder() = c.browser.toggleSortOrder()
     fun setEntitySortMode(mode: EntitySortMode) = c.browser.setEntitySortMode(mode)
@@ -449,6 +495,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleFilterHiRes() = c.browser.toggleFilterHiRes()
     fun toggleFilterLong() = c.browser.toggleFilterLong()
     fun toggleFilterUnplayed() = c.browser.toggleFilterUnplayed()
+    fun toggleFilterTopRated() = c.browser.toggleFilterTopRated()
     fun resetFilters() = c.browser.resetFilters()
     fun isHiResTrack(t: Track): Boolean = c.browser.isHiResTrack(t)
     fun sortTrackList(list: List<Track>, field: SortField, asc: Boolean): List<Track> = c.browser.sortTrackList(list, field, asc)
@@ -490,24 +537,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createPlaylist(name: String) = c.playlist.createPlaylist(name)
     fun renamePlaylist(id: Long, name: String) = c.playlist.renamePlaylist(id, name)
     fun deletePlaylist(id: Long) = c.playlist.deletePlaylist(id)
+    fun clonePlaylist(source: PlaylistEntity) = c.playlist.clonePlaylist(source)
+    fun mergePlaylistInto(sourceId: Long, targetId: Long, sourceName: String, targetName: String) =
+        c.playlist.mergePlaylistInto(sourceId, targetId, sourceName, targetName)
     fun addTrackToPlaylist(playlistId: Long, trackId: String) = c.playlist.addTrackToPlaylist(playlistId, trackId)
     fun removeTrackFromPlaylist(playlistId: Long, trackId: String) = c.playlist.removeTrackFromPlaylist(playlistId, trackId)
     fun reorderPlaylistTracks(playlistId: Long, orderedIds: List<String>) = c.playlist.reorderPlaylistTracks(playlistId, orderedIds)
+    fun reorderPlaylistTracksWithUndo(playlistId: Long, previousIds: List<String>, newIds: List<String>, label: String) =
+        c.playlist.reorderPlaylistTracksWithUndo(playlistId, previousIds, newIds, label)
+    fun togglePinnedFolder(path: String) = c.playlist.togglePinnedFolder(path)
+    fun togglePinnedAlbum(albumName: String) = c.playlist.togglePinnedAlbum(albumName)
+    fun togglePinnedArtist(artistName: String) = c.playlist.togglePinnedArtist(artistName)
+    fun togglePinnedPlaylist(playlist: PlaylistEntity) = c.playlist.togglePinnedPlaylist(playlist)
     fun addSelectedToPlaylist(playlistId: Long, ids: List<String> = selected.value.toList()) = c.playlist.addSelectedToPlaylist(playlistId, ids)
     fun saveQueueAsPlaylist(name: String) = c.playlist.saveQueueAsPlaylist(name)
     fun favoriteSelected() = c.playlist.favoriteSelected()
     fun moveSelectedToRecycleBin() = c.playlist.moveSelectedToRecycleBin()
     fun exportLrcToUri(destUri: Uri, lines: List<LrcLine>) = c.playlist.exportLrcToUri(destUri, lines)
+    fun exportLibraryCsv(destUri: Uri) = c.playlist.exportLibraryCsv(destUri, trackRatings.value)
+    fun exportLibraryM3u8(destUri: Uri) = c.playlist.exportLibraryM3u8(destUri)
     fun scan() = c.playlist.scan()
     fun addSafFolder(uri: Uri) = c.playlist.addSafFolder(uri)
     fun scanTree(uri: Uri) = c.playlist.addSafFolder(uri)
     fun excludeFolder(path: String) = c.playlist.excludeFolder(path)
+    fun excludeFolders(paths: Collection<String>) = c.playlist.excludeFolders(paths)
     fun unexcludeFolder(path: String) = c.playlist.unexcludeFolder(path)
     fun clearExcludedFolders() = c.playlist.clearExcludedFolders()
     fun seedSampleTrack() = c.playlist.seedSampleTrack()
+    fun removeSampleTracks() = c.playlist.removeSampleTracks()
 
     // Lyrics, Bookmarks & Queue Export
     fun lyrics(trackId: String?) = c.lyrics.lyrics(trackId)
+    val allLyrics: Flow<List<LyricsEntity>> = c.lyrics.allLyrics
+    val allBookmarks: Flow<List<BookmarkEntity>> = c.lyrics.allBookmarks
     fun observeResolvedLyrics(trackId: String?, dataPath: String?): Flow<ResolvedLyrics> = c.lyrics.observeResolvedLyrics(trackId, dataPath)
     fun importLyrics(trackId: String, uri: Uri) = c.lyrics.importLyrics(trackId, uri)
     fun saveSyncedLyrics(trackId: String, lines: List<LrcLine>) = c.lyrics.saveSyncedLyrics(trackId, lines)
@@ -515,6 +577,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveLyricsForTrack(trackId: String, lyricsText: String): Boolean = c.lyrics.saveLyricsForTrack(trackId, lyricsText)
     fun bookmarksFor(trackId: String?): Flow<List<BookmarkEntity>> = c.lyrics.bookmarksFor(trackId)
     fun addBookmark(trackId: String, positionMs: Long, label: String = "") = c.lyrics.addBookmark(trackId, positionMs, label)
+    fun updateBookmarkLabel(id: Long, newLabel: String) = c.lyrics.updateBookmarkLabel(id, newLabel)
     fun deleteBookmark(id: Long) = c.lyrics.deleteBookmark(id)
     val savedQueues: StateFlow<List<SavedQueueEntity>> = c.importExport.savedQueues
     fun saveCurrentQueueSession(name: String) = c.importExport.saveCurrentQueueSession(name)
@@ -540,6 +603,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addToQueue(t: Track) = c.queue.addToQueue(t)
     fun playExternal(uri: Uri) = c.queue.playExternal(uri)
     fun playTrackById(id: String) = c.queue.playTrackById(id)
+    fun playTrackByIdAt(id: String, positionMs: Long) = c.queue.playTrackByIdAt(id, positionMs)
     fun removeFromQueueWithUndo(index: Int) = c.queue.removeFromQueueWithUndo(index)
     fun clearQueueWithUndo() = c.queue.clearQueueWithUndo()
     fun moveQueueItemToNext(index: Int) = c.queue.moveQueueItemToNext(index)
@@ -677,5 +741,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         c.settingsState.bindPlaybackAndArtwork()
-        viewModelScope.launch { kotlinx.coroutines.delay(200L); refreshStats(); refreshLastBackup() }
+        viewModelScope.launch {
+            c.playlist.autoSeedSamplesIfEmpty()
+            kotlinx.coroutines.delay(200L)
+            refreshStats()
+            refreshLastBackup()
+        }
     } }

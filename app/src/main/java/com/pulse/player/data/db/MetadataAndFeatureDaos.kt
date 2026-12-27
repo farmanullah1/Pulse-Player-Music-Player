@@ -17,6 +17,9 @@ interface LyricsDao {
     @Query("SELECT * FROM lyrics WHERE trackId = :id")
     fun observe(id: String): Flow<LyricsEntity?>
 
+    @Query("SELECT * FROM lyrics")
+    fun observeAll(): Flow<List<LyricsEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(l: LyricsEntity)
 
@@ -28,6 +31,9 @@ interface LyricsDao {
 interface TrackMetaDao {
     @Query("SELECT * FROM track_meta WHERE trackId = :id")
     fun observe(id: String): Flow<TrackMetaEntity?>
+
+    @Query("SELECT * FROM track_meta WHERE trackId = :id")
+    suspend fun byId(id: String): TrackMetaEntity?
 
     @Upsert
     suspend fun upsert(m: TrackMetaEntity)
@@ -45,6 +51,9 @@ interface TrackMetaDao {
         "(SELECT COUNT(*) FROM favorites) || ':' || (SELECT COALESCE(MAX(addedAtMs), 0) FROM favorites)"
     )
     fun observeRatedTick(): Flow<String>
+
+    @Query("SELECT COUNT(*) || ':' || COALESCE(SUM(LENGTH(note)), 0) FROM track_meta")
+    fun observeNotesTick(): Flow<String>
 
     @Query(
         "SELECT ${TrackDao.SUMMARY_COLS}, (f.trackId IS NOT NULL) AS isFavorite " +
@@ -202,8 +211,14 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE trackId = :trackId ORDER BY positionMs")
     fun forTrack(trackId: String): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks ORDER BY createdAtMs DESC")
+    fun observeAll(): Flow<List<BookmarkEntity>>
+
     @Insert
     suspend fun add(b: BookmarkEntity): Long
+
+    @Query("UPDATE bookmarks SET label = :label WHERE id = :id")
+    suspend fun updateLabel(id: Long, label: String)
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun remove(id: Long)

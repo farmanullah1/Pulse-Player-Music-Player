@@ -62,6 +62,8 @@ import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.components.subtleFilmGrain
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MusicGenState
 
@@ -74,20 +76,22 @@ internal fun StudioHeroBannerCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, com.pulse.player.ui.components.glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.34f))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .subtleFilmGrain(alpha = 0.06f)
+                .glassTopSheen(strength = 0.85f)
         ) {
-            Image(
-                painter = painterResource(R.drawable.img_studio_banner_1797419496853),
+            com.pulse.player.ui.components.AsyncDrawableBanner(
+                resId = R.drawable.img_studio_banner_1797419496853,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.55f)
+                alpha = 0.56f,
+                targetPx = 768,
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier

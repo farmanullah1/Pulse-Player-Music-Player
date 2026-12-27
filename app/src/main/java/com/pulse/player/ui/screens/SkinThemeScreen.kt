@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +80,7 @@ import com.pulse.player.BuildConfig
 import com.pulse.player.data.ErrorCategory
 import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.ui.components.DynamicBlurBackdrop
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.components.SurfaceSkinPreview
@@ -102,6 +105,7 @@ fun SkinThemeScreen(vm: MainViewModel) {
     val colorSource by vm.colorSource.collectAsStateWithLifecycle()
     val seedColor by vm.seedColor.collectAsStateWithLifecycle()
     val artworkAccent by vm.artworkAccent.collectAsStateWithLifecycle()
+    val artworkPalette by vm.artworkPalette.collectAsStateWithLifecycle()
     val cornerRadiusDp by vm.cornerRadiusDp.collectAsStateWithLifecycle()
     val fontStyle by vm.fontStyle.collectAsStateWithLifecycle()
     val playerState by vm.player.state.collectAsStateWithLifecycle()
@@ -309,13 +313,30 @@ fun SkinThemeScreen(vm: MainViewModel) {
                 Text("Live Wallpapers", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     WallpaperThumb(
+                        name = "Album Blur",
+                        selected = wallpaperPath == "preset:dynamic_blur",
+                        modifier = Modifier.width(104.dp),
+                        onClick = { vm.setWallpaper("preset:dynamic_blur") }
+                    ) {
+                        DynamicBlurBackdrop(
+                            artworkUri = playerState.artworkUri,
+                            palette = artworkPalette,
+                            blurStrength = 0.85f,
+                            dimStrength = 0.32f,
+                            animate = false,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    WallpaperThumb(
                         name = "Starry Sky",
                         selected = wallpaperPath == "preset:starry",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(104.dp),
                         onClick = { vm.setWallpaper("preset:starry") }
                     ) {
                         StarField(Modifier.fillMaxSize())
@@ -323,7 +344,7 @@ fun SkinThemeScreen(vm: MainViewModel) {
                     WallpaperThumb(
                         name = "Ocean Waves",
                         selected = wallpaperPath == "preset:waves",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(104.dp),
                         onClick = { vm.setWallpaper("preset:waves") }
                     ) {
                         WavesCanvas(Modifier.fillMaxSize())
@@ -331,7 +352,7 @@ fun SkinThemeScreen(vm: MainViewModel) {
                     WallpaperThumb(
                         name = "Sunset",
                         selected = wallpaperPath == "preset:mountain",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(104.dp),
                         onClick = { vm.setWallpaper("preset:mountain") }
                     ) {
                         MountainSunset(Modifier.fillMaxSize())

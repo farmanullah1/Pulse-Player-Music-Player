@@ -3,8 +3,11 @@ package com.pulse.player.ui.screens
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -14,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,7 +72,13 @@ import com.pulse.player.playback.RingtoneHelper
 import com.pulse.player.playback.RingtoneResult
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.GlowArtwork
+import com.pulse.player.ui.components.glassTopSheen
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import com.pulse.player.ui.theme.LocalDoubleTapSeekEnabled
 import com.pulse.player.ui.theme.LocalReducedMotion
+import com.pulse.player.ui.theme.LocalSeekStepSeconds
 import com.pulse.player.ui.themes.AcousticDisc
 import com.pulse.player.ui.themes.MountainSunset
 import com.pulse.player.ui.themes.PlayerLayout
@@ -75,7 +86,12 @@ import com.pulse.player.ui.themes.PlayerThemes
 import com.pulse.player.ui.themes.StarField
 import com.pulse.player.ui.themes.VinylDisc
 import com.pulse.player.ui.themes.WavesCanvas
+import com.pulse.player.ui.util.rememberPulseHaptics
 import com.pulse.player.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -87,8 +103,19 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
     val swipeSkip by vm.playerSwipeSkip.collectAsStateWithLifecycle()
     val cornerRadiusDp by vm.cornerRadiusDp.collectAsStateWithLifecycle()
     val theme = PlayerThemes.firstOrNull { it.id == id } ?: PlayerThemes[0]
-    val haptic = LocalHapticFeedback.current
+    val pulseHaptics = rememberPulseHaptics()
+    val doubleTapSeekEnabled = LocalDoubleTapSeekEnabled.current
+    val seekStepSeconds = LocalSeekStepSeconds.current
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
+    var seekFeedbackDir by remember { mutableIntStateOf(0) } // -1 back, +1 fwd, 0 none
+    var seekFeedbackNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(seekFeedbackNonce) {
+        if (seekFeedbackNonce > 0) {
+            delay(650L)
+            seekFeedbackDir = 0
+        }
+    }
 
     val artRadius = when (coverShape) {
         "CIRCLE", "VINYL_DISC" -> 140.dp
@@ -97,16 +124,16 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
         else -> cornerRadiusDp.coerceIn(8, 28).dp
     }
 
-    val gestureMod = if (swipeSkip) {
+    val swipeMod = if (swipeSkip) {
         Modifier.pointerInput(s.mediaId, swipeSkip) {
             detectHorizontalDragGestures(
                 onDragStart = { dragAccumulated = 0f },
                 onDragEnd = {
                     if (dragAccumulated < -80f) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        pulseHaptics.confirm()
                         vm.player.next()
                     } else if (dragAccumulated > 80f) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        pulseHaptics.confirm()
                         vm.player.previous()
                     }
                     dragAccumulated = 0f
@@ -119,7 +146,33 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
         Modifier
     }
 
-    BoxWithConstraints(modifier = gestureMod, contentAlignment = Alignment.Center) {
+    val doubleTapMod = if (doubleTapSeekEnabled) {
+        Modifier.pointerInput(s.mediaId, doubleTapSeekEnabled, seekStepSeconds) {
+            detectTapGestures(
+                onDoubleTap = { offset ->
+                    val isRightHalf = offset.x >= size.width / 2f
+                    val deltaMs = seekStepSeconds * 1000L * if (isRightHalf) 1L else -1L
+                    vm.player.skipBy(deltaMs)
+                    pulseHaptics.tick()
+                    seekFeedbackDir = if (isRightHalf) 1 else -1
+                    seekFeedbackNonce += 1
+                }
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    BoxWithConstraints(
+        modifier = swipeMod
+            .then(doubleTapMod)
+            .semantics {
+                if (doubleTapSeekEnabled) {
+                    contentDescription = "Artwork stage. Double-tap left or right side to seek by $seekStepSeconds seconds."
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
         val stageSize = minOf(maxWidth, maxHeight).coerceIn(148.dp, 280.dp)
         val compactArtSize = (stageSize * 0.78f).coerceIn(120.dp, 220.dp)
         Crossfade(theme, animationSpec = tween(400), label = "ptheme") { t ->
@@ -247,6 +300,43 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                     MountainSunset(Modifier.fillMaxSize())
                     Artwork(s.artworkUri, compactArtSize, radius = artRadius, px = 512)
                 }
+                PlayerLayout.FROSTED_GLASS -> {
+                    val frostedShape = remember { RoundedCornerShape(26.dp) }
+                    Surface(
+                        shape = frostedShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(
+                            1.dp,
+                            remember(glowColor) {
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.42f),
+                                        glowColor.copy(alpha = 0.35f),
+                                        Color.White.copy(alpha = 0.14f)
+                                    )
+                                )
+                            }
+                        ),
+                        modifier = Modifier.size(stageSize)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .glassTopSheen(strength = 1.0f)
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Artwork(
+                                uri = s.artworkUri,
+                                size = (stageSize - 28.dp).coerceAtLeast(116.dp),
+                                radius = artRadius,
+                                px = 512,
+                                shadowElevation = 12.dp,
+                                showSpecSheen = true
+                            )
+                        }
+                    }
+                }
                 else -> if (artworkGlow && coverShape == "ROUNDED") {
                     GlowArtwork(uri = s.artworkUri, size = stageSize, glow = glowColor)
                 } else {
@@ -256,6 +346,39 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                         radius = artRadius,
                         px = 512,
                         modifier = if (artworkGlow) Modifier.border(2.dp, glowColor.copy(alpha = 0.5f), RoundedCornerShape(artRadius)) else Modifier
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = seekFeedbackDir != 0,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier
+                .align(if (seekFeedbackDir > 0) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(horizontal = 16.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, glowColor.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (seekFeedbackDir > 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+                        contentDescription = null,
+                        tint = glowColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "${if (seekFeedbackDir > 0) "+" else "-"}${seekStepSeconds}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

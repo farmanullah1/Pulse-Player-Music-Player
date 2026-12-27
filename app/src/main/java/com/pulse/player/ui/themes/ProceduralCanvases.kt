@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -190,39 +191,244 @@ fun VinylDisc(s: PlaybackUiState, modifier: Modifier = Modifier) {
     val powerSave = LocalPowerSaveMode.current
     val intensity = LocalAnimationIntensity.current
     val durationScale = VisualMotionPolicy.durationScaleForIntensity(intensity, reduced, powerSave)
+    val accent = MaterialTheme.colorScheme.primary
     LaunchedEffect(s.isPlaying, durationScale) {
         if (s.isPlaying && durationScale > 0.01f) {
             val spinMs = (6000f * durationScale).roundToInt().coerceAtLeast(32)
             while (true) rot.animateTo(rot.value + 360f, tween(spinMs, easing = LinearEasing))
         }
     }
-    val arm by animateFloatAsState(if (s.isPlaying) 0f else -25f, spring(), label = "arm")
+    val arm by animateFloatAsState(
+        targetValue = if (s.isPlaying) 0f else -24f,
+        animationSpec = if (reduced || powerSave) tween(0) else spring(dampingRatio = 0.72f),
+        label = "arm"
+    )
     Box(modifier.size(300.dp), Alignment.Center) {
+        // Grounded soft drop shadow beneath platter
+        Canvas(Modifier.size(292.dp)) {
+            if (size.minDimension <= 1f) return@Canvas
+            val shadowCenter = Offset(size.width / 2f, size.height / 2f + 10.dp.toPx())
+            val shadowR = (size.minDimension / 2f).coerceAtLeast(1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.62f),
+                        Color.Black.copy(alpha = 0.24f),
+                        Color.Transparent
+                    ),
+                    center = shadowCenter,
+                    radius = shadowR
+                ),
+                radius = shadowR,
+                center = shadowCenter
+            )
+        }
+
+        // Spinning vinyl record body and micro-grooves
         Canvas(Modifier.size(280.dp).graphicsLayer { rotationZ = rot.value }) {
             if (size.minDimension <= 1f) return@Canvas
-            drawCircle(Color(0xFF0B0B0F))
-            for (i in 1..9) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerR = size.minDimension / 2f
+            // Outer obsidian vinyl body with slight edge bevel
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF1A1A22),
+                        Color(0xFF0C0C11),
+                        Color(0xFF07070A),
+                        Color(0xFF15151C)
+                    ),
+                    center = center,
+                    radius = outerR
+                ),
+                radius = outerR,
+                center = center
+            )
+            // Outer rim highlight
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f),
+                radius = outerR - 0.75.dp.toPx(),
+                center = center,
+                style = Stroke(1.2.dp.toPx())
+            )
+            // Dense concentric micro-grooves
+            for (i in 1..18) {
+                val frac = 0.42f + i * 0.030f
+                val alpha = if (i % 3 == 0) 0.085f else 0.038f
                 drawCircle(
-                    Color.White.copy(0.05f),
-                    size.minDimension / 2 * (0.35f + i * 0.065f),
-                    style = Stroke(1.dp.toPx())
+                    color = Color.White.copy(alpha = alpha),
+                    radius = outerR * frac,
+                    center = center,
+                    style = Stroke(0.7.dp.toPx())
                 )
             }
+            // Inner dead-wax glossy collar
+            drawCircle(
+                color = Color.White.copy(alpha = 0.12f),
+                radius = outerR * 0.41f,
+                center = center,
+                style = Stroke(1.5.dp.toPx())
+            )
+            // Subtle accent ring around center artwork label
+            drawCircle(
+                color = accent.copy(alpha = 0.45f),
+                radius = outerR * 0.395f,
+                center = center,
+                style = Stroke(1.dp.toPx())
+            )
         }
-        Artwork(s.artworkUri, 110.dp, Modifier.graphicsLayer { rotationZ = rot.value }, radius = 55.dp, px = 256)
+
+        // Fixed anisotropic light sheen (classic figure-8 vinyl reflection)
+        Canvas(Modifier.size(280.dp)) {
+            if (size.minDimension <= 1f) return@Canvas
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerR = size.minDimension / 2f
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    0.00f to Color.Transparent,
+                    0.10f to Color.White.copy(alpha = 0.14f),
+                    0.17f to Color.White.copy(alpha = 0.04f),
+                    0.26f to Color.Transparent,
+                    0.50f to Color.Transparent,
+                    0.60f to Color.White.copy(alpha = 0.12f),
+                    0.67f to Color.White.copy(alpha = 0.03f),
+                    0.76f to Color.Transparent,
+                    1.00f to Color.Transparent,
+                    center = center
+                ),
+                radius = outerR * 0.98f,
+                center = center
+            )
+            // Subtle dark vignette at inner label edge
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.00f to Color.Transparent,
+                    0.38f to Color.Black.copy(alpha = 0.35f),
+                    0.46f to Color.Transparent,
+                    1.00f to Color.Transparent,
+                    center = center,
+                    radius = outerR
+                ),
+                radius = outerR,
+                center = center
+            )
+        }
+
+        // Spinning center artwork label + spindle hole
+        Box(contentAlignment = Alignment.Center) {
+            Artwork(
+                uri = s.artworkUri,
+                size = 110.dp,
+                modifier = Modifier.graphicsLayer { rotationZ = rot.value },
+                radius = 55.dp,
+                px = 256,
+                shadowElevation = 6.dp
+            )
+            Canvas(Modifier.size(16.dp)) {
+                drawCircle(Color(0xFF1A1A22), radius = size.minDimension / 2f)
+                drawCircle(Color.White.copy(alpha = 0.45f), radius = size.minDimension / 2f, style = Stroke(1.2.dp.toPx()))
+                drawCircle(Color.Black, radius = size.minDimension * 0.28f)
+            }
+        }
+
+        // Sculpted tonearm with soft shadow, counterweight, brushed shaft, and cartridge headshell
         Canvas(
             Modifier.matchParentSize().graphicsLayer {
                 rotationZ = arm
-                transformOrigin = TransformOrigin(0.92f, 0.08f)
+                transformOrigin = TransformOrigin(0.90f, 0.11f)
             }
         ) {
             if (size.width <= 1f || size.height <= 1f) return@Canvas
+            val pivot = Offset(size.width * 0.90f, size.height * 0.11f)
+            val tail = Offset(size.width * 0.95f, size.height * 0.03f)
+            val elbow = Offset(size.width * 0.72f, size.height * 0.36f)
+            val tip = Offset(size.width * 0.59f, size.height * 0.49f)
+            val shadowOff = Offset(3.dp.toPx(), 5.dp.toPx())
+
+            // Drop shadow beneath shaft & headshell
             drawLine(
-                Color(0xFFDDDDDD),
-                Offset(size.width * 0.92f, size.height * 0.08f),
-                Offset(size.width * 0.55f, size.height * 0.5f),
-                6.dp.toPx(),
-                StrokeCap.Round
+                color = Color.Black.copy(alpha = 0.42f),
+                start = pivot + shadowOff,
+                end = elbow + shadowOff,
+                strokeWidth = 6.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color.Black.copy(alpha = 0.42f),
+                start = elbow + shadowOff,
+                end = tip + shadowOff,
+                strokeWidth = 10.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Counterweight cylinder behind pivot
+            drawLine(
+                color = Color(0xFF3E424E),
+                start = tail,
+                end = pivot,
+                strokeWidth = 14.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFF777C8A),
+                start = tail,
+                end = Offset(tail.x + (pivot.x - tail.x) * 0.6f, tail.y + (pivot.y - tail.y) * 0.6f),
+                strokeWidth = 12.dp.toPx(),
+                cap = StrokeCap.Butt
+            )
+
+            // Brushed aluminum arm shaft with top specular highlight
+            drawLine(
+                color = Color(0xFFD5D8E0),
+                start = pivot,
+                end = elbow,
+                strokeWidth = 5.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.70f),
+                start = Offset(pivot.x - 1.dp.toPx(), pivot.y - 1.dp.toPx()),
+                end = Offset(elbow.x - 1.dp.toPx(), elbow.y - 1.dp.toPx()),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Headshell cartridge housing
+            drawLine(
+                color = Color(0xFF23252E),
+                start = elbow,
+                end = tip,
+                strokeWidth = 10.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = if (s.isPlaying) accent else Color(0xFF9EA3B0),
+                start = Offset(elbow.x * 0.35f + tip.x * 0.65f, elbow.y * 0.35f + tip.y * 0.65f),
+                end = tip,
+                strokeWidth = 3.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Gimbal pivot base cap
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF4A4E5C), Color(0xFF1A1C24)),
+                    center = pivot,
+                    radius = 15.dp.toPx()
+                ),
+                radius = 15.dp.toPx(),
+                center = pivot
+            )
+            drawCircle(
+                color = Color(0xFFD5D8E0).copy(alpha = 0.65f),
+                radius = 15.dp.toPx(),
+                center = pivot,
+                style = Stroke(1.5.dp.toPx())
+            )
+            drawCircle(
+                color = Color(0xFFE6E9F0),
+                radius = 5.5.dp.toPx(),
+                center = pivot
             )
         }
     }
@@ -242,17 +448,90 @@ fun AcousticDisc(s: PlaybackUiState, modifier: Modifier = Modifier) {
         }
     }
     Box(modifier.size(300.dp), Alignment.Center) {
+        // Soft grounded shadow
+        Canvas(Modifier.size(292.dp)) {
+            if (size.minDimension <= 1f) return@Canvas
+            val shadowCenter = Offset(size.width / 2f, size.height / 2f + 10.dp.toPx())
+            val shadowR = (size.minDimension / 2f).coerceAtLeast(1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.56f),
+                        Color.Black.copy(alpha = 0.20f),
+                        Color.Transparent
+                    ),
+                    center = shadowCenter,
+                    radius = shadowR
+                ),
+                radius = shadowR,
+                center = shadowCenter
+            )
+        }
         Canvas(Modifier.size(280.dp).graphicsLayer { rotationZ = rot.value }) {
             if (size.minDimension <= 1f) return@Canvas
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF6B3E26), Color(0xFF1E0F08))))
-            for (i in 1..8) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerR = size.minDimension / 2f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF7B492D), Color(0xFF422214), Color(0xFF1A0D07)),
+                    center = center,
+                    radius = outerR
+                ),
+                radius = outerR,
+                center = center
+            )
+            // Outer warm rim bevel
+            drawCircle(
+                color = Color(0xFFE5B585).copy(alpha = 0.25f),
+                radius = outerR - 1.dp.toPx(),
+                center = center,
+                style = Stroke(1.5.dp.toPx())
+            )
+            // Fine concentric wood/rosette inlay rings
+            for (i in 1..12) {
+                val frac = 0.43f + i * 0.044f
+                val isAccentRing = i == 2 || i == 6 || i == 10
                 drawCircle(
-                    Color(0xFFB57E52).copy(alpha = 0.08f),
-                    size.minDimension / 2 * (0.4f + i * 0.07f),
-                    style = Stroke(1.5.dp.toPx())
+                    color = if (isAccentRing) Color(0xFFD9A26E).copy(alpha = 0.20f) else Color(0xFFB57E52).copy(alpha = 0.08f),
+                    radius = outerR * frac,
+                    center = center,
+                    style = Stroke(if (isAccentRing) 1.6.dp.toPx() else 0.9.dp.toPx())
                 )
             }
+            // Brass inner collar around label artwork
+            drawCircle(
+                color = Color(0xFFE5B585).copy(alpha = 0.42f),
+                radius = outerR * 0.43f,
+                center = center,
+                style = Stroke(1.6.dp.toPx())
+            )
         }
-        Artwork(s.artworkUri, 120.dp, Modifier.graphicsLayer { rotationZ = rot.value }, radius = 60.dp, px = 256)
+        // Subtle warm fixed gloss reflection
+        Canvas(Modifier.size(280.dp)) {
+            if (size.minDimension <= 1f) return@Canvas
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerR = size.minDimension / 2f
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    0.00f to Color.Transparent,
+                    0.12f to Color(0xFFFFE4C4).copy(alpha = 0.14f),
+                    0.22f to Color.Transparent,
+                    0.62f to Color(0xFFFFE4C4).copy(alpha = 0.10f),
+                    0.72f to Color.Transparent,
+                    1.00f to Color.Transparent,
+                    center = center
+                ),
+                radius = outerR * 0.98f,
+                center = center
+            )
+        }
+        Artwork(
+            uri = s.artworkUri,
+            size = 120.dp,
+            modifier = Modifier.graphicsLayer { rotationZ = rot.value },
+            radius = 60.dp,
+            px = 256,
+            shadowElevation = 6.dp
+        )
     }
 }

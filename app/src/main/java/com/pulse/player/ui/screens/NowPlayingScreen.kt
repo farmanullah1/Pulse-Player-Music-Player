@@ -76,6 +76,7 @@ import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.playback.PlaybackUiState
 import com.pulse.player.ui.components.AuroraBackground
+import com.pulse.player.ui.components.BookmarkManagerDialog
 import com.pulse.player.ui.components.NowPlayingSpectrumVisualizer
 import com.pulse.player.ui.components.PlaybackErrorBanner
 import com.pulse.player.ui.theme.LocalReducedMotion
@@ -129,6 +130,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
             theme.layout == PlayerLayout.NAMIDA -> {
                 com.pulse.player.ui.theme.namida.NamidaPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
             }
+            theme.layout == PlayerLayout.FROSTED_GLASS -> {
+                com.pulse.player.ui.theme.frosted.FrostedGlassPlayerLayout(s = s, vm = vm, onBack = vm::closeNowPlaying)
+            }
             else -> StandardNowPlayingContent(vm = vm, s = s)
         }
     }
@@ -150,7 +154,10 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
     val artworkTapAction by vm.artworkTapAction.collectAsStateWithLifecycle()
     val artworkLongPressAction by vm.artworkLongPressAction.collectAsStateWithLifecycle()
     val queue by vm.player.queue.collectAsStateWithLifecycle()
+    val bookmarks by vm.bookmarksFor(s.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val bookmarkPositionsMs = remember(bookmarks) { bookmarks.map { it.positionMs } }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var bookmarkManagerOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showLyrics) {
         showLyrics = false
@@ -345,6 +352,9 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
                                 seekBarHeight = seekHeightDp,
                                 abStartFraction = abStartFrac,
                                 abEndFraction = abEndFrac,
+                                bookmarkPositionsMs = bookmarkPositionsMs,
+                                bookmarks = bookmarks,
+                                onManageBookmarks = { bookmarkManagerOpen = true },
                                 onSeek = vm.player::seekTo
                             )
 
@@ -518,6 +528,9 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
                         seekBarHeight = seekHeightDp,
                         abStartFraction = abStartFrac,
                         abEndFraction = abEndFrac,
+                        bookmarkPositionsMs = bookmarkPositionsMs,
+                        bookmarks = bookmarks,
+                        onManageBookmarks = { bookmarkManagerOpen = true },
                         onSeek = vm.player::seekTo
                     )
 
@@ -559,6 +572,18 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
                 }
             }
         }
+    }
+
+    if (bookmarkManagerOpen && s.mediaId != null) {
+        BookmarkManagerDialog(
+            bookmarks = bookmarks,
+            currentPositionMs = vm.player.position.value,
+            onJump = vm.player::seekTo,
+            onAddAtCurrent = { note -> vm.addBookmark(s.mediaId, vm.player.position.value, note) },
+            onUpdateLabel = vm::updateBookmarkLabel,
+            onDelete = vm::deleteBookmark,
+            onDismiss = { bookmarkManagerOpen = false }
+        )
     }
 }
 

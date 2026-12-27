@@ -74,9 +74,15 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val scope = rememberCoroutineScope()
 
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val skinId by vm.skinId.collectAsStateWithLifecycle()
     val wallpaperPath by vm.wallpaperPath.collectAsStateWithLifecycle()
+    val frostedBlurIntensity by vm.frostedBlurIntensity.collectAsStateWithLifecycle()
+    val frostedTintAlpha by vm.frostedTintAlpha.collectAsStateWithLifecycle()
+    val frostedGlobalChrome by vm.frostedGlobalChrome.collectAsStateWithLifecycle()
     val artworkAccent by vm.artworkAccent.collectAsStateWithLifecycle()
+    val artworkPalette by vm.artworkPalette.collectAsStateWithLifecycle()
     val isCurrentFavorite by vm.isCurrentFavorite.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
     val recycleBinCount by vm.recycleBinCount.collectAsStateWithLifecycle()
@@ -139,6 +145,21 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val showBottomBar = !wide && screen is Screen.Home
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val frostedActive = (skinId == "frosted_glass" || wallpaperPath == "preset:dynamic_blur") && themeMode != com.pulse.player.data.settings.ThemeMode.AMOLED
+    val frostedStyle = remember(frostedBlurIntensity, frostedTintAlpha, frostedGlobalChrome, frostedActive) {
+        com.pulse.player.ui.theme.FrostedGlassStyle.clamped(
+            blurIntensity = frostedBlurIntensity,
+            tintAlpha = frostedTintAlpha,
+            globalChrome = frostedGlobalChrome,
+            active = frostedActive
+        )
+    }
+
+    CompositionLocalProvider(
+        com.pulse.player.ui.theme.LocalArtworkPalette provides artworkPalette,
+        com.pulse.player.ui.theme.LocalArtworkUri provides ps.artworkUri,
+        com.pulse.player.ui.theme.LocalFrostedStyle provides frostedStyle
+    ) {
     AppBackground(themeMode, wallpaperPath = wallpaperPath) {
         CompositionLocalProvider(LocalTrackWaveformPeaks provides trackWaveform) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -214,6 +235,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         Screen.RecycleBin -> RecycleBinScreen(vm)
                                         Screen.ErrorLog -> ErrorLogScreen(vm)
                                         Screen.ListeningHistory -> ListeningHistoryScreen(vm)
+                                        Screen.GenresAndMetadata -> GenresAndMetadataScreen(vm)
                                         Screen.Transcribe -> TranscribeScreen(vm)
                                         Screen.GenerateMusic -> GenerateMusicScreen(vm)
                                         Screen.Customize -> PlayerCustomizeScreen(vm)
@@ -267,8 +289,9 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                         enter = if (reducedMotion) fadeIn(tween(100)) else expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180, easing = FastOutSlowInEasing)),
                         exit = if (reducedMotion) fadeOut(tween(100)) else shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160, easing = FastOutSlowInEasing))
                     ) {
+                        val glassChrome = frostedStyle.chromeGlassEnabled
                         Surface(
-                            color = MaterialTheme.colorScheme.surface,
+                            color = if (glassChrome) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -276,7 +299,9 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                     .fillMaxWidth()
                                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                             ) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                if (!glassChrome) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                }
                                 MiniPlayer(
                                     s = ps,
                                     pos = vm.player.position,
@@ -287,6 +312,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                     onExpand = { vm.openNowPlaying() },
                                     artworkAccent = artworkAccent,
                                     isFavorite = isCurrentFavorite,
+                                    rating = ps.mediaId?.let { trackRatings[it] } ?: 0,
                                     onToggleFavorite = vm::toggleFavoriteCurrent,
                                     partyMode = miniPlayerPartyMode,
                                     style = miniPlayerStyle,
@@ -342,5 +368,6 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
         // Active Bottom Sheets and Dialogs
         AppShellOverlays(vm)
         }
+    }
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -152,6 +153,22 @@ fun UnifiedFilterBar(
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = filter.favoritesOnly,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            )
+        )
+
+        FilterChip(
+            selected = filter.topRatedOnly,
+            onClick = { vm.toggleFilterTopRated() },
+            leadingIcon = {
+                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            label = { Text("Top Rated") },
+            colors = chipColors,
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = filter.topRatedOnly,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
             )
@@ -381,6 +398,13 @@ fun SortFilterBottomSheet(vm: MainViewModel) {
                     onClick = { vm.toggleFilterFavorites() },
                     leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) },
                     label = { Text("Favourites Only") },
+                    colors = sheetChipColors
+                )
+                FilterChip(
+                    selected = filter.topRatedOnly,
+                    onClick = { vm.toggleFilterTopRated() },
+                    leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) },
+                    label = { Text("Top Rated (4★+)") },
                     colors = sheetChipColors
                 )
                 FilterChip(

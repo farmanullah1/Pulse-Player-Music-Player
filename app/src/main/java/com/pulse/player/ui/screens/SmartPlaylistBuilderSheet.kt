@@ -122,6 +122,41 @@ private val smartRuleTemplates = listOf(
         sortKey = "playCount",
         sortDesc = true,
         limit = "50"
+    ),
+    SmartRuleTemplate(
+        id = "night_chill",
+        label = "Night Chill",
+        match = Match.ANY,
+        uiConditions = listOf(
+            Condition(SmartField.GENRE, Operator.CONTAINS, "ambient"),
+            Condition(SmartField.GENRE, Operator.CONTAINS, "chill"),
+            Condition(SmartField.GENRE, Operator.CONTAINS, "lo-fi")
+        ),
+        sortKey = "duration",
+        sortDesc = true,
+        limit = "45"
+    ),
+    SmartRuleTemplate(
+        id = "acoustic_warmth",
+        label = "Acoustic Warmth",
+        match = Match.ANY,
+        uiConditions = listOf(
+            Condition(SmartField.GENRE, Operator.CONTAINS, "acoustic"),
+            Condition(SmartField.GENRE, Operator.CONTAINS, "folk"),
+            Condition(SmartField.GENRE, Operator.CONTAINS, "jazz")
+        ),
+        sortKey = "artist",
+        sortDesc = false,
+        limit = "60"
+    ),
+    SmartRuleTemplate(
+        id = "recent_favorites",
+        label = "Recent Favorites",
+        match = Match.ALL,
+        uiConditions = listOf(Condition(SmartField.IS_FAVORITE, Operator.EQUALS, "true")),
+        sortKey = "dateAdded",
+        sortDesc = true,
+        limit = "50"
     )
 )
 

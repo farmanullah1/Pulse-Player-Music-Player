@@ -55,7 +55,8 @@ enum class PlayerLayout {
     MINIMAL_TYPOGRAPHY,
     SPLIT_ARTWORK_LEFT,
     COMPACT_CARD,
-    WAVEFORM_STUDIO
+    WAVEFORM_STUDIO,
+    FROSTED_GLASS
 }
 
 @Immutable
@@ -117,6 +118,13 @@ val PlayerThemes = listOf(
         PlayerLayout.WAVEFORM_STUDIO,
         listOf(Color(0xFF14212B), Color(0xFF080D12)),
         special = true
+    ),
+    PlayerTheme(
+        "frosted_glass",
+        "Frosted Glass",
+        PlayerLayout.FROSTED_GLASS,
+        listOf(Color(0xFF3E5678), Color(0xFF202A44), Color(0xFF0D111E)),
+        special = true
     )
 )
 
@@ -146,6 +154,7 @@ fun ThemePreviewCard(
                 PlayerLayout.PIXEL -> PixelCardBackground(Modifier.fillMaxSize())
                 PlayerLayout.NAMIDA -> NamidaCardBackground(Modifier.fillMaxSize())
                 PlayerLayout.ATMOSPHERIC_QUEUE -> AtmosphericQueueCardBackground(Modifier.fillMaxSize())
+                PlayerLayout.FROSTED_GLASS -> FrostedGlassCardBackground(Modifier.fillMaxSize())
                 else -> Unit
             }
 
@@ -337,6 +346,55 @@ private fun AtmosphericQueueCardBackground(modifier: Modifier = Modifier) {
             brush = Brush.radialGradient(listOf(Color(0xFFBBD8C8).copy(alpha = 0.18f), Color.Transparent)),
             topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.10f),
             size = androidx.compose.ui.geometry.Size((size.width * 0.65f).coerceAtLeast(1f), (size.height * 0.34f).coerceAtLeast(1f))
+        )
+    }
+}
+
+@Composable
+private fun FrostedGlassCardBackground(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val w = size.width
+        val h = size.height
+        val maxDim = maxOf(w, h)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF8BE2FF).copy(alpha = 0.48f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.22f),
+                radius = (maxDim * 0.60f).coerceAtLeast(1f)
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFC084FC).copy(alpha = 0.42f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(w * 0.80f, h * 0.46f),
+                radius = (maxDim * 0.56f).coerceAtLeast(1f)
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFF8BA7).copy(alpha = 0.32f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.82f),
+                radius = (maxDim * 0.50f).coerceAtLeast(1f)
+            )
+        )
+        // Translucent frosted glass overlay panel
+        val insetX = w * 0.10f
+        val insetY = h * 0.14f
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(insetX, insetY),
+            size = androidx.compose.ui.geometry.Size(w - insetX * 2f, h - insetY * 2f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(24f, 24f)
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = androidx.compose.ui.geometry.Offset(insetX, insetY),
+            size = androidx.compose.ui.geometry.Size(w - insetX * 2f, h - insetY * 2f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(24f, 24f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
         )
     }
 }

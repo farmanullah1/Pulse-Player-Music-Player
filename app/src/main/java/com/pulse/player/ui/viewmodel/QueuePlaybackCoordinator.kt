@@ -154,6 +154,17 @@ class QueuePlaybackCoordinator(
         }
     }
 
+    fun playTrackByIdAt(id: String, positionMs: Long) = scope.launch(Dispatchers.IO) {
+        val entity = db.tracks().byId(id) ?: return@launch
+        val isFav = db.favorites().isFavorite(id)
+        val track = TrackWithFav(entity, isFav).toTrack()
+        withContext(Dispatchers.Main) {
+            player.playTrack(track)
+            if (positionMs > 0L) player.seekTo(positionMs)
+            onOpenNowPlaying()
+        }
+    }
+
     fun removeFromQueueWithUndo(index: Int) {
         val removed = player.removeFromQueueWithUndo(index) ?: return
         onSnackbarAction(

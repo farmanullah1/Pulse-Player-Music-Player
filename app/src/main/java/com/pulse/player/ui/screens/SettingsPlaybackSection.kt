@@ -88,17 +88,28 @@ internal fun SettingsPlaybackSection(
             vm.openAudioControls()
         }
         SettingsRowDivider()
+        val smartShuffleEnabled by vm.smartShuffleEnabled.collectAsStateWithLifecycle()
         val sleepStatus = when {
             playerState.sleepRemainingMs > 0L -> formatTime(playerState.sleepRemainingMs)
             playerState.sleepEndOfTrack -> "End of track"
+            playerState.sleepRemainingTracks > 1 -> "${playerState.sleepRemainingTracks} tracks"
+            playerState.sleepEndOfQueue -> "End of queue"
             else -> null
         }
         SettingsActionRow(
             title = "Sleep Timer",
-            subtitle = "Set countdown timer or stop at the end of the current track",
+            subtitle = "Countdown with +5m/+10m extend, track count, or end-of-queue stop",
             icon = Icons.Rounded.Bedtime,
             badge = sleepStatus,
             onClick = { vm.openSleep() }
+        )
+        SettingsRowDivider()
+        SettingsSwitchRow(
+            title = "Smart Artist-Spaced Shuffle",
+            subtitle = "Remember preference and space out songs by the same artist when shuffling",
+            checked = smartShuffleEnabled,
+            onCheckedChange = vm::setSmartShuffleEnabled,
+            switchModifier = Modifier.testTag("settings_smart_shuffle_switch")
         )
         SettingsRowDivider()
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

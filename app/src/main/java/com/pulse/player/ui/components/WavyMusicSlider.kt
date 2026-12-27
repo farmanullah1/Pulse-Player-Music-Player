@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -40,13 +41,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
 import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Expressive Wavy Music Slider with unified touch scrubbing, buffered track layer,
- * drag-start haptic tick, morphing enlarged drag thumb, and accessible touch sizing.
+ * Expressive Wavy Music Slider with luminous accent gradient, smooth edge-tapered wave,
+ * soft playhead halo, buffered track layer, and accessible touch sizing.
  */
 @Composable
 fun WavyMusicSlider(
@@ -70,6 +72,10 @@ fun WavyMusicSlider(
 ) {
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
+    val powerSave = LocalPowerSaveMode.current
+    val motionAllowed = !reducedMotion && !powerSave
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
     var isDragging by remember(trackKey) { mutableStateOf(false) }
     var dragFraction by remember(trackKey) { mutableFloatStateOf(0f) }
 
@@ -83,18 +89,18 @@ fun WavyMusicSlider(
     val safeBuffered = if (bufferedValue.isNaN() || bufferedValue.isInfinite()) 0f else bufferedValue.coerceIn(0f, 1f)
     val currentFraction = if (isDragging && enabled) dragFraction else safeValue
 
-    val phase = rememberWavePhase(active = isPlaying && enabled && !reducedMotion && waveAmplitude > 0.dp)
+    val phase = rememberWavePhase(active = isPlaying && enabled && motionAllowed && waveAmplitude > 0.dp)
 
-    val targetAmplitude = if (isPlaying && !isDragging && enabled && !reducedMotion) 1f else 0f
+    val targetAmplitude = if (isPlaying && !isDragging && enabled && motionAllowed) 1f else 0f
     val animatedAmplitude by animateFloatAsState(
         targetValue = targetAmplitude,
-        animationSpec = tween(if (reducedMotion) 0 else 350, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (motionAllowed) 350 else 0, easing = FastOutSlowInEasing),
         label = "amplitude"
     )
 
     val thumbInteractionFraction by animateFloatAsState(
         targetValue = if (isDragging && enabled) 1f else 0f,
-        animationSpec = tween(if (reducedMotion) 0 else 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (motionAllowed) 180 else 0, easing = FastOutSlowInEasing),
         label = "thumb_morph"
     )
 
@@ -160,6 +166,15 @@ fun WavyMusicSlider(
             val effectiveBuffered = if (enabled) bufferedTrackColor else bufferedTrackColor.copy(alpha = 0.25f)
             val effectiveInactive = if (enabled) inactiveTrackColor else inactiveTrackColor.copy(alpha = 0.35f)
             val effectiveThumb = if (enabled) thumbColor else thumbColor.copy(alpha = 0.45f)
+            val activeBrush = if (enabled && thumbX > 2f) {
+                Brush.horizontalGradient(
+                    colors = listOf(secondaryColor, activeTrackColor, tertiaryColor),
+                    startX = 0f,
+                    endX = thumbX.coerceAtLeast(2f)
+                )
+            } else {
+                Brush.horizontalGradient(colors = listOf(effectiveActive, effectiveActive))
+            }
 
             // 1. Inactive unbuffered track
             if (thumbX < width) {
@@ -183,7 +198,7 @@ fun WavyMusicSlider(
                 )
             }
 
-            // 3. Active track (wavy when playing, straight while paused/scrubbing)
+            // 3. Active track (smooth edge-tapered luminous wave when playing)
             if (thumbX > 0f) {
                 if (ampPx > 0.5f && waveLenPx > 0f) {
                     val path = Path()
@@ -191,21 +206,43 @@ fun WavyMusicSlider(
                     val step = 4f
                     var x = 0f
                     val k = (2 * PI / waveLenPx).toFloat()
+                    val taperSpan = (waveLenPx * 0.45f).coerceAtMost(thumbX * 0.45f).coerceAtLeast(1f)
                     while (x <= thumbX) {
-                        val y = centerY + ampPx * sin(k * x - phase)
+                        val edgeIn = (x / taperSpan).coerceIn(0f, 1f)
+                        val edgeOut = ((thumbX - x) / taperSpan).coerceIn(0f, 1f)
+                        val env = minOf(edgeIn, edgeOut)
+                        val smoothEnv = env * env * (3f - 2f * env)
+                        val y = centerY + ampPx * smoothEnv * sin(k * x - phase)
                         path.lineTo(x, y)
                         x += step
                     }
                     path.lineTo(thumbX, centerY)
 
+                    // Soft glow underneath active wave
                     drawPath(
                         path = path,
-                        color = effectiveActive,
+                        brush = activeBrush,
+                        style = Stroke(width = strokeWidthPx * 2.5f, cap = StrokeCap.Round),
+                        alpha = 0.24f
+                    )
+                    drawPath(
+                        path = path,
+                        brush = activeBrush,
                         style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                     )
                 } else {
+                    if (enabled) {
+                        drawLine(
+                            brush = activeBrush,
+                            start = Offset(0f, centerY),
+                            end = Offset(thumbX, centerY),
+                            strokeWidth = strokeWidthPx * 2.2f,
+                            cap = StrokeCap.Round,
+                            alpha = 0.22f
+                        )
+                    }
                     drawLine(
-                        color = effectiveActive,
+                        brush = activeBrush,
                         start = Offset(0f, centerY),
                         end = Offset(thumbX, centerY),
                         strokeWidth = strokeWidthPx,
@@ -250,7 +287,23 @@ fun WavyMusicSlider(
                 }
             }
 
-            // 4. Morphing thumb: enlarges cleanly during drag
+            // 4. Soft glowing thumb halo + morphing pill thumb
+            val haloRadiusPx = lerp(12.dp.toPx(), 20.dp.toPx(), thumbInteractionFraction).coerceAtLeast(1f)
+            if (enabled) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            effectiveThumb.copy(alpha = lerp(0.24f, 0.46f, thumbInteractionFraction)),
+                            Color.Transparent
+                        ),
+                        center = Offset(thumbX, centerY),
+                        radius = haloRadiusPx
+                    ),
+                    radius = haloRadiusPx,
+                    center = Offset(thumbX, centerY)
+                )
+            }
+
             val thumbRadiusPx = 7.dp.toPx()
             val pillWidthPx = 5.dp.toPx()
             val pillHeightPx = 26.dp.toPx()

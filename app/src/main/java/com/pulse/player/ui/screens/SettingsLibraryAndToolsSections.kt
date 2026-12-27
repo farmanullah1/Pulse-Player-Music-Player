@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Delete
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
@@ -215,6 +217,24 @@ internal fun SettingsLibrarySection(
             onClick = onPickSafFolder
         )
         SettingsRowDivider()
+        SettingsActionRow(
+            title = "Load Sample Music",
+            subtitle = "Add 12 demo songs (36s) with synced lyrics, covers & 3 playlists",
+            icon = Icons.Rounded.LibraryMusic,
+            modifier = Modifier.testTag("settings_load_sample_music_row")
+        ) {
+            vm.seedSampleTrack()
+        }
+        SettingsRowDivider()
+        SettingsActionRow(
+            title = "Remove Sample Music",
+            subtitle = "Cleanly delete demo tracks, covers, lyrics & starter playlists",
+            icon = Icons.Rounded.Delete,
+            modifier = Modifier.testTag("settings_remove_sample_music_row")
+        ) {
+            vm.removeSampleTracks()
+        }
+        SettingsRowDivider()
         val excludedSub = when {
             hiddenFavoritesCount > 0 -> "${excludedFolders.size} excluded · $hiddenFavoritesCount hidden favourite(s)"
             excludedFolders.isEmpty() -> "Manage folders hidden from library scans"
@@ -254,6 +274,15 @@ internal fun SettingsLibrarySection(
             icon = Icons.Rounded.ContentCopy
         ) {
             vm.go(Screen.Duplicates)
+        }
+        SettingsRowDivider()
+        SettingsActionRow(
+            title = "Genres, Decades & Health",
+            subtitle = "Browse by genre or era, inspect library health, and batch-fix missing tags",
+            icon = Icons.Rounded.Category,
+            modifier = Modifier.testTag("settings_genres_metadata_row")
+        ) {
+            vm.go(Screen.GenresAndMetadata)
         }
         SettingsRowDivider()
         SettingsSwitchRow(

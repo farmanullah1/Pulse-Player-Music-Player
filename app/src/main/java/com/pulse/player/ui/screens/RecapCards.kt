@@ -43,6 +43,9 @@ import com.pulse.player.R
 import com.pulse.player.data.db.ArtistStat
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.ui.components.Artwork
+import com.pulse.player.ui.components.glassBorderBrush
+import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.components.subtleFilmGrain
 import com.pulse.player.ui.theme.TabularMono
 
 @Composable
@@ -60,12 +63,14 @@ internal fun RecapHeroCard(
             .fillMaxWidth()
             .testTag("recap_hero_card"),
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+        border = BorderStroke(1.dp, glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.38f))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .subtleFilmGrain(alpha = 0.09f)
+                .glassTopSheen(strength = 0.9f)
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -75,13 +80,13 @@ internal fun RecapHeroCard(
                     )
                 )
         ) {
-            Image(
-                painter = painterResource(R.drawable.img_recap_hero_1797419495975),
+            com.pulse.player.ui.components.AsyncDrawableBanner(
+                resId = R.drawable.img_recap_hero_1797419495975,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.36f)
+                alpha = 0.40f,
+                targetPx = 768,
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier

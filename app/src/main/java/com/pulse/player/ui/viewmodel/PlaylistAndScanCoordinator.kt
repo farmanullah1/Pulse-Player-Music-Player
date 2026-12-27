@@ -22,6 +22,8 @@ import com.pulse.player.data.settings.SettingsStore
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.Track
 import com.pulse.player.playback.toTrack
+import com.pulse.player.ui.util.buildLibraryCsv
+import com.pulse.player.ui.util.buildLibraryM3u8
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +64,10 @@ class PlaylistAndScanCoordinator(
     fun dismissScanWarning() { scanWarningDismissed.value = true }
 
     val excludedFolders: StateFlow<Set<String>> = settings.excludedFolders.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val pinnedFolders: StateFlow<Set<String>> = settings.pinnedFolders.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val pinnedAlbums: StateFlow<Set<String>> = settings.pinnedAlbums.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val pinnedArtists: StateFlow<Set<String>> = settings.pinnedArtists.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val pinnedPlaylists: StateFlow<Set<String>> = settings.pinnedPlaylists.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val tracks: StateFlow<List<Track>> = db.tracks().observeAll(minMs = 0L)
         .conflate().map { list -> list.map { it.toTrack() } }
@@ -249,7 +255,74 @@ class PlaylistAndScanCoordinator(
         }
     }
 
-    fun deletePlaylist(id: Long) = scope.launch(Dispatchers.IO) { db.playlists().delete(id) }
+    fun deletePlaylist(id: Long) = scope.launch(Dispatchers.IO) {
+        db.playlists().delete(id)
+        val key = id.toString()
+        if (key in pinnedPlaylists.value) {
+            settings.togglePinnedPlaylist(key)
+        }
+    }
+
+    fun clonePlaylist(source: PlaylistEntity) = scope.launch(Dispatchers.IO) {
+        val existingNames = db.playlists().allPlaylistsOnce().mapTo(HashSet()) { it.name.lowercase() }
+        var copyName = "${source.name} (Copy)"
+        var n = 2
+        while (copyName.lowercase() in existingNames) {
+            copyName = "${source.name} (Copy $n)"
+            n++
+        }
+        val now = System.currentTimeMillis()
+        val newId = db.playlists().create(PlaylistEntity(name = copyName, createdAtMs = now))
+        val sourceTracks = db.playlists().tracksForPlaylist(source.id)
+        if (sourceTracks.isNotEmpty()) {
+            val clonedRows = sourceTracks.mapIndexed { idx, row ->
+                PlaylistTrackEntity(
+                    playlistId = newId,
+                    trackId = row.trackId,
+                    position = idx,
+                    addedAtMs = now
+                )
+            }
+            db.playlists().insertPlaylistTracks(clonedRows)
+        }
+        withContext(Dispatchers.Main) {
+            onSnackbar("Cloned '${source.name}' → '$copyName' (${sourceTracks.size} tracks)")
+        }
+    }
+
+    fun mergePlaylistInto(
+        sourceId: Long,
+        targetId: Long,
+        sourceName: String,
+        targetName: String
+    ) = scope.launch(Dispatchers.IO) {
+        if (sourceId == targetId) return@launch
+        val sourceIds = db.playlists().trackIds(sourceId)
+        val targetExisting = db.playlists().trackIds(targetId).toHashSet()
+        val toAdd = sourceIds.filter { it !in targetExisting }.distinct()
+        if (toAdd.isNotEmpty()) {
+            val startPos = db.playlists().nextPos(targetId)
+            val now = System.currentTimeMillis()
+            val rows = toAdd.mapIndexed { idx, trackId ->
+                PlaylistTrackEntity(
+                    playlistId = targetId,
+                    trackId = trackId,
+                    position = startPos + idx,
+                    addedAtMs = now
+                )
+            }
+            db.playlists().insertPlaylistTracks(rows)
+        }
+        val skipped = (sourceIds.size - toAdd.size).coerceAtLeast(0)
+        withContext(Dispatchers.Main) {
+            val msg = when {
+                toAdd.isEmpty() -> "All tracks from '$sourceName' are already in '$targetName'"
+                skipped > 0 -> "Merged ${toAdd.size} track(s) into '$targetName' ($skipped duplicate(s) skipped)"
+                else -> "Merged ${toAdd.size} track(s) from '$sourceName' into '$targetName'"
+            }
+            onSnackbar(msg)
+        }
+    }
 
     fun addTrackToPlaylist(playlistId: Long, trackId: String) = scope.launch(Dispatchers.IO) {
         val next = db.playlists().nextPos(playlistId)
@@ -262,6 +335,28 @@ class PlaylistAndScanCoordinator(
 
     fun reorderPlaylistTracks(playlistId: Long, orderedIds: List<String>) = scope.launch(Dispatchers.IO) {
         db.playlists().reorderTracks(playlistId, orderedIds)
+    }
+
+    fun reorderPlaylistTracksWithUndo(
+        playlistId: Long,
+        previousIds: List<String>,
+        newIds: List<String>,
+        label: String
+    ) = scope.launch(Dispatchers.IO) {
+        db.playlists().reorderTracks(playlistId, newIds)
+        withContext(Dispatchers.Main) {
+            onSnackbarAction(
+                SnackbarActionEvent(
+                    message = label,
+                    actionLabel = "Undo",
+                    onAction = {
+                        scope.launch(Dispatchers.IO) {
+                            db.playlists().reorderTracks(playlistId, previousIds)
+                        }
+                    }
+                )
+            )
+        }
     }
 
     fun addSelectedToPlaylist(playlistId: Long, ids: List<String>) = scope.launch(Dispatchers.IO) {
@@ -338,6 +433,36 @@ class PlaylistAndScanCoordinator(
         }
     }
 
+    fun exportLibraryCsv(destUri: Uri, ratings: Map<String, Int>) = scope.launch(Dispatchers.IO) {
+        val snapshot = tracks.value
+        runCatching {
+            val content = buildLibraryCsv(snapshot, ratings)
+            app.contentResolver.openOutputStream(destUri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Cannot open destination document")
+        }.onSuccess {
+            withContext(Dispatchers.Main) { onSnackbar("Exported ${snapshot.size} tracks as CSV") }
+        }.onFailure { err ->
+            withContext(Dispatchers.Main) { onSnackbar("Failed to export CSV: ${err.message}") }
+        }
+    }
+
+    fun exportLibraryM3u8(destUri: Uri) = scope.launch(Dispatchers.IO) {
+        val snapshot = tracks.value
+        runCatching {
+            val content = buildLibraryM3u8(snapshot)
+            app.contentResolver.openOutputStream(destUri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Cannot open destination document")
+        }.onSuccess {
+            withContext(Dispatchers.Main) { onSnackbar("Exported ${snapshot.size} tracks as M3U8") }
+        }.onFailure { err ->
+            withContext(Dispatchers.Main) { onSnackbar("Failed to export M3U8: ${err.message}") }
+        }
+    }
+
     // Scan & Folder Exclusions
     fun scan() = scope.launch {
         BreadcrumbRecorder.record("Started library scan")
@@ -368,6 +493,14 @@ class PlaylistAndScanCoordinator(
         scan()
     }
 
+    fun excludeFolders(paths: Collection<String>) = scope.launch {
+        val clean = paths.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (clean.isEmpty()) return@launch
+        settings.addExcludedFolders(clean)
+        onSnackbar(if (clean.size == 1) "Excluded ${clean.first().substringAfterLast('/')}" else "Excluded ${clean.size} folders")
+        scan()
+    }
+
     fun unexcludeFolder(path: String) = scope.launch {
         settings.removeExcludedFolder(path)
         onSnackbar("Restored ${path.substringAfterLast('/')}")
@@ -380,5 +513,60 @@ class PlaylistAndScanCoordinator(
         scan()
     }
 
-    fun seedSampleTrack() = scope.launch { SampleMusicHelper.installSampleTrack(app, db) }
+    fun togglePinnedFolder(path: String) = scope.launch {
+        if (path.isBlank()) return@launch
+        val wasPinned = path in pinnedFolders.value
+        settings.togglePinnedFolder(path)
+        val name = path.substringAfterLast('/').ifBlank { path }
+        onSnackbar(if (wasPinned) "Unpinned $name" else "Pinned $name to top")
+    }
+
+    fun togglePinnedAlbum(albumName: String) = scope.launch {
+        val key = albumName.trim().lowercase()
+        if (key.isBlank()) return@launch
+        val wasPinned = key in pinnedAlbums.value
+        settings.togglePinnedAlbum(key)
+        onSnackbar(if (wasPinned) "Unpinned album '$albumName'" else "Pinned album '$albumName'")
+    }
+
+    fun togglePinnedArtist(artistName: String) = scope.launch {
+        val key = artistName.trim().lowercase()
+        if (key.isBlank()) return@launch
+        val wasPinned = key in pinnedArtists.value
+        settings.togglePinnedArtist(key)
+        onSnackbar(if (wasPinned) "Unpinned '$artistName'" else "Pinned '$artistName'")
+    }
+
+    fun togglePinnedPlaylist(playlist: PlaylistEntity) = scope.launch {
+        val key = playlist.id.toString()
+        val wasPinned = key in pinnedPlaylists.value
+        settings.togglePinnedPlaylist(key)
+        onSnackbar(if (wasPinned) "Unpinned '${playlist.name}'" else "Pinned '${playlist.name}' to top")
+    }
+
+    fun autoSeedSamplesIfEmpty() = scope.launch {
+        val loaded = SampleMusicHelper.autoSeedIfEmpty(app, db)
+        if (loaded.isNotEmpty()) {
+            onStatsDirty()
+        }
+    }
+
+    fun seedSampleTrack() = scope.launch {
+        val loaded = SampleMusicHelper.installSampleTracks(app, db)
+        onStatsDirty()
+        onSnackbar("Loaded ${loaded.size} sample songs with synced lyrics & 3 playlists")
+    }
+
+    fun removeSampleTracks() = scope.launch {
+        val sampleIds = SampleMusicHelper.SAMPLE_SPECS.map { it.id }.toSet()
+        withContext(Dispatchers.Main) {
+            player.removeTrackIds(sampleIds)
+        }
+        val removed = SampleMusicHelper.removeSampleTracks(app, db)
+        onStatsDirty()
+        onSnackbar(
+            if (removed > 0) "Removed $removed sample song(s) & starter playlists"
+            else "No sample songs to remove"
+        )
+    }
 }

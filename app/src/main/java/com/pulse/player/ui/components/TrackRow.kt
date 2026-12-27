@@ -1,9 +1,11 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,8 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Star
 import com.pulse.player.data.settings.TrackSwipeAction
 import com.pulse.player.ui.viewmodel.MainViewModel
 import androidx.compose.material3.Checkbox
@@ -61,6 +65,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,6 +76,7 @@ import com.pulse.player.playback.Track
 import com.pulse.player.ui.theme.LocalListDensity
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.findMatchRanges
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -149,6 +156,9 @@ fun TrackRow(
     rightSwipeConfig: SwipeActionConfig? = null,
     leftSwipeConfig: SwipeActionConfig? = null,
     trailingExtraPadding: Dp = 0.dp,
+    highlightQuery: String = "",
+    rating: Int = 0,
+    hasNote: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMore: () -> Unit
@@ -201,19 +211,32 @@ fun TrackRow(
     }
     val subtitle = remember(t.artist, t.album) { "${t.artist} · ${t.album}" }
     val formattedDate = remember(t.dateAddedMs) { if (t.dateAddedMs > 0) formatDate(t.dateAddedMs) else null }
-    val accessibilityState = remember(current, playing, selected, t.isFavorite) {
+    val accessibilityState = remember(current, playing, selected, t.isFavorite, rating, hasNote) {
         buildList {
             if (selected) add("Selected")
             if (current) add(if (playing) "Currently playing" else "Paused")
             if (t.isFavorite) add("Favourite")
+            if (rating > 0) add("Rated $rating out of 5 stars")
+            if (hasNote) add("Has quick note")
         }.joinToString(", ")
     }
 
-    val rowBg = when {
+    val reducedMotion = LocalReducedMotion.current
+    val rowBgTarget = when {
         selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+        current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
         else -> Color.Transparent
     }
+    val rowBg by animateColorAsState(
+        targetValue = rowBgTarget,
+        animationSpec = tween(if (reducedMotion) 0 else 220),
+        label = "track_row_bg"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(if (reducedMotion) 0 else 220),
+        label = "track_row_title_color"
+    )
 
     Box(
         modifier = modifier
@@ -257,7 +280,6 @@ fun TrackRow(
         val currentRight by rememberUpdatedState(effectiveRight)
         val currentLeft by rememberUpdatedState(effectiveLeft)
         val haptics = LocalHapticFeedback.current
-        val reducedMotion = LocalReducedMotion.current
         val rowModifier = if (swipeEnabled) {
             Modifier
                 .fillMaxWidth()
@@ -362,9 +384,10 @@ fun TrackRow(
                 )
                 Spacer(Modifier.width(7.dp))
             }
+            val artCornerShape = remember { RoundedCornerShape(10.dp) }
             Box(
                 modifier = if (current) {
-                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                    Modifier.border(1.5.dp, glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.72f), artCornerShape)
                 } else Modifier
             ) {
                 Artwork(t.uri, artSize, radius = 10.dp, px = 128)
@@ -372,7 +395,7 @@ fun TrackRow(
                     Box(
                         Modifier
                             .matchParentSize()
-                            .background(Color.Black.copy(0.45f), RoundedCornerShape(10.dp)),
+                            .background(Color.Black.copy(0.45f), artCornerShape),
                         Alignment.Center
                     ) {
                         PlayingBars(active = playing)
@@ -381,25 +404,120 @@ fun TrackRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = t.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (highlightQuery.isBlank()) {
+                    Text(
+                        text = t.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold,
+                        color = titleColor
+                    )
+                    Text(
+                        text = subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val highlightBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    val highlightFg = MaterialTheme.colorScheme.primary
+                    val titleText = remember(t.title, highlightQuery, highlightBg, highlightFg) {
+                        val ranges = findMatchRanges(t.title, highlightQuery)
+                        buildAnnotatedString {
+                            append(t.title)
+                            ranges.forEach { range ->
+                                addStyle(
+                                    style = SpanStyle(
+                                        color = highlightFg,
+                                        background = highlightBg,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    start = range.first,
+                                    end = (range.last + 1).coerceAtMost(t.title.length)
+                                )
+                            }
+                        }
+                    }
+                    val subtitleText = remember(subtitle, highlightQuery, highlightBg, highlightFg) {
+                        val ranges = findMatchRanges(subtitle, highlightQuery)
+                        buildAnnotatedString {
+                            append(subtitle)
+                            ranges.forEach { range ->
+                                addStyle(
+                                    style = SpanStyle(
+                                        color = highlightFg,
+                                        background = highlightBg,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    start = range.first,
+                                    end = (range.last + 1).coerceAtMost(subtitle.length)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = titleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold,
+                        color = titleColor
+                    )
+                    Text(
+                        text = subtitleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (selectMode) {
                 Checkbox(checked = selected, onCheckedChange = { onClick() })
             } else {
+                if (hasNote) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = "Has personal note",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+                if (rating > 0) {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = "$rating",
+                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
                 if (formattedDate != null) {
                     Text(
                         text = formattedDate,

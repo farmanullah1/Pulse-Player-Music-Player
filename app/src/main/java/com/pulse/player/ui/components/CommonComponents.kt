@@ -65,7 +65,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulse.player.playback.Track
+import com.pulse.player.ui.theme.LocalAnimationIntensity
 import com.pulse.player.ui.theme.LocalDarkTheme
+import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.Pulse
 import java.text.SimpleDateFormat
@@ -102,15 +104,27 @@ fun AuroraBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val reduced = LocalReducedMotion.current
+    val powerSave = LocalPowerSaveMode.current
+    val intensity = LocalAnimationIntensity.current
+    val motionEnabled = !reduced && !powerSave && intensity > 0
     val isDark = LocalDarkTheme.current
     val bg = MaterialTheme.colorScheme.background
     val secondary = MaterialTheme.colorScheme.secondary
-    val scrim = if (isDark) Color.Black.copy(alpha = 0.85f) else bg.copy(alpha = 0.72f)
-    val t = rememberAuroraDrift(enabled = !reduced)
-    val a1Target = if (isDark) accent.darkened(0.55f) else accent.copy(alpha = 0.24f)
-    val a2Target = if (isDark) Pulse.Violet.copy(alpha = .55f) else secondary.copy(alpha = 0.18f)
-    val a1 by animateColorAsState(a1Target, tween(500), label = "a1")
-    val a2 by animateColorAsState(a2Target, tween(500), label = "a2")
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val scrim = if (isDark) Color.Black.copy(alpha = 0.86f) else bg.copy(alpha = 0.72f)
+    val driftMs = when {
+        intensity >= 3 -> 12_000
+        intensity == 2 -> 16_000
+        else -> 22_000
+    }
+    val t = rememberAuroraDrift(enabled = motionEnabled, durationMs = driftMs)
+    val a1Target = if (isDark) accent.darkened(0.46f) else accent.copy(alpha = 0.25f)
+    val a2Target = if (isDark) lerp(secondary, accent, 0.32f).copy(alpha = 0.42f) else secondary.copy(alpha = 0.18f)
+    val a3Target = if (isDark) lerp(tertiary, accent, 0.25f).copy(alpha = 0.28f) else tertiary.copy(alpha = 0.14f)
+    val colorMs = if (reduced) 0 else 560
+    val a1 by animateColorAsState(a1Target, tween(colorMs), label = "a1")
+    val a2 by animateColorAsState(a2Target, tween(colorMs), label = "a2")
+    val a3 by animateColorAsState(a3Target, tween(colorMs), label = "a3")
 
     Box(
         modifier = modifier
@@ -119,26 +133,41 @@ fun AuroraBackground(
                 val w = size.width
                 val h = size.height
                 if (w > 0f && h > 0f) {
-                    val r1 = (w * 0.9f).coerceAtLeast(1f)
-                    val r2 = (w * 0.8f).coerceAtLeast(1f)
+                    val maxDim = maxOf(w, h)
+                    val r1 = (maxDim * 0.74f).coerceAtLeast(1f)
+                    val r2 = (maxDim * 0.64f).coerceAtLeast(1f)
+                    val r3 = (w * 0.72f).coerceAtLeast(1f)
+                    // Primary album-tinted aurora orb
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(a1, Color.Transparent),
-                            center = Offset(w * (0.2f + 0.3f * t), h * 0.18f),
+                            colors = listOf(a1, a1.copy(alpha = a1.alpha * 0.35f), Color.Transparent),
+                            center = Offset(w * (0.20f + 0.34f * t), h * (0.16f + 0.06f * (1f - t))),
                             radius = r1
                         )
                     )
+                    // Secondary counter-drifting harmonic orb
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(a2.copy(alpha = if (isDark) 0.35f else 0.18f), Color.Transparent),
-                            center = Offset(w * (0.9f - 0.3f * t), h * 0.55f),
+                            colors = listOf(a2, Color.Transparent),
+                            center = Offset(w * (0.88f - 0.32f * t), h * (0.48f - 0.08f * t)),
                             radius = r2
                         )
                     )
+                    // Tertiary cool/warm rim highlight near the upper edge
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(a3, Color.Transparent),
+                            center = Offset(w * (0.76f - 0.18f * (1f - t)), h * 0.08f),
+                            radius = r3
+                        )
+                    )
+                    // Cinematic vertical scrim keeping transport controls and lyrics crisp
                     drawRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, scrim),
-                            startY = h * 0.55f
+                            0f to Color.Transparent,
+                            0.38f to Color.Transparent,
+                            0.72f to scrim.copy(alpha = scrim.alpha * 0.55f),
+                            1f to scrim
                         )
                     )
                 }
@@ -154,26 +183,71 @@ fun GlowArtwork(
     glow: Color,
     modifier: Modifier = Modifier
 ) {
+    val reduced = LocalReducedMotion.current
+    val powerSave = LocalPowerSaveMode.current
+    val intensity = LocalAnimationIntensity.current
+    val canBreathe = !reduced && !powerSave && intensity > 0
+    val animatedGlow by animateColorAsState(
+        targetValue = glow,
+        animationSpec = tween(if (reduced) 0 else 480),
+        label = "artwork_glow_color"
+    )
+    val breathe = rememberAuroraDrift(enabled = canBreathe, durationMs = 5_200)
+    val bloomAlpha = 0.88f + 0.12f * breathe
+    val bloomScale = 0.96f + 0.06f * breathe
+
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .matchParentSize()
-                .padding(8.dp)
+                .graphicsLayer {
+                    scaleX = bloomScale
+                    scaleY = bloomScale
+                }
                 .drawBehind {
                     val minDim = this.size.minDimension
                     if (minDim > 0f) {
-                        val r = (minDim * 0.75f).coerceAtLeast(1f)
+                        val center = Offset(this.size.width / 2f, this.size.height * 0.54f)
+                        val wideRadius = (minDim * 0.84f).coerceAtLeast(1f)
+                        val coreRadius = (minDim * 0.58f).coerceAtLeast(1f)
+                        // Wide diffused ambient aura
                         drawCircle(
-                            Brush.radialGradient(
-                                colors = listOf(glow.copy(alpha = 0.55f), Color.Transparent),
-                                radius = r
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    animatedGlow.copy(alpha = 0.34f * bloomAlpha),
+                                    animatedGlow.copy(alpha = 0.12f * bloomAlpha),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = wideRadius
                             ),
-                            radius = r
+                            center = center,
+                            radius = wideRadius
+                        )
+                        // Tighter warm core halo directly behind the cover
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    animatedGlow.copy(alpha = 0.50f * bloomAlpha),
+                                    Color.Transparent
+                                ),
+                                center = Offset(this.size.width / 2f, this.size.height * 0.50f),
+                                radius = coreRadius
+                            ),
+                            center = Offset(this.size.width / 2f, this.size.height * 0.50f),
+                            radius = coreRadius
                         )
                     }
                 }
         )
-        Artwork(uri, size * 0.9f, radius = 20.dp, px = 512)
+        Artwork(
+            uri = uri,
+            size = size * 0.9f,
+            radius = 20.dp,
+            px = 512,
+            shadowElevation = 18.dp,
+            showSpecSheen = true
+        )
     }
 }
 
@@ -226,18 +300,17 @@ fun HeartButton(
 }
 
 @Composable
-private fun rememberAuroraDrift(enabled: Boolean): Float {
-    val value = remember { Animatable(0f) }
-    LaunchedEffect(enabled) {
+private fun rememberAuroraDrift(enabled: Boolean, durationMs: Int = 14000): Float {
+    val value = remember { Animatable(0.5f) }
+    LaunchedEffect(enabled, durationMs) {
         if (enabled) {
-            value.snapTo(0f)
-            val spec = tween<Float>(14000, easing = LinearEasing)
+            val spec = tween<Float>(durationMs, easing = LinearEasing)
             while (true) {
                 value.animateTo(1f, spec)
                 value.animateTo(0f, spec)
             }
         } else {
-            value.snapTo(0f)
+            value.snapTo(0.5f)
         }
     }
     return value.value
@@ -330,11 +403,13 @@ fun WidgetTile(
             .height(106.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .subtleFilmGrain(alpha = 0.08f)
+            .glassTopSheen(strength = 0.85f)
             .background(
                 Brush.linearGradient(
                     listOf(
-                        baseAccent.copy(alpha = if (isDark) 0.16f else 0.11f),
-                        secondAccent.copy(alpha = if (isDark) 0.06f else 0.04f),
+                        baseAccent.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        secondAccent.copy(alpha = if (isDark) 0.07f else 0.04f),
                         Color.Transparent
                     )
                 )
@@ -342,12 +417,7 @@ fun WidgetTile(
             .border(
                 BorderStroke(
                     1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = if (isDark) 0.44f else 0.32f),
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                    )
+                    glassBorderBrush(accent = accent, accentWeight = if (isDark) 0.42f else 0.30f)
                 ),
                 RoundedCornerShape(22.dp)
             )
@@ -419,7 +489,14 @@ fun SquareCard(
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.size(size)) {
-            Artwork(t.uri, size, radius = 16.dp, px = 384)
+            Artwork(
+                uri = t.uri,
+                size = size,
+                radius = 16.dp,
+                px = 384,
+                shadowElevation = 6.dp,
+                showSpecSheen = true
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

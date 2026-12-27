@@ -67,6 +67,9 @@ class PlayerController(
     @Volatile private var pendingTogglePlay: Boolean = false
     @Volatile private var pendingSleepMinutes: Int? = null
     @Volatile private var pendingSleepEndOfTrack: Boolean = false
+    @Volatile private var pendingSleepAfterTracks: Int? = null
+    @Volatile private var pendingSleepEndOfQueue: Boolean = false
+    @Volatile private var sleepEndElapsedMs: Long = 0L
 
     var onSnapshotChanged: ((QueueSnapshot) -> Unit)? = null
 
@@ -84,6 +87,11 @@ class PlayerController(
         updateTicker = ::updateTicker
     )
     val queue: StateFlow<List<Track>> = queueCoordinator.queue
+    val smartShuffleEnabled: StateFlow<Boolean> = queueCoordinator.smartShuffleEnabled
+
+    fun setSmartShuffleEnabled(enabled: Boolean) {
+        queueCoordinator.setSmartShuffleEnabled(enabled)
+    }
 
     init {
         scope.launch {
@@ -102,7 +110,9 @@ class PlayerController(
                     val remaining = if (sleepSt.remainingMs > 0L) sleepSt.remainingMs else if (sleepJob?.isActive == true) cur.sleepRemainingMs else 0L
                     cur.copy(
                         sleepRemainingMs = remaining,
-                        sleepEndOfTrack = sleepSt.endOfTrack
+                        sleepEndOfTrack = sleepSt.endOfTrack,
+                        sleepRemainingTracks = sleepSt.remainingTracks,
+                        sleepEndOfQueue = sleepSt.endOfQueue
                     )
                 }
             }
@@ -197,11 +207,17 @@ class PlayerController(
                     if (PlaybackEngine.isAttached()) {
                         val min = pendingSleepMinutes
                         val eot = pendingSleepEndOfTrack
+                        val afterTracks = pendingSleepAfterTracks
+                        val eoq = pendingSleepEndOfQueue
                         pendingSleepMinutes = null
                         pendingSleepEndOfTrack = false
+                        pendingSleepAfterTracks = null
+                        pendingSleepEndOfQueue = false
                         when {
                             min != null && min > 0 -> startSleep(min)
+                            afterTracks != null && afterTracks > 1 -> sleepAfterTracks(afterTracks)
                             eot -> sleepAtEndOfTrack()
+                            eoq -> sleepAtEndOfQueue()
                         }
                     }
 
@@ -606,6 +622,10 @@ class PlayerController(
         applyPlaybackParameters(_state.value.speed, _state.value.pitchLocked, semitones)
     }
 
+    fun applyTempoPitchPreset(speed: Float, lockPitch: Boolean, pitchSemitones: Float) {
+        applyPlaybackParameters(speed, lockPitch, pitchSemitones)
+    }
+
     fun setAbLoopA(posMs: Long? = null) {
         val pos = (posMs ?: mc?.currentPosition ?: _pos.value).coerceAtLeast(0L)
         _state.update { st ->
@@ -693,15 +713,49 @@ class PlayerController(
         } else {
             pendingSleepMinutes = minutes
             pendingSleepEndOfTrack = false
+            pendingSleepAfterTracks = null
+            pendingSleepEndOfQueue = false
         }
-        val end = SystemClock.elapsedRealtime() + minutes * 60_000L
+        sleepEndElapsedMs = SystemClock.elapsedRealtime() + minutes * 60_000L
+        launchSleepMirrorJob()
+    }
+
+    fun extendSleep(extraMinutes: Int) {
+        if (extraMinutes <= 0) return
+        if (sleepEndElapsedMs <= SystemClock.elapsedRealtime() && _state.value.sleepRemainingMs <= 0L) {
+            startSleep(extraMinutes)
+            return
+        }
+        if (PlaybackEngine.isAttached()) {
+            PlaybackEngine.extendSleep(extraMinutes)
+        } else {
+            pendingSleepMinutes = ((pendingSleepMinutes ?: 0) + extraMinutes).coerceAtLeast(extraMinutes)
+        }
+        sleepEndElapsedMs = maxOf(sleepEndElapsedMs, SystemClock.elapsedRealtime()) + extraMinutes * 60_000L
+        val left = (sleepEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        _state.update {
+            it.copy(
+                sleepRemainingMs = left,
+                sleepEndOfTrack = false,
+                sleepRemainingTracks = 0,
+                sleepEndOfQueue = false
+            )
+        }
+        if (sleepJob?.isActive != true) {
+            launchSleepMirrorJob()
+        }
+    }
+
+    private fun launchSleepMirrorJob() {
+        sleepJob?.cancel()
         sleepJob = scope.launch {
             while (true) {
-                val left = end - SystemClock.elapsedRealtime()
+                val left = sleepEndElapsedMs - SystemClock.elapsedRealtime()
                 _state.update { it.copy(sleepRemainingMs = left.coerceAtLeast(0)) }
                 if (left <= 0) break
                 delay(500)
             }
+            sleepEndElapsedMs = 0L
             _state.update { it.copy(sleepRemainingMs = 0) }
         }
     }
@@ -714,18 +768,66 @@ class PlayerController(
         } else {
             pendingSleepEndOfTrack = true
             pendingSleepMinutes = null
+            pendingSleepAfterTracks = null
+            pendingSleepEndOfQueue = false
         }
-        _state.update { it.copy(sleepEndOfTrack = true) }
+        _state.update { it.copy(sleepEndOfTrack = true, sleepRemainingTracks = 1, sleepEndOfQueue = false) }
+    }
+
+    fun sleepAfterTracks(count: Int) {
+        if (count <= 0) {
+            cancelSleep()
+            return
+        }
+        if (count == 1) {
+            sleepAtEndOfTrack()
+            return
+        }
+        cancelSleep()
+        if (PlaybackEngine.isAttached()) {
+            pendingSleepAfterTracks = null
+            PlaybackEngine.startSleepAfterTracks(count)
+        } else {
+            pendingSleepAfterTracks = count
+            pendingSleepMinutes = null
+            pendingSleepEndOfTrack = false
+            pendingSleepEndOfQueue = false
+        }
+        _state.update { it.copy(sleepEndOfTrack = false, sleepRemainingTracks = count, sleepEndOfQueue = false) }
+    }
+
+    fun sleepAtEndOfQueue() {
+        cancelSleep()
+        if (PlaybackEngine.isAttached()) {
+            pendingSleepEndOfQueue = false
+            PlaybackEngine.startSleepEndOfQueue()
+        } else {
+            pendingSleepEndOfQueue = true
+            pendingSleepMinutes = null
+            pendingSleepEndOfTrack = false
+            pendingSleepAfterTracks = null
+        }
+        _state.update { it.copy(sleepEndOfTrack = false, sleepRemainingTracks = 0, sleepEndOfQueue = true) }
     }
 
     fun cancelSleep() {
         sleepJob?.cancel()
+        sleepEndElapsedMs = 0L
         pendingSleepMinutes = null
         pendingSleepEndOfTrack = false
+        pendingSleepAfterTracks = null
+        pendingSleepEndOfQueue = false
         if (PlaybackEngine.isAttached()) {
             PlaybackEngine.sleep.cancel()
         }
-        _state.update { it.copy(sleepRemainingMs = 0, sleepEndOfTrack = false) }
+        _state.update {
+            it.copy(
+                sleepRemainingMs = 0,
+                sleepEndOfTrack = false,
+                sleepRemainingTracks = 0,
+                sleepEndOfQueue = false
+            )
+        }
     }
 
     fun retryError() = PlaybackEngine.retryError()

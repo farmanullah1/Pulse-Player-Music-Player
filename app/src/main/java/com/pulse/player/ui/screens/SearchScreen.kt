@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +24,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -36,7 +40,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -48,6 +54,10 @@ import com.pulse.player.ui.components.BulkSelectionBar
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.resolveTrackSwipeConfig
+import com.pulse.player.ui.util.matchBookmarkNotes
+import com.pulse.player.ui.util.matchLyricSnippets
+import com.pulse.player.ui.util.matchTrackNotes
+import com.pulse.player.ui.util.rememberPulseHaptics
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.SearchScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -72,6 +82,87 @@ fun SearchScreen(vm: MainViewModel) {
     val sortAsc by vm.sortAscending.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
     val focusManager = LocalFocusManager.current
+    val haptics = rememberPulseHaptics()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+    val trackNotes by vm.trackNotes.collectAsStateWithLifecycle()
+    val pinnedAlbums by vm.pinnedAlbums.collectAsStateWithLifecycle()
+    val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
+    val pinnedFolders by vm.pinnedFolders.collectAsStateWithLifecycle()
+    val pinnedPlaylists by vm.pinnedPlaylists.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val allBookmarks by vm.allBookmarks.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allLyrics by vm.allLyrics.collectAsStateWithLifecycle(initialValue = emptyList())
+    var filterHiRes by remember { mutableStateOf(false) }
+    var filterFavoritesOnly by remember { mutableStateOf(false) }
+    var filterTopRated by remember { mutableStateOf(false) }
+
+    val baseResults = if (query.isBlank() && scope != SearchScope.FAVORITES && (filterHiRes || filterFavoritesOnly || filterTopRated)) {
+        allTracks
+    } else {
+        results
+    }
+
+    val filteredResults = remember(baseResults, filterHiRes, filterFavoritesOnly, filterTopRated, trackRatings) {
+        if (!filterHiRes && !filterFavoritesOnly && !filterTopRated) {
+            baseResults
+        } else {
+            baseResults.filter { t ->
+                val okFav = !filterFavoritesOnly || t.isFavorite
+                val okTop = !filterTopRated || (trackRatings[t.id] ?: 0) >= 4
+                val okHiRes = !filterHiRes || run {
+                    val c = t.codec.lowercase()
+                    val m = t.mimeType.orEmpty().lowercase()
+                    c.contains("flac") || c.contains("wav") || c.contains("alac") ||
+                        c.contains("aiff") || c.contains("dsd") || c.contains("ape") ||
+                        m.contains("flac") || m.contains("wav") || m.contains("x-flac") || m.contains("alac")
+                }
+                okFav && okTop && okHiRes
+            }
+        }
+    }
+
+    val trackById = remember(allTracks) { allTracks.associateBy { it.id } }
+    val bookmarkMatches = remember(allBookmarks, trackById, query) {
+        if (query.trim().length < 2) emptyList()
+        else matchBookmarkNotes(
+            bookmarks = allBookmarks.map { Triple(it.id, it.trackId, it.positionMs to it.label) },
+            trackById = trackById,
+            query = query
+        )
+    }
+    val lyricMatches = remember(allLyrics, trackById, query) {
+        if (query.trim().length < 2) emptyList()
+        else matchLyricSnippets(
+            lyricsEntries = allLyrics.map { it.trackId to it.text },
+            trackById = trackById,
+            query = query
+        )
+    }
+    val trackNoteMatches = remember(trackNotes, trackById, query) {
+        if (query.trim().length < 2) emptyList()
+        else matchTrackNotes(trackNotes, trackById, query)
+    }
+    val pinnedShortcuts = remember(pinnedAlbums, pinnedArtists, pinnedFolders, pinnedPlaylists, playlists, allTracks) {
+        buildList {
+            pinnedPlaylists.forEach { pid ->
+                val p = playlists.firstOrNull { it.id.toString() == pid }
+                if (p != null) add(PinnedSearchShortcut("playlist", p.id.toString(), p.name))
+            }
+            pinnedAlbums.forEach { key ->
+                val display = allTracks.firstOrNull { it.album.trim().lowercase() == key }?.album ?: key
+                add(PinnedSearchShortcut("album", display, display))
+            }
+            pinnedArtists.forEach { key ->
+                val display = allTracks.firstOrNull { it.artist.trim().lowercase() == key }?.artist ?: key
+                add(PinnedSearchShortcut("artist", display, display))
+            }
+            pinnedFolders.forEach { path ->
+                val display = path.substringAfterLast('/').ifBlank { path }
+                add(PinnedSearchShortcut("folder", path, display))
+            }
+        }
+    }
 
     val playbackStatus by remember(vm) {
         vm.player.state.map { it.mediaId to it.isPlaying }.distinctUntilChanged()
@@ -171,7 +262,65 @@ fun SearchScreen(vm: MainViewModel) {
                         enabled = true,
                         selected = false,
                         borderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+                FilterChip(
+                    selected = filterHiRes,
+                    onClick = {
+                        haptics.tick()
+                        filterHiRes = !filterHiRes
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Hi-Res") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filterHiRes,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_hires")
+                )
+                FilterChip(
+                    selected = filterFavoritesOnly,
+                    onClick = {
+                        haptics.tick()
+                        filterFavoritesOnly = !filterFavoritesOnly
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Favourites") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filterFavoritesOnly,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_favorites")
+                )
+                FilterChip(
+                    selected = filterTopRated,
+                    onClick = {
+                        haptics.tick()
+                        filterTopRated = !filterTopRated
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Top Rated") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filterTopRated,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_top_rated")
                 )
                 SearchScope.entries.forEach { s ->
                     val isSelected = scope == s
@@ -192,7 +341,9 @@ fun SearchScreen(vm: MainViewModel) {
                             borderColor = MaterialTheme.colorScheme.outlineVariant,
                             selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                         ),
-                        modifier = Modifier.testTag("search_scope_${s.name.lowercase()}")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("search_scope_${s.name.lowercase()}")
                     )
                 }
             }
@@ -204,11 +355,19 @@ fun SearchScreen(vm: MainViewModel) {
             val showArtists = (scope == SearchScope.ALL || scope == SearchScope.ARTISTS) && artistMatches.isNotEmpty()
             val showAlbums = (scope == SearchScope.ALL || scope == SearchScope.ALBUMS) && albumMatches.isNotEmpty()
             val showFolders = (scope == SearchScope.ALL || scope == SearchScope.FOLDERS) && folderMatches.isNotEmpty()
-            val hasAnyResults = results.isNotEmpty() || showArtists || showAlbums || showFolders
+            val showBookmarks = scope == SearchScope.ALL && bookmarkMatches.isNotEmpty()
+            val showLyrics = scope == SearchScope.ALL && lyricMatches.isNotEmpty()
+            val showTrackNotes = scope == SearchScope.ALL && trackNoteMatches.isNotEmpty()
+            val hasActiveQuickFilter = filterHiRes || filterFavoritesOnly || filterTopRated
+            val hasAnyResults = filteredResults.isNotEmpty() || showArtists || showAlbums || showFolders || showBookmarks || showLyrics || showTrackNotes
 
-            if (query.isBlank() && scope != SearchScope.FAVORITES) {
+            if (query.isBlank() && scope != SearchScope.FAVORITES && !hasActiveQuickFilter) {
                 SearchRecentOrPromptView(
                     recentSearches = recentSearches,
+                    pinnedShortcuts = pinnedShortcuts,
+                    onOpenPinned = { shortcut ->
+                        vm.go(Screen.Detail(shortcut.type, shortcut.arg))
+                    },
                     onSelectRecent = { term ->
                         vm.searchQuery.value = term
                         focusManager.clearFocus()
@@ -251,23 +410,44 @@ fun SearchScreen(vm: MainViewModel) {
                         }
                     }
 
-                    if (results.isNotEmpty()) {
+                    if (showBookmarks) {
+                        searchBookmarkMatchesSection(bookmarkMatches) { match ->
+                            vm.commitRecentSearch()
+                            vm.playTrackByIdAt(match.track.id, match.positionMs)
+                        }
+                    }
+
+                    if (showTrackNotes) {
+                        searchTrackNoteMatchesSection(trackNoteMatches) { match ->
+                            vm.commitRecentSearch()
+                            vm.trackNoteDialogTrack.value = match.track
+                        }
+                    }
+
+                    if (showLyrics) {
+                        searchLyricMatchesSection(lyricMatches) { match ->
+                            vm.commitRecentSearch()
+                            vm.playTrackByIdAt(match.track.id, match.positionMs ?: 0L)
+                        }
+                    }
+
+                    if (filteredResults.isNotEmpty()) {
                         item(key = "tracks_header") {
                             SearchSongsHeaderRow(
-                                resultCount = results.size,
+                                resultCount = filteredResults.size,
                                 selectMode = selectMode,
                                 onPlayAll = {
                                     vm.commitRecentSearch()
-                                    vm.playQueue(results, 0)
+                                    vm.playQueue(filteredResults, 0)
                                 },
                                 onShuffleAll = {
                                     vm.commitRecentSearch()
-                                    vm.playQueue(results, Random.nextInt(results.size), shuffle = true)
+                                    vm.playQueue(filteredResults, Random.nextInt(filteredResults.size), shuffle = true)
                                 },
                                 onToggleSelectMode = { vm.toggleSelectMode() }
                             )
                         }
-                        itemsIndexed(results, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                        itemsIndexed(filteredResults, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                             TrackRow(
                                 t = track,
                                 current = track.id == currentMediaId,
@@ -276,12 +456,15 @@ fun SearchScreen(vm: MainViewModel) {
                                 selectMode = selectMode,
                                 rightSwipeConfig = resolveTrackSwipeConfig(swipeRightAction, track, vm),
                                 leftSwipeConfig = resolveTrackSwipeConfig(swipeLeftAction, track, vm),
+                                highlightQuery = query,
+                                rating = trackRatings[track.id] ?: 0,
+                                hasNote = !trackNotes[track.id].isNullOrBlank(),
                                 onClick = {
                                     if (selectMode) {
                                         vm.toggleSelect(track.id)
                                     } else {
                                         vm.commitRecentSearch()
-                                        vm.playQueue(results, index)
+                                        vm.playQueue(filteredResults, index)
                                     }
                                 },
                                 onLongClick = { vm.toggleSelect(track.id) },
@@ -296,7 +479,7 @@ fun SearchScreen(vm: MainViewModel) {
         if (selectMode) {
             BulkSelectionBar(
                 selectedCount = selected.size,
-                onSelectAll = { vm.selectAll(results.map { it.id }) },
+                onSelectAll = { vm.selectAll(filteredResults.map { it.id }) },
                 onAddToPlaylist = { vm.openBatchAddToPlaylist() },
                 onBatchEditTags = { vm.openBatchTagEditor() },
                 onPlayNext = { vm.playSelectedNext() },

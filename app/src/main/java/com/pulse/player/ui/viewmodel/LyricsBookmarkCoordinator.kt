@@ -42,6 +42,9 @@ class LyricsBookmarkCoordinator(
     fun lyrics(trackId: String?): Flow<LyricsEntity?> =
         if (trackId == null) flowOf(null) else db.lyrics().observe(trackId)
 
+    val allLyrics: Flow<List<LyricsEntity>> = db.lyrics().observeAll()
+    val allBookmarks: Flow<List<BookmarkEntity>> = db.bookmarks().observeAll()
+
     fun observeResolvedLyrics(trackId: String?, dataPath: String?): Flow<ResolvedLyrics> {
         if (trackId.isNullOrBlank()) return flowOf(ResolvedLyrics())
         return combine(db.lyrics().observe(trackId), refreshTick) { entity, _ ->
@@ -189,6 +192,15 @@ class LyricsBookmarkCoordinator(
         )
         withContext(Dispatchers.Main) {
             onSnackbar("Saved bookmark at ${formatTime(safePos)}")
+        }
+    }
+
+    fun updateBookmarkLabel(id: Long, newLabel: String) = scope.launch(Dispatchers.IO) {
+        val clean = newLabel.trim()
+        if (clean.isEmpty()) return@launch
+        db.bookmarks().updateLabel(id, clean)
+        withContext(Dispatchers.Main) {
+            onSnackbar("Updated bookmark note")
         }
     }
 

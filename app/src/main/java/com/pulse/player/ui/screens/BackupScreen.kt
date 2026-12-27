@@ -110,6 +110,18 @@ fun BackupScreen(vm: MainViewModel) {
         if (uri != null) vm.exportFavorites(uri)
     }
 
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) vm.exportLibraryCsv(uri)
+    }
+
+    val exportM3u8Launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) vm.exportLibraryM3u8(uri)
+    }
+
     val legacyImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -373,7 +385,9 @@ fun BackupScreen(vm: MainViewModel) {
                     onToggleExportCategory = vm::toggleExportCategory,
                     onSetExportAsZip = vm::setCompatExportAsZip,
                     onCreateFullBackup = { filename -> compatExportLauncher.launch(filename) },
-                    onInspectSampleReference = vm::inspectSampleReferenceBackup
+                    onInspectSampleReference = vm::inspectSampleReferenceBackup,
+                    onExportLibraryCsv = { exportCsvLauncher.launch("PulsePlayer_Library_${LocalDate.now()}.csv") },
+                    onExportLibraryM3u8 = { exportM3u8Launcher.launch("PulsePlayer_Library_${LocalDate.now()}.m3u8") }
                 )
             }
         }

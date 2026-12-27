@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pulse.player.data.waveform.WaveformExtractor
+import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
 import kotlin.math.abs
 import kotlin.math.sin
@@ -44,8 +47,8 @@ import kotlin.math.sin
 val LocalTrackWaveformPeaks = compositionLocalOf<Pair<String, FloatArray>?> { null }
 
 /**
- * Interactive Audio Waveform Seekbar with unified touch scrubbing, buffered progress layer,
- * drag-start haptic feedback, and accessible touch sizing.
+ * Interactive Audio Waveform Seekbar with gradient played bars, soft playhead glow beam,
+ * luminous scrub halo, buffered progress layer, and accessible touch sizing.
  */
 @Composable
 fun WaveformSeekBar(
@@ -69,6 +72,10 @@ fun WaveformSeekBar(
 ) {
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
+    val powerSave = LocalPowerSaveMode.current
+    val motionAllowed = !reducedMotion && !powerSave
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val localWaveform = LocalTrackWaveformPeaks.current
     val resolvedPeaks = waveformPeaks ?: localWaveform?.takeIf { it.first == seedKey }?.second
     var isDragging by remember(seedKey) { mutableStateOf(false) }
@@ -99,15 +106,15 @@ fun WaveformSeekBar(
 
     val realMorph by animateFloatAsState(
         targetValue = if (realBars != null) 1f else 0f,
-        animationSpec = tween(if (reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (motionAllowed) 280 else 0, easing = FastOutSlowInEasing),
         label = "waveform_real_morph"
     )
 
-    val energyPhase = rememberEnergyPhase(active = isPlaying && enabled && !reducedMotion)
+    val energyPhase = rememberEnergyPhase(active = isPlaying && enabled && motionAllowed)
 
     val thumbExpandFraction by animateFloatAsState(
         targetValue = if (isDragging && enabled) 1f else 0f,
-        animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (motionAllowed) 140 else 0, easing = FastOutSlowInEasing),
         label = "waveform_thumb_expand"
     )
 
@@ -134,7 +141,6 @@ fun WaveformSeekBar(
                     onValueChange(dragFraction)
 
                     var pointerId = down.id
-                    var finishedCleanly = true
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId }
@@ -151,18 +157,11 @@ fun WaveformSeekBar(
                             dragFraction = next
                             onValueChange(next)
                         }
-                        if (event.changes.none { it.pressed }) {
-                            finishedCleanly = false
-                            break
-                        }
+                        if (event.changes.none { it.pressed }) break
                     }
 
                     isDragging = false
-                    if (finishedCleanly) {
-                        onValueChangeFinished?.invoke()
-                    } else {
-                        onValueChangeFinished?.invoke()
-                    }
+                    onValueChangeFinished?.invoke()
                 }
             }
     ) {
@@ -180,6 +179,13 @@ fun WaveformSeekBar(
             val effectiveActive = if (enabled) activeColor else activeColor.copy(alpha = 0.38f)
             val effectiveBuffered = if (enabled) bufferedColor else bufferedColor.copy(alpha = 0.28f)
             val effectiveInactive = if (enabled) inactiveColor else inactiveColor.copy(alpha = 0.35f)
+            val playedBrush = Brush.verticalGradient(
+                colors = if (enabled) {
+                    listOf(tertiaryColor, activeColor, secondaryColor)
+                } else {
+                    listOf(effectiveActive, effectiveActive)
+                }
+            )
 
             for (i in 0 until barCount) {
                 val x = i * (barWidth + spacingPx)
@@ -190,25 +196,28 @@ fun WaveformSeekBar(
                 val seededHeight = seededBars[i]
                 val realHeight = realBars?.getOrNull(i) ?: seededHeight
                 val rawHeightFraction = seededHeight + (realHeight - seededHeight) * realMorph
-                val modulation = if (isPlaying && isPlayed && !reducedMotion) {
+                val modulation = if (isPlaying && isPlayed && motionAllowed) {
                     0.85f + 0.15f * sin(energyPhase + i * 0.5f)
                 } else 1.0f
 
                 val barHeight = (totalHeight * 0.84f * rawHeightFraction * modulation).coerceAtLeast(4f)
                 val y = centerY - barHeight / 2f
 
-                val color = when {
-                    isPlayed -> effectiveActive
-                    isBuffered -> effectiveBuffered
-                    else -> effectiveInactive
+                if (isPlayed) {
+                    drawRoundRect(
+                        brush = playedBrush,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                } else {
+                    drawRoundRect(
+                        color = if (isBuffered) effectiveBuffered else effectiveInactive,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
                 }
-
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(x, y),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                )
             }
 
             if (enabled) {
@@ -243,14 +252,37 @@ fun WaveformSeekBar(
                 }
             }
 
+            // Soft luminous beam behind the playhead line
+            if (enabled) {
+                val beamWidth = (8.dp.toPx() + 8.dp.toPx() * thumbExpandFraction)
+                drawLine(
+                    color = activeColor.copy(alpha = 0.22f + 0.14f * thumbExpandFraction),
+                    start = Offset(playheadX, 2.dp.toPx()),
+                    end = Offset(playheadX, totalHeight - 2.dp.toPx()),
+                    strokeWidth = beamWidth,
+                    cap = StrokeCap.Round
+                )
+            }
+
             val strokeW = (2.dp.toPx() + 1.8.dp.toPx() * thumbExpandFraction)
             drawLine(
                 color = effectiveActive,
                 start = Offset(playheadX, 2.dp.toPx()),
                 end = Offset(playheadX, totalHeight - 2.dp.toPx()),
-                strokeWidth = strokeW
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
             )
             if (thumbExpandFraction > 0.05f && enabled) {
+                val haloR = (14.dp.toPx() * thumbExpandFraction).coerceAtLeast(1f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(activeColor.copy(alpha = 0.42f * thumbExpandFraction), Color.Transparent),
+                        center = Offset(playheadX, centerY),
+                        radius = haloR
+                    ),
+                    radius = haloR,
+                    center = Offset(playheadX, centerY)
+                )
                 drawCircle(
                     color = activeColor,
                     radius = (6.5.dp.toPx() * thumbExpandFraction),

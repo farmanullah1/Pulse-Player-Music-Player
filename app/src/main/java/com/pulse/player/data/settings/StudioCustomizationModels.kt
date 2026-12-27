@@ -123,6 +123,97 @@ enum class BottomNavLabelMode(
     }
 }
 
+enum class GlassBorderStyle(
+    val id: String,
+    val label: String
+) {
+    SUBTLE("subtle", "Subtle"),
+    LUMINOUS("luminous", "Luminous"),
+    MINIMAL("minimal", "Minimal"),
+    OFF("off", "Off");
+
+    companion object {
+        fun fromId(raw: String?): GlassBorderStyle =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: SUBTLE
+    }
+}
+
+enum class WidgetOpacityPreset(
+    val id: String,
+    val label: String,
+    val bgAlphaByte: Int
+) {
+    SOLID("solid", "Solid", 255),
+    FROSTED("frosted", "Frosted", 210),
+    TRANSLUCENT("translucent", "Translucent", 158),
+    CLEAR("clear", "Clear", 92);
+
+    companion object {
+        fun fromId(raw: String?): WidgetOpacityPreset =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: SOLID
+    }
+}
+
+enum class WidgetLayoutStyle(
+    val id: String,
+    val label: String
+) {
+    STANDARD("standard", "Standard"),
+    ARTWORK_FOCUS("artwork_focus", "Artwork Focus"),
+    COMPACT("compact", "Compact");
+
+    companion object {
+        fun fromId(raw: String?): WidgetLayoutStyle =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: STANDARD
+    }
+}
+
+enum class HapticStrength(
+    val id: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    LIGHT("light", "Light"),
+    CRISP("crisp", "Crisp");
+
+    companion object {
+        fun fromId(raw: String?): HapticStrength =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: LIGHT
+    }
+}
+
+enum class SeekStepPreset(
+    val seconds: Int,
+    val label: String
+) {
+    SEC_5(5, "5s"),
+    SEC_10(10, "10s"),
+    SEC_15(15, "15s"),
+    SEC_30(30, "30s");
+
+    val millis: Long get() = seconds * 1000L
+
+    companion object {
+        fun fromSeconds(raw: Int?): SeekStepPreset =
+            entries.firstOrNull { it.seconds == raw } ?: SEC_10
+    }
+}
+
+enum class ShareCardTheme(
+    val id: String,
+    val label: String
+) {
+    ACTIVE("active", "Active Theme"),
+    MIDNIGHT("midnight", "Midnight Studio"),
+    VINYL_WARM("vinyl_warm", "Warm Vinyl"),
+    DAYLIGHT("daylight", "Daylight Paper");
+
+    companion object {
+        fun fromId(raw: String?): ShareCardTheme =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: ACTIVE
+    }
+}
+
 @Immutable
 data class SavedStudioPreset(
     val id: String,
@@ -147,7 +238,9 @@ data class SavedStudioPreset(
     val miniPlayerProgressPos: MiniPlayerProgressPos = MiniPlayerProgressPos.BOTTOM,
     val miniPlayerExtraAction: MiniPlayerExtraAction = MiniPlayerExtraAction.AUTO,
     val miniPlayerArtworkSpin: Boolean = true,
-    val bottomNavLabelMode: BottomNavLabelMode = BottomNavLabelMode.ALWAYS
+    val bottomNavLabelMode: BottomNavLabelMode = BottomNavLabelMode.ALWAYS,
+    val glassBorderStyle: GlassBorderStyle = GlassBorderStyle.SUBTLE,
+    val filmGrainEnabled: Boolean = true
 )
 
 object StudioPresetCodec {
@@ -212,7 +305,9 @@ object StudioPresetCodec {
                         miniPlayerProgressPos = MiniPlayerProgressPos.fromId(obj.optString("miniPlayerProgressPos")),
                         miniPlayerExtraAction = MiniPlayerExtraAction.fromId(obj.optString("miniPlayerExtraAction")),
                         miniPlayerArtworkSpin = obj.optBoolean("miniPlayerArtworkSpin", true),
-                        bottomNavLabelMode = BottomNavLabelMode.fromId(obj.optString("bottomNavLabelMode"))
+                        bottomNavLabelMode = BottomNavLabelMode.fromId(obj.optString("bottomNavLabelMode")),
+                        glassBorderStyle = GlassBorderStyle.fromId(obj.optString("glassBorderStyle")),
+                        filmGrainEnabled = obj.optBoolean("filmGrainEnabled", true)
                     )
                 )
                 if (result.size >= MAX_PRESETS) break
@@ -249,6 +344,8 @@ object StudioPresetCodec {
                     put("miniPlayerExtraAction", p.miniPlayerExtraAction.id)
                     put("miniPlayerArtworkSpin", p.miniPlayerArtworkSpin)
                     put("bottomNavLabelMode", p.bottomNavLabelMode.id)
+                    put("glassBorderStyle", p.glassBorderStyle.id)
+                    put("filmGrainEnabled", p.filmGrainEnabled)
                 }
             )
         }

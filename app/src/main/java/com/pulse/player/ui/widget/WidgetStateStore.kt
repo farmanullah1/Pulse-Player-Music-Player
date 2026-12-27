@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import androidx.glance.appwidget.updateAll
 import androidx.media3.common.Player
 import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.settings.WidgetLayoutStyle
+import com.pulse.player.data.settings.WidgetOpacityPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,8 +29,10 @@ object WidgetStateStore {
         artist: String?,
         isPlaying: Boolean,
         has: Boolean,
-        isFavorite: Boolean
-    ): String = "${mediaId.orEmpty()}|${uri.orEmpty()}|${title.orEmpty()}|${artist.orEmpty()}|$isPlaying|$has|$isFavorite"
+        isFavorite: Boolean,
+        shuffle: Boolean = false,
+        repeatMode: Int = Player.REPEAT_MODE_OFF
+    ): String = "${mediaId.orEmpty()}|${uri.orEmpty()}|${title.orEmpty()}|${artist.orEmpty()}|$isPlaying|$has|$isFavorite|$shuffle|$repeatMode"
 
     internal fun buildFingerprint(
         uri: String?,
@@ -97,8 +101,10 @@ object WidgetStateStore {
         val dur = if (p.duration < 0) 0L else p.duration
         val uri = p.currentMediaItem?.localConfiguration?.uri?.toString()
         val isFavorite = mediaId != null && mediaId in cachedFavIds
+        val shuffle = p.shuffleModeEnabled
+        val repeatMode = p.repeatMode
 
-        val fingerprint = buildFingerprint(mediaId, uri, title, artist, isPlaying, has, isFavorite)
+        val fingerprint = buildFingerprint(mediaId, uri, title, artist, isPlaying, has, isFavorite, shuffle, repeatMode)
         val now = System.currentTimeMillis()
         val fingerprintChanged = fingerprint != lastFingerprint
         val artChanged = shouldRefreshArtwork(lastArtworkUri, uri)
@@ -134,6 +140,8 @@ object WidgetStateStore {
                 .putBoolean("playing", isPlaying)
                 .putBoolean("has", has)
                 .putBoolean("isFavorite", isFavorite)
+                .putBoolean("shuffle", shuffle)
+                .putInt("repeatMode", repeatMode)
                 .putLong("pos", pos)
                 .putLong("dur", dur)
                 .apply()
@@ -142,6 +150,26 @@ object WidgetStateStore {
                     PlayerWidget().updateAll(ctx)
                 }
             }
+        }
+    }
+
+    fun writeWidgetAppearance(
+        ctx: Context,
+        opacityPreset: WidgetOpacityPreset,
+        layoutStyle: WidgetLayoutStyle,
+        showProgress: Boolean,
+        showFavorite: Boolean,
+        scope: CoroutineScope
+    ) {
+        val appCtx = ctx.applicationContext
+        appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("widget_opacity", opacityPreset.id)
+            .putString("widget_layout", layoutStyle.id)
+            .putBoolean("widget_show_progress", showProgress)
+            .putBoolean("widget_show_favorite", showFavorite)
+            .apply()
+        scope.launch(Dispatchers.IO) {
+            runCatching { PlayerWidget().updateAll(appCtx) }
         }
     }
 

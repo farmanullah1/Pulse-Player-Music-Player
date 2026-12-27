@@ -31,7 +31,9 @@ class StudioPresetCodecTest {
             miniPlayerProgressPos = MiniPlayerProgressPos.TOP,
             miniPlayerExtraAction = MiniPlayerExtraAction.FAVORITE,
             miniPlayerArtworkSpin = false,
-            bottomNavLabelMode = BottomNavLabelMode.SELECTED_ONLY
+            bottomNavLabelMode = BottomNavLabelMode.SELECTED_ONLY,
+            glassBorderStyle = GlassBorderStyle.LUMINOUS,
+            filmGrainEnabled = false
         )
 
         val json = StudioPresetCodec.encodeList(listOf(original))
@@ -52,7 +54,7 @@ class StudioPresetCodecTest {
               {"id":"p1","name":"  Custom   Mix  ","themeMode":"UNKNOWN","cornerRadiusDp":99,
                "lyricsTextSize":"mega","lyricsAlignment":"justify","lyricsLineSpacing":"huge",
                "lyricsDimLevel":"blackout","miniPlayerStyle":"orbit","miniPlayerProgressPos":"middle",
-               "miniPlayerExtraAction":"share","bottomNavLabelMode":"hover"},
+               "miniPlayerExtraAction":"share","bottomNavLabelMode":"hover","glassBorderStyle":"chrome"},
               {"id":"p1","name":"Duplicate ID should be skipped"},
               {"id":"","name":"Blank ID skipped"},
               {"id":"p2","name":"   "}
@@ -73,6 +75,8 @@ class StudioPresetCodecTest {
         assertEquals(MiniPlayerProgressPos.BOTTOM, p.miniPlayerProgressPos)
         assertEquals(MiniPlayerExtraAction.AUTO, p.miniPlayerExtraAction)
         assertEquals(BottomNavLabelMode.ALWAYS, p.bottomNavLabelMode)
+        assertEquals(GlassBorderStyle.SUBTLE, p.glassBorderStyle)
+        assertTrue(p.filmGrainEnabled)
     }
 
     @Test

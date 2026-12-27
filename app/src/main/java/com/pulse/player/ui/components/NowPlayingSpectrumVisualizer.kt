@@ -27,7 +27,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,18 +95,100 @@ fun NowPlayingSpectrumVisualizer(
     }
 
     val liveBands by SpectrumBus.bands.collectAsStateWithLifecycle()
+    val latestLiveBands by rememberUpdatedState(liveBands)
+    val latestAmplitudeScale by rememberUpdatedState(
+        VisualMotionPolicy.amplitudeScaleForIntensity(
+            animationIntensity = animationIntensity,
+            reducedMotion = reducedMotion,
+            powerSaveMode = powerSaveMode
+        )
+    )
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
-    val amplitudeScale = VisualMotionPolicy.amplitudeScaleForIntensity(
-        animationIntensity = animationIntensity,
-        reducedMotion = reducedMotion,
-        powerSaveMode = powerSaveMode
-    )
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+
+    val count = SpectrumEnergyMath.BAND_COUNT
+    val smoothedBands = remember(count) { FloatArray(count) { 0.10f } }
+    val peakBands = remember(count) { FloatArray(count) { 0.12f } }
+    val peakHoldTicks = remember(count) { IntArray(count) }
+    var frameTick by remember { mutableIntStateOf(0) }
+
+    val upperPath = remember { Path() }
+    val lowerPath = remember { Path() }
+    val fillPath = remember { Path() }
+    val gradientBrush = remember(primaryColor, secondaryColor, tertiaryColor) {
+        Brush.horizontalGradient(colors = listOf(primaryColor, secondaryColor, tertiaryColor))
+    }
+    val barBrush = remember(primaryColor, secondaryColor, tertiaryColor) {
+        Brush.verticalGradient(colors = listOf(tertiaryColor, secondaryColor, primaryColor))
+    }
+    val glowBrush = remember(primaryColor, tertiaryColor) {
+        Brush.verticalGradient(colors = listOf(tertiaryColor.copy(alpha = 0.28f), primaryColor.copy(alpha = 0.08f)))
+    }
+    val waveFillBrush = remember(primaryColor, secondaryColor, tertiaryColor) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                primaryColor.copy(alpha = 0.22f),
+                secondaryColor.copy(alpha = 0.18f),
+                tertiaryColor.copy(alpha = 0.22f)
+            )
+        )
+    }
+    val bloomStroke = remember { Stroke(width = 7f, cap = StrokeCap.Round) }
+    val crestStroke = remember { Stroke(width = 2.8f, cap = StrokeCap.Round) }
+    val lowerStroke = remember { Stroke(width = 2.1f, cap = StrokeCap.Round) }
+    val innerRingStroke = remember { Stroke(width = 2.5f) }
+
+    LaunchedEffect(activeSampling, isPlaying, motionAllowed) {
+        if (!activeSampling) {
+            for (i in 0 until count) {
+                val resting = if (!motionAllowed && isPlaying) 0.26f + (i % 4) * 0.08f else 0.11f
+                smoothedBands[i] = resting
+                peakBands[i] = resting
+                peakHoldTicks[i] = 0
+            }
+            frameTick++
+            return@LaunchedEffect
+        }
+
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                val dt = if (lastNanos == 0L) 0.016f else ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.008f, 0.05f)
+                lastNanos = nanos
+                val safeAmp = if (latestAmplitudeScale.isFinite()) latestAmplitudeScale else 0f
+                val bandsSnapshot = latestLiveBands
+                val attackRate = (dt * 24f).coerceIn(0f, 1f)
+                val decayRate = (dt * 7.5f).coerceIn(0f, 1f)
+                val peakDrop = dt * 0.58f
+
+                for (i in 0 until count) {
+                    val raw = if (i < bandsSnapshot.size && bandsSnapshot[i].isFinite()) {
+                        (bandsSnapshot[i] * safeAmp).coerceIn(0.08f, 1f)
+                    } else {
+                        0.10f
+                    }
+                    val cur = smoothedBands[i]
+                    val next = if (raw > cur) cur + (raw - cur) * attackRate else cur + (raw - cur) * decayRate
+                    smoothedBands[i] = next.coerceIn(0.08f, 1f)
+
+                    if (next >= peakBands[i]) {
+                        peakBands[i] = next.coerceIn(0.10f, 1f)
+                        peakHoldTicks[i] = 14
+                    } else if (peakHoldTicks[i] > 0) {
+                        peakHoldTicks[i]--
+                    } else {
+                        peakBands[i] = (peakBands[i] - peakDrop).coerceAtLeast(smoothedBands[i])
+                    }
+                }
+                frameTick++
+            }
+        }
+    }
 
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = remember { RoundedCornerShape(14.dp) }
 
     Box(
         modifier = modifier
@@ -149,39 +237,33 @@ fun NowPlayingSpectrumVisualizer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val canvasHeight = if (style == VisualizerStyle.CIRCLE) 42.dp else 30.dp
+                val canvasHeight = if (style == VisualizerStyle.CIRCLE) 44.dp else 32.dp
                 Canvas(
                     modifier = Modifier
                         .weight(1f)
                         .height(canvasHeight)
                 ) {
+                    // Subscribe to frame ticks for smooth peak-hold decay
+                    @Suppress("UNUSED_EXPRESSION")
+                    frameTick
                     if (size.width <= 1f || size.height <= 1f) return@Canvas
-                    val count = SpectrumEnergyMath.BAND_COUNT
-                    fun bandValue(i: Int): Float {
-                        val safeAmp = if (amplitudeScale.isFinite()) amplitudeScale else 0f
-                        val base = when {
-                            !motionAllowed -> if (isPlaying) 0.24f + (i % 4) * 0.08f else 0.12f
-                            !isPlaying -> 0.10f
-                            i < liveBands.size -> {
-                                val band = liveBands[i].let { if (it.isFinite()) it else 0f }
-                                (band * safeAmp).coerceAtLeast(0.10f)
-                            }
-                            else -> 0.10f
-                        }
-                        return if (base.isFinite()) base.coerceIn(0.08f, 1f) else 0.10f
-                    }
 
-                    val gradientBrush = Brush.horizontalGradient(
-                        colors = listOf(primaryColor, secondaryColor, tertiaryColor)
-                    )
+                    fun bandValue(i: Int): Float =
+                        smoothedBands.getOrElse(i) { 0.10f }.takeIf { it.isFinite() }?.coerceIn(0.08f, 1f) ?: 0.10f
+
+                    fun peakValue(i: Int): Float =
+                        peakBands.getOrElse(i) { 0.12f }.takeIf { it.isFinite() }?.coerceIn(0.10f, 1f) ?: 0.12f
 
                     when (style) {
                         VisualizerStyle.BARS -> {
                             val slotWidth = size.width / count
                             val barWidth = (slotWidth * 0.56f).coerceAtLeast(2f)
-                            val barBrush = Brush.verticalGradient(colors = listOf(tertiaryColor, primaryColor))
+                            val capHeight = 2.6.dp.toPx().coerceAtMost(size.height * 0.14f)
+                            val glowPadX = 1.5.dp.toPx()
+                            val glowPadY = 2.dp.toPx()
                             for (i in 0 until count) {
                                 val raw = bandValue(i)
+                                val peak = peakValue(i)
                                 val barHeight = (size.height * raw).coerceIn(4f, size.height)
                                 val left = i * slotWidth + (slotWidth - barWidth) / 2f
                                 val top = size.height - barHeight
@@ -191,69 +273,103 @@ fun NowPlayingSpectrumVisualizer(
                                     size = Size(barWidth, size.height),
                                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                 )
+                                if (activeSampling && raw > 0.16f) {
+                                    drawRoundRect(
+                                        brush = glowBrush,
+                                        topLeft = Offset(left - glowPadX, (top - glowPadY).coerceAtLeast(0f)),
+                                        size = Size(barWidth + glowPadX * 2f, (barHeight + glowPadY).coerceAtMost(size.height)),
+                                        cornerRadius = CornerRadius(barWidth, barWidth)
+                                    )
+                                }
                                 drawRoundRect(
                                     brush = barBrush,
                                     topLeft = Offset(left, top),
                                     size = Size(barWidth, barHeight),
                                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                 )
+                                if (activeSampling && peak > raw + 0.03f) {
+                                    val capTop = (size.height * (1f - peak) - capHeight * 0.6f)
+                                        .coerceIn(0f, (size.height - capHeight).coerceAtLeast(0f))
+                                    drawRoundRect(
+                                        color = tertiaryColor.copy(alpha = 0.92f),
+                                        topLeft = Offset(left, capTop),
+                                        size = Size(barWidth, capHeight),
+                                        cornerRadius = CornerRadius(capHeight / 2f, capHeight / 2f)
+                                    )
+                                }
                             }
+                            drawLine(
+                                brush = gradientBrush,
+                                start = Offset(0f, size.height - 0.75f),
+                                end = Offset(size.width, size.height - 0.75f),
+                                strokeWidth = 1.2f,
+                                alpha = if (activeSampling) 0.42f else 0.18f
+                            )
                         }
 
                         VisualizerStyle.WAVE -> {
                             val midY = size.height / 2f
                             val stepX = size.width / (count - 1).coerceAtLeast(1)
-                            val upperPath = Path()
-                            val lowerPath = Path()
+                            upperPath.rewind()
+                            lowerPath.rewind()
+                            fillPath.rewind()
                             for (i in 0 until count) {
                                 val x = i * stepX
-                                val amp = (size.height * 0.46f) * bandValue(i)
+                                val amp = (size.height * 0.44f) * bandValue(i)
                                 if (i == 0) {
                                     upperPath.moveTo(x, midY - amp)
                                     lowerPath.moveTo(x, midY + amp)
+                                    fillPath.moveTo(x, midY - amp)
                                 } else {
                                     val prevX = (i - 1) * stepX
-                                    val prevAmp = (size.height * 0.46f) * bandValue(i - 1)
+                                    val prevAmp = (size.height * 0.44f) * bandValue(i - 1)
                                     val ctrlX = (prevX + x) / 2f
                                     upperPath.cubicTo(ctrlX, midY - prevAmp, ctrlX, midY - amp, x, midY - amp)
                                     lowerPath.cubicTo(ctrlX, midY + prevAmp, ctrlX, midY + amp, x, midY + amp)
+                                    fillPath.cubicTo(ctrlX, midY - prevAmp, ctrlX, midY - amp, x, midY - amp)
                                 }
                             }
+                            for (i in count - 1 downTo 0) {
+                                val x = i * stepX
+                                val amp = (size.height * 0.44f) * bandValue(i)
+                                if (i == count - 1) {
+                                    fillPath.lineTo(x, midY + amp)
+                                } else {
+                                    val nextX = (i + 1) * stepX
+                                    val nextAmp = (size.height * 0.44f) * bandValue(i + 1)
+                                    val ctrlX = (nextX + x) / 2f
+                                    fillPath.cubicTo(ctrlX, midY + nextAmp, ctrlX, midY + amp, x, midY + amp)
+                                }
+                            }
+                            fillPath.close()
+
+                            drawPath(path = fillPath, brush = waveFillBrush)
                             drawLine(
                                 color = trackColor,
                                 start = Offset(0f, midY),
                                 end = Offset(size.width, midY),
-                                strokeWidth = 2f
+                                strokeWidth = 1.5f
                             )
-                            drawPath(
-                                path = upperPath,
-                                brush = gradientBrush,
-                                style = Stroke(width = 3f, cap = StrokeCap.Round)
-                            )
-                            drawPath(
-                                path = lowerPath,
-                                brush = gradientBrush,
-                                style = Stroke(width = 2.2f, cap = StrokeCap.Round),
-                                alpha = 0.65f
-                            )
+                            drawPath(path = upperPath, brush = gradientBrush, style = bloomStroke, alpha = 0.26f)
+                            drawPath(path = upperPath, brush = gradientBrush, style = crestStroke)
+                            drawPath(path = lowerPath, brush = gradientBrush, style = lowerStroke, alpha = 0.62f)
                         }
 
                         VisualizerStyle.CIRCLE -> {
                             val cx = size.width / 2f
                             val cy = size.height / 2f
                             val maxRadius = (minOf(size.width, size.height) / 2f).coerceAtLeast(12f)
-                            val innerRadius = maxRadius * 0.42f
-                            val avgEnergy = (0 until count).map { bandValue(it) }.average().toFloat()
-                            drawCircle(
-                                color = trackColor,
-                                radius = innerRadius,
-                                center = Offset(cx, cy),
-                                style = Stroke(width = 2.5f)
-                            )
+                            val innerRadius = maxRadius * 0.40f
+                            var sumEnergy = 0f
+                            for (i in 0 until count) {
+                                sumEnergy += bandValue(i)
+                            }
+                            val avgEnergy = if (count > 0) sumEnergy / count else 0.1f
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        primaryColor.copy(alpha = 0.25f + avgEnergy * 0.35f),
+                                        primaryColor.copy(alpha = 0.30f + avgEnergy * 0.36f),
+                                        secondaryColor.copy(alpha = 0.10f),
                                         primaryColor.copy(alpha = 0f)
                                     ),
                                     center = Offset(cx, cy),
@@ -262,20 +378,43 @@ fun NowPlayingSpectrumVisualizer(
                                 radius = maxRadius,
                                 center = Offset(cx, cy)
                             )
+                            drawCircle(
+                                color = trackColor,
+                                radius = innerRadius,
+                                center = Offset(cx, cy),
+                                style = innerRingStroke
+                            )
                             for (i in 0 until count) {
                                 val angle = (2.0 * PI * i / count) - (PI / 2.0)
+                                val cosA = cos(angle).toFloat()
+                                val sinA = sin(angle).toFloat()
                                 val spokeLen = (maxRadius - innerRadius) * bandValue(i)
-                                val startX = cx + (innerRadius * cos(angle)).toFloat()
-                                val startY = cy + (innerRadius * sin(angle)).toFloat()
-                                val endX = cx + ((innerRadius + spokeLen) * cos(angle)).toFloat()
-                                val endY = cy + ((innerRadius + spokeLen) * sin(angle)).toFloat()
+                                val peakLen = (maxRadius - innerRadius) * peakValue(i)
+                                val start = Offset(cx + innerRadius * cosA, cy + innerRadius * sinA)
+                                val end = Offset(cx + (innerRadius + spokeLen) * cosA, cy + (innerRadius + spokeLen) * sinA)
+                                val spokeColor = if (i % 2 == 0) primaryColor else tertiaryColor
                                 drawLine(
-                                    color = if (i % 2 == 0) primaryColor else tertiaryColor,
-                                    start = Offset(startX, startY),
-                                    end = Offset(endX, endY),
-                                    strokeWidth = 3f,
+                                    color = spokeColor.copy(alpha = 0.28f),
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = 6f,
                                     cap = StrokeCap.Round
                                 )
+                                drawLine(
+                                    color = spokeColor,
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = 2.8f,
+                                    cap = StrokeCap.Round
+                                )
+                                if (activeSampling) {
+                                    val tip = Offset(cx + (innerRadius + peakLen) * cosA, cy + (innerRadius + peakLen) * sinA)
+                                    drawCircle(
+                                        color = tertiaryColor.copy(alpha = 0.85f),
+                                        radius = 1.8f,
+                                        center = tip
+                                    )
+                                }
                             }
                         }
 
@@ -286,20 +425,35 @@ fun NowPlayingSpectrumVisualizer(
                             val rowSpacing = size.height / rows
                             for (i in 0 until count) {
                                 val level = bandValue(i)
+                                val peak = peakValue(i)
                                 val activeRows = (level * rows).toInt().coerceIn(1, rows)
+                                val peakRow = ((peak * rows).toInt() - 1).coerceIn(0, rows - 1)
                                 val cx = i * slotWidth + slotWidth / 2f
                                 for (r in 0 until rows) {
                                     val cy = size.height - (r + 0.5f) * rowSpacing
                                     val lit = r < activeRows
+                                    val isPeakDot = activeSampling && !lit && r == peakRow && peak > level + 0.08f
                                     val dotColor = when {
+                                        isPeakDot -> tertiaryColor.copy(alpha = 0.88f)
                                         !lit -> trackColor
                                         r >= rows - 1 -> tertiaryColor
                                         r >= rows / 2 -> secondaryColor
                                         else -> primaryColor
                                     }
+                                    if (lit && r >= rows - 2) {
+                                        drawCircle(
+                                            color = dotColor.copy(alpha = 0.28f),
+                                            radius = dotRadius * 1.65f,
+                                            center = Offset(cx, cy)
+                                        )
+                                    }
                                     drawCircle(
                                         color = dotColor,
-                                        radius = if (lit) dotRadius else dotRadius * 0.72f,
+                                        radius = when {
+                                            lit -> dotRadius
+                                            isPeakDot -> dotRadius * 0.88f
+                                            else -> dotRadius * 0.70f
+                                        },
                                         center = Offset(cx, cy)
                                     )
                                 }

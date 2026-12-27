@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.pulse.player.data.db.GenreStat
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.SmartPlaylistEntity
+import com.pulse.player.data.db.TrackMetaEntity
 import com.pulse.player.data.scan.ArtworkLoader
 import com.pulse.player.data.scan.norm
 import com.pulse.player.data.settings.SettingsStore
@@ -109,7 +110,7 @@ class LibraryBrowserCoordinator(
             sortAscending.value = !sortAscending.value
         } else {
             sortField.value = field
-            sortAscending.value = field != SortField.DATE_ADDED && field != SortField.DURATION
+            sortAscending.value = field != SortField.DATE_ADDED && field != SortField.DURATION && field != SortField.RATING
         }
     }
 
@@ -125,7 +126,56 @@ class LibraryBrowserCoordinator(
     fun toggleFilterHiRes() = filterState.update { it.copy(hiResOnly = !it.hiResOnly) }
     fun toggleFilterLong() = filterState.update { it.copy(longOnly = !it.longOnly) }
     fun toggleFilterUnplayed() = filterState.update { it.copy(unplayedOnly = !it.unplayedOnly) }
+    fun toggleFilterTopRated() = filterState.update { it.copy(topRatedOnly = !it.topRatedOnly) }
     fun resetFilters() { filterState.value = LibraryFilterState() }
+
+    val trackRatings: StateFlow<Map<String, Int>> = db.trackMeta().observeRatedTick()
+        .map {
+            db.trackMeta().allOnce()
+                .filter { it.rating > 0 }
+                .associate { it.trackId to it.rating.coerceIn(0, 5) }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    fun setTrackRating(trackId: String, rating: Int) = scope.launch(Dispatchers.IO) {
+        if (trackId.isBlank()) return@launch
+        val clamped = rating.coerceIn(0, 5)
+        val existing = db.trackMeta().byId(trackId)
+        val updated = if (existing != null) {
+            existing.copy(rating = clamped)
+        } else {
+            TrackMetaEntity(trackId = trackId, rating = clamped)
+        }
+        db.trackMeta().upsert(updated)
+        withContext(Dispatchers.Main) {
+            onSnackbar(if (clamped == 0) "Cleared rating" else "Rated $clamped ★")
+        }
+    }
+
+    val trackNotes: StateFlow<Map<String, String>> = db.trackMeta().observeNotesTick()
+        .map {
+            db.trackMeta().allOnce()
+                .filter { it.note.isNotBlank() }
+                .associate { it.trackId to it.note }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    fun setTrackNote(trackId: String, note: String) = scope.launch(Dispatchers.IO) {
+        if (trackId.isBlank()) return@launch
+        val clean = note.trim()
+        val existing = db.trackMeta().byId(trackId)
+        val updated = if (existing != null) {
+            existing.copy(note = clean)
+        } else {
+            TrackMetaEntity(trackId = trackId, note = clean)
+        }
+        db.trackMeta().upsert(updated)
+        withContext(Dispatchers.Main) {
+            onSnackbar(if (clean.isEmpty()) "Cleared track note" else "Saved track note")
+        }
+    }
 
     fun isHiResTrack(t: Track): Boolean {
         val mime = t.mimeType.orEmpty()
@@ -136,7 +186,7 @@ class LibraryBrowserCoordinator(
             uri.endsWith(".flac", true) || uri.endsWith(".wav", true) || uri.endsWith(".alac", true)
     }
 
-    val filteredTracks: StateFlow<List<Track>> = combine(tracks, filterState, neverPlayedIds) { list, filter, unplayed ->
+    val filteredTracks: StateFlow<List<Track>> = combine(tracks, filterState, neverPlayedIds, trackRatings) { list, filter, unplayed, ratings ->
         if (filter.activeCount == 0) {
             list
         } else {
@@ -144,23 +194,33 @@ class LibraryBrowserCoordinator(
                 (!filter.favoritesOnly || t.isFavorite) &&
                     (!filter.hiResOnly || isHiResTrack(t)) &&
                     (!filter.longOnly || t.durationMs >= 420_000L) &&
-                    (!filter.unplayedOnly || t.id in unplayed)
+                    (!filter.unplayedOnly || t.id in unplayed) &&
+                    (!filter.topRatedOnly || (ratings[t.id] ?: 0) >= 4)
             }
         }
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val sortedTracks: StateFlow<List<Track>> = combine(filteredTracks, sortField, sortAscending) { list, field, asc ->
-        sortTrackList(list, field, asc)
+    val sortedTracks: StateFlow<List<Track>> = combine(filteredTracks, sortField, sortAscending, trackRatings) { list, field, asc, ratings ->
+        sortTrackList(list, field, asc, ratings)
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun sortTrackList(list: List<Track>, field: SortField, asc: Boolean): List<Track> {
+    fun sortTrackList(
+        list: List<Track>,
+        field: SortField,
+        asc: Boolean,
+        ratings: Map<String, Int> = trackRatings.value
+    ): List<Track> {
         val sorted = when (field) {
             SortField.TITLE -> list.sortedBy { it.normTitle.ifEmpty { it.title.lowercase() } }
             SortField.ARTIST -> list.sortedBy { it.normArtist.ifEmpty { it.artist.lowercase() } }
             SortField.DATE_ADDED -> list.sortedBy { it.dateAddedMs }
             SortField.DURATION -> list.sortedBy { it.durationMs }
+            SortField.RATING -> list.sortedWith(
+                compareBy<Track> { ratings[it.id] ?: 0 }
+                    .thenBy { it.normTitle.ifEmpty { it.title.lowercase() } }
+            )
         }
         return if (asc) sorted else sorted.reversed()
     }

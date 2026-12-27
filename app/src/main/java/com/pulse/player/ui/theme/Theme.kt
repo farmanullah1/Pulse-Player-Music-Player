@@ -27,6 +27,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -37,6 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
+import com.pulse.player.data.settings.GlassBorderStyle
+import com.pulse.player.data.settings.HapticStrength
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.ui.themes.MountainSunset
 import com.pulse.player.ui.themes.StarField
@@ -57,6 +61,11 @@ val LocalListDensity = staticCompositionLocalOf { 1 }
 val LocalAlbumGridColumns = staticCompositionLocalOf { 2 }
 val LocalAnimationIntensity = staticCompositionLocalOf { 2 }
 val LocalPowerSaveMode = staticCompositionLocalOf { false }
+val LocalGlassBorderStyle = staticCompositionLocalOf { GlassBorderStyle.SUBTLE }
+val LocalFilmGrainEnabled = staticCompositionLocalOf { true }
+val LocalHapticStrength = staticCompositionLocalOf { HapticStrength.LIGHT }
+val LocalSeekStepSeconds = staticCompositionLocalOf { 10 }
+val LocalDoubleTapSeekEnabled = staticCompositionLocalOf { true }
 
 // ─── Dynamic color scheme builder ─────────────────────────────────────────────
 
@@ -208,6 +217,11 @@ fun PulseTheme(
     albumGridColumns: Int = 2,
     animationIntensity: Int = 2,
     powerSaveMode: Boolean = false,
+    glassBorderStyle: GlassBorderStyle = GlassBorderStyle.SUBTLE,
+    filmGrainEnabled: Boolean = true,
+    hapticStrength: HapticStrength = HapticStrength.LIGHT,
+    seekStepSeconds: Int = 10,
+    doubleTapSeekEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -306,7 +320,12 @@ fun PulseTheme(
         LocalListDensity provides listDensity,
         LocalAlbumGridColumns provides albumGridColumns,
         LocalAnimationIntensity provides animationIntensity,
-        LocalPowerSaveMode provides powerSaveMode
+        LocalPowerSaveMode provides powerSaveMode,
+        LocalGlassBorderStyle provides glassBorderStyle,
+        LocalFilmGrainEnabled provides filmGrainEnabled,
+        LocalHapticStrength provides hapticStrength,
+        LocalSeekStepSeconds provides seekStepSeconds,
+        LocalDoubleTapSeekEnabled provides doubleTapSeekEnabled
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -339,12 +358,17 @@ fun AppBackground(
     val skin = LocalSkin.current
     val dark = LocalDarkTheme.current
     val accent = LocalAccent.current
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val frosted = LocalFrostedStyle.current
+    val artPalette = LocalArtworkPalette.current
     val bgBrush = when {
         mode == ThemeMode.AMOLED -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
         !dark -> Brush.verticalGradient(skin.lightColors)
         else -> Brush.verticalGradient(
             listOf(
-                lerp(Pulse.Bg, skin.colors.firstOrNull() ?: Pulse.Bg, 0.42f),
+                lerp(Pulse.Bg, skin.colors.firstOrNull() ?: Pulse.Bg, 0.44f),
+                lerp(Pulse.Bg, skin.colors.lastOrNull() ?: Pulse.Bg, 0.14f),
                 Pulse.Bg
             )
         )
@@ -352,18 +376,73 @@ fun AppBackground(
 
     Box(modifier.fillMaxSize().background(bgBrush)) {
         if (wallpaperPath == null && mode != ThemeMode.AMOLED) {
+            val haloPrimary = if (artPalette.hasArtwork) lerp(accent, artPalette.primary, 0.65f) else accent
+            val haloSecondary = if (artPalette.hasArtwork) lerp(secondary, artPalette.secondary, 0.65f) else secondary
+            val haloTertiary = if (artPalette.hasArtwork) lerp(tertiary, artPalette.tertiary, 0.65f) else tertiary
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = if (dark) 0.085f else 0.06f),
-                                Color.Transparent
-                            ),
-                            radius = 1150f
+                    .drawBehind {
+                        val w = size.width
+                        val h = size.height
+                        if (w <= 1f || h <= 1f) return@drawBehind
+                        val maxDim = maxOf(w, h)
+                        // Primary upper-left accent / album-art ambient glow
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    haloPrimary.copy(alpha = if (dark) 0.15f else 0.095f),
+                                    haloPrimary.copy(alpha = if (dark) 0.045f else 0.03f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.22f, h * 0.14f),
+                                radius = (maxDim * 0.68f).coerceAtLeast(1f)
+                            )
                         )
-                    )
+                        // Secondary lower-right harmonic wash
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    haloSecondary.copy(alpha = if (dark) 0.11f else 0.065f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.88f, h * 0.72f),
+                                radius = (maxDim * 0.58f).coerceAtLeast(1f)
+                            )
+                        )
+                        // Soft top-right atmospheric rim
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    haloTertiary.copy(alpha = if (dark) 0.07f else 0.045f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.92f, h * 0.08f),
+                                radius = (w * 0.75f).coerceAtLeast(1f)
+                            )
+                        )
+                        // Subtle bottom vignette for list legibility
+                        if (dark) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.62f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.24f)
+                                )
+                            )
+                        }
+                    }
+            )
+        }
+        if (wallpaperPath == null && mode != ThemeMode.AMOLED && skin.id == "frosted_glass") {
+            com.pulse.player.ui.components.DynamicBlurBackdrop(
+                artworkUri = LocalArtworkUri.current,
+                palette = artPalette,
+                blurStrength = frosted.blurIntensity,
+                dimStrength = if (dark) 0.56f else 0.45f,
+                animate = false,
+                lightAdaptive = true,
+                modifier = Modifier.fillMaxSize()
             )
         }
         if (wallpaperPath != null && mode != ThemeMode.AMOLED) {
@@ -371,6 +450,17 @@ fun AppBackground(
                 wallpaperPath == "preset:starry"   -> StarField(Modifier.fillMaxSize())
                 wallpaperPath == "preset:waves"    -> WavesCanvas(Modifier.fillMaxSize())
                 wallpaperPath == "preset:mountain" -> MountainSunset(Modifier.fillMaxSize())
+                wallpaperPath == "preset:dynamic_blur" -> {
+                    com.pulse.player.ui.components.DynamicBlurBackdrop(
+                        artworkUri = LocalArtworkUri.current,
+                        palette = artPalette,
+                        blurStrength = frosted.blurIntensity,
+                        dimStrength = if (dark) 0.52f else 0.42f,
+                        animate = true,
+                        lightAdaptive = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 else -> {
                     val bmp by produceState<Bitmap?>(initialValue = null, key1 = wallpaperPath) {
                         value = withContext(Dispatchers.IO) {

@@ -58,7 +58,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulse.player.ui.util.TempoPitchPreset
+import com.pulse.player.ui.util.rememberPulseHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.playback.TrackAudioProfileCodec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -71,6 +74,8 @@ fun AudioControlsSheet(vm: MainViewModel) {
     val ps by vm.player.state.collectAsStateWithLifecycle()
     val pos by vm.player.position.collectAsStateWithLifecycle()
     val sleepFadeSec by vm.sleepFadeSec.collectAsStateWithLifecycle()
+    val replayGainMode by vm.replayGainMode.collectAsStateWithLifecycle()
+    val crossfadeSeconds by vm.crossfadeSeconds.collectAsStateWithLifecycle()
     val currentDevice by vm.currentAudioDevice.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarksFor(ps.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
     val trackProfile by vm.observeTrackAudioProfile(ps.mediaId).collectAsStateWithLifecycle(initialValue = null)
@@ -80,7 +85,7 @@ fun AudioControlsSheet(vm: MainViewModel) {
         mutableStateOf(trackProfile?.eqJson?.isNotBlank() ?: true)
     }
     val hasTempoChange = kotlin.math.abs(ps.speed - 1f) > 0.01f || ps.pitchSemitones != 0f
-    val hasProfileOrSleep = trackProfile != null || ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack
+    val hasProfileOrSleep = trackProfile != null || ps.sleepRemainingMs > 0L || ps.sleepEndOfTrack || replayGainMode != ReplayGainMode.OFF || crossfadeSeconds > 0
     val hasLoopOrNotes = ps.abLoopStartMs != null || ps.abLoopEndMs != null || bookmarks.isNotEmpty()
 
     ModalBottomSheet(
@@ -200,11 +205,68 @@ fun AudioControlsSheet(vm: MainViewModel) {
             }
 
             if (activeSection == 0) {
+            val pulseHaptics = rememberPulseHaptics()
+            // One-tap Tempo & Pitch Presets
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Quick Presets",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TempoPitchPreset.entries.forEach { preset ->
+                        val isSelected = preset.matches(ps.speed, ps.pitchSemitones, ps.pitchLocked)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                pulseHaptics.tick()
+                                vm.applyAndSaveTempoPreset(preset)
+                            },
+                            label = {
+                                Column {
+                                    Text(preset.label, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        preset.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("tempo_preset_${preset.id}")
+                        )
+                    }
+                }
+            }
+
             if (hasTempoChange) {
                 OutlinedButton(
                     onClick = {
-                        vm.player.setSpeed(1.0f)
-                        vm.player.setPitchSemitones(0f)
+                        pulseHaptics.tick()
+                        vm.applyAndSaveTempoPreset(TempoPitchPreset.NORMAL)
                     },
                     shape = CircleShape,
                     modifier = Modifier
@@ -492,6 +554,95 @@ fun AudioControlsSheet(vm: MainViewModel) {
                         }
                     }
                 }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Quick ReplayGain & Crossfade Controls
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ReplayGain",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = replayGainMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ReplayGainMode.OFF to "Off",
+                        ReplayGainMode.TRACK to "Track",
+                        ReplayGainMode.ALBUM to "Album"
+                    ).forEach { (mode, label) ->
+                        val isSelected = replayGainMode == mode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { vm.setReplayGainMode(mode) },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("audio_controls_replaygain_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Crossfade",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (crossfadeSeconds == 0) "Off" else "${crossfadeSeconds}s",
+                        style = MaterialTheme.typography.titleSmall.merge(TabularMono),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = crossfadeSeconds.toFloat(),
+                    onValueChange = { vm.setCrossfadeSeconds(it.roundToInt().coerceIn(0, 12)) },
+                    valueRange = 0f..12f,
+                    steps = 11,
+                    modifier = Modifier.testTag("audio_controls_crossfade_slider"),
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

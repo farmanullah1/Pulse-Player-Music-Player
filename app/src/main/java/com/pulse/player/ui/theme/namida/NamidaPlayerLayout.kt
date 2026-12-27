@@ -388,7 +388,7 @@ private fun TrackHeader(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(8.dp))
-                AudioSignalPathBadge(track, eqActive = AudioFx.isMasterEnabled)
+                AudioSignalPathBadge(track, eqActive = AudioFx.isMasterEnabled, playbackState = s)
             }
         }
         IconButton(onClick = onToggleFav, modifier = Modifier.size(48.dp)) {

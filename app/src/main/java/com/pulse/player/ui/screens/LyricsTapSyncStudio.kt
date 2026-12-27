@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +61,7 @@ import com.pulse.player.data.lyrics.Lrc
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.rememberPulseHaptics
 
 @Composable
 internal fun LyricsTapSyncStudio(
@@ -79,8 +82,11 @@ internal fun LyricsTapSyncStudio(
     onTogglePlay: () -> Unit,
     onToggleSlowSync: () -> Unit,
     onSave: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    seekStepSeconds: Int = 5,
+    onShiftAllMs: (Long) -> Unit = {}
 ) {
+    val haptics = rememberPulseHaptics()
     val stampedCount = remember(draftLines) { draftLines.count { it.timeMs >= 0L } }
     val progress = if (draftLines.isEmpty()) 0f else (stampedCount.toFloat() / draftLines.size).coerceIn(0f, 1f)
 
@@ -152,10 +158,11 @@ internal fun LyricsTapSyncStudio(
             trackColor = pillBg
         )
 
-        // Inline playback transport bar for precision stamping
+        // Inline playback transport bar & bulk offset nudge for precision stamping
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
@@ -166,19 +173,25 @@ internal fun LyricsTapSyncStudio(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { onSeekBy(-5000L) },
+                        onClick = {
+                            haptics.tick()
+                            onSeekBy(-seekStepSeconds * 1000L)
+                        },
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("lyrics_sync_back_5s")
+                            .testTag("lyrics_sync_back_step")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Replay5,
-                            contentDescription = "Back 5 seconds",
+                            contentDescription = "Back $seekStepSeconds seconds",
                             tint = secondaryInk
                         )
                     }
                     IconButton(
-                        onClick = onTogglePlay,
+                        onClick = {
+                            haptics.tick()
+                            onTogglePlay()
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("lyrics_sync_play_pause")
@@ -190,14 +203,17 @@ internal fun LyricsTapSyncStudio(
                         )
                     }
                     IconButton(
-                        onClick = { onSeekBy(5000L) },
+                        onClick = {
+                            haptics.tick()
+                            onSeekBy(seekStepSeconds * 1000L)
+                        },
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("lyrics_sync_fwd_5s")
+                            .testTag("lyrics_sync_fwd_step")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Forward5,
-                            contentDescription = "Forward 5 seconds",
+                            contentDescription = "Forward $seekStepSeconds seconds",
                             tint = secondaryInk
                         )
                     }
@@ -206,7 +222,10 @@ internal fun LyricsTapSyncStudio(
 
             FilterChip(
                 selected = isSlowSync,
-                onClick = onToggleSlowSync,
+                onClick = {
+                    haptics.tick()
+                    onToggleSlowSync()
+                },
                 label = {
                     Text(
                         text = if (isSlowSync) "0.75x On" else "0.75x Slow",
@@ -232,6 +251,44 @@ internal fun LyricsTapSyncStudio(
                     .heightIn(min = 48.dp)
                     .testTag("lyrics_sync_slow_toggle")
             )
+
+            OutlinedButton(
+                onClick = {
+                    haptics.tick()
+                    onShiftAllMs(-250L)
+                },
+                enabled = stampedCount > 0,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("lyrics_sync_shift_minus_250")
+            ) {
+                Text(
+                    text = "-250ms",
+                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                    color = secondaryInk
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    haptics.tick()
+                    onShiftAllMs(250L)
+                },
+                enabled = stampedCount > 0,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("lyrics_sync_shift_plus_250")
+            ) {
+                Text(
+                    text = "+250ms",
+                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                    color = secondaryInk
+                )
+            }
         }
 
         LazyColumn(
@@ -320,7 +377,10 @@ internal fun LyricsTapSyncStudio(
                 Text("Back", color = secondaryInk)
             }
             Button(
-                onClick = onStampLine,
+                onClick = {
+                    haptics.confirm()
+                    onStampLine()
+                },
                 enabled = tapSyncCursor in draftLines.indices,
                 shape = CircleShape,
                 modifier = Modifier

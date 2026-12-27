@@ -22,15 +22,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +43,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +61,11 @@ import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.computeArtistStatsMap
+import com.pulse.player.ui.util.formatTotalDurationCompact
+import com.pulse.player.ui.util.sortWithPinnedPaths
 import com.pulse.player.ui.viewmodel.MainViewModel
+import java.util.Locale
 
 @Immutable
 data class ArtistItem(val name: String, val trackCount: Int, val albumCount: Int)
@@ -63,7 +73,23 @@ data class ArtistItem(val name: String, val trackCount: Int, val albumCount: Int
 @Composable
 fun ArtistsScreen(vm: MainViewModel) {
     val artists by vm.artists.collectAsStateWithLifecycle()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+    val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
+    var filterQuery by rememberSaveable { mutableStateOf("") }
+
+    val statsMap = remember(allTracks, trackRatings) {
+        computeArtistStatsMap(allTracks, trackRatings)
+    }
+
+    val displayedArtists = remember(artists, filterQuery, pinnedArtists) {
+        val q = filterQuery.trim().lowercase()
+        val filtered = if (q.isEmpty()) artists else {
+            artists.filter { it.name.lowercase().contains(q) }
+        }
+        sortWithPinnedPaths(filtered, pinnedArtists) { it.name.trim().lowercase() }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -77,149 +103,246 @@ fun ArtistsScreen(vm: MainViewModel) {
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        item(contentType = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "${artists.size} Artists",
-                    style = MaterialTheme.typography.titleMedium.merge(TabularMono),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-                UnifiedFilterBar(vm = vm, isTrackTab = false)
-            }
-        }
-
-        if (artists.isEmpty()) {
-            item(contentType = "empty") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp, horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.size(48.dp)
-                    )
+            item(contentType = "header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "No artists match",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        "Adjust your active filters or add audio tracks to your library.",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (filterQuery.isBlank()) "${artists.size} Artists" else "${displayedArtists.size} of ${artists.size} Artists",
+                        style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                }
-            }
-        } else {
-            items(artists, key = { it.name.lowercase() }, contentType = { "artist" }) { artist ->
-                var menuOpen by remember(artist.name) { mutableStateOf(false) }
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .pressScale()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { vm.go(Screen.Detail("artist", artist.name)) }
-                ) {
-                    Row(
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = { Text("Filter artists…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = if (filterQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { filterQuery = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear artist filter")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp)
+                            .testTag("artists_filter_input")
+                    )
+                    UnifiedFilterBar(vm = vm, isTrackTab = false)
+                }
+            }
+
+            if (displayedArtists.isEmpty()) {
+                item(contentType = "empty") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp, horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val initial = artist.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
-                        Box(
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            "No artists match",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Adjust your filter or add audio tracks to your library.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                items(displayedArtists, key = { it.name.lowercase() }, contentType = { "artist" }) { artist ->
+                    var menuOpen by remember(artist.name) { mutableStateOf(false) }
+                    val artistKey = artist.name.trim().lowercase()
+                    val isPinned = artistKey in pinnedArtists
+                    val stats = statsMap[artistKey]
+                    val subtitle = remember(artist.trackCount, artist.albumCount, stats) {
+                        buildString {
+                            append("${artist.trackCount} songs · ${artist.albumCount} albums")
+                            if (stats != null && stats.totalDurationMs > 0L) {
+                                append(" · ")
+                                append(formatTotalDurationCompact(stats.totalDurationMs))
+                            }
+                            if (stats != null && stats.averageRating > 0f) {
+                                append(" · ★")
+                                append(String.format(Locale.US, "%.1f", stats.averageRating))
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            width = if (isPinned) 1.5.dp else 1.dp,
+                            color = if (isPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .pressScale()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { vm.go(Screen.Detail("artist", artist.name)) }
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta)))
-                                .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = initial.toString(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = artist.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${artist.trackCount} songs · ${artist.albumCount} albums",
-                                style = MaterialTheme.typography.bodySmall.merge(TabularMono),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box {
-                            IconButton(
-                                onClick = { menuOpen = true },
+                            val initial = artist.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
+                            Box(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("artist_menu_${artist.name}")
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta)))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "Artist options for ${artist.name}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Text(
+                                    text = initial.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
-                            DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = { menuOpen = false }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = artist.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isPinned) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = "Pinned",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { vm.playArtist(artist.name, shuffle = false) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("artist_play_${artist.name}")
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Play All") },
-                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
-                                    onClick = {
-                                        menuOpen = false
-                                        vm.playArtist(artist.name, shuffle = false)
-                                    }
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Play ${artist.name}",
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Shuffle All") },
-                                    leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
-                                    onClick = {
-                                        menuOpen = false
-                                        vm.playArtist(artist.name, shuffle = true)
-                                    }
+                            }
+                            IconButton(
+                                onClick = { vm.togglePinnedArtist(artist.name) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("artist_pin_${artist.name}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = if (isPinned) "Unpin ${artist.name}" else "Pin ${artist.name}",
+                                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Queue Next") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
-                                    onClick = {
-                                        menuOpen = false
-                                        vm.queueArtistNext(artist.name)
-                                    }
-                                )
+                            }
+                            Box {
+                                IconButton(
+                                    onClick = { menuOpen = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("artist_menu_${artist.name}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "Artist options for ${artist.name}",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = menuOpen,
+                                    onDismissRequest = { menuOpen = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Play All") },
+                                        leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            vm.playArtist(artist.name, shuffle = false)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Shuffle All") },
+                                        leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            vm.playArtist(artist.name, shuffle = true)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Queue Next") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            vm.queueArtistNext(artist.name)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isPinned) "Unpin Artist" else "Pin Artist") },
+                                        leadingIcon = {
+                                            Icon(if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null)
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            vm.togglePinnedArtist(artist.name)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

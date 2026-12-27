@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
             val listDensity by vm.listDensity.collectAsStateWithLifecycle()
             val albumGridColumns by vm.albumGridColumns.collectAsStateWithLifecycle()
             val animationIntensity by vm.animationIntensity.collectAsStateWithLifecycle()
+            val glassBorderStyle by vm.glassBorderStyle.collectAsStateWithLifecycle()
+            val filmGrainEnabled by vm.filmGrainEnabled.collectAsStateWithLifecycle()
+            val hapticStrength by vm.hapticStrength.collectAsStateWithLifecycle()
+            val seekStepSeconds by vm.seekStepSeconds.collectAsStateWithLifecycle()
+            val doubleTapSeekEnabled by vm.doubleTapSeekEnabled.collectAsStateWithLifecycle()
             val powerManager = remember { getSystemService(PowerManager::class.java) }
             var powerSaveMode by remember { mutableStateOf(powerManager?.isPowerSaveMode == true) }
             DisposableEffect(powerManager) {
@@ -137,7 +142,12 @@ class MainActivity : ComponentActivity() {
                 listDensity = listDensity,
                 albumGridColumns = albumGridColumns,
                 animationIntensity = animationIntensity,
-                powerSaveMode = powerSaveMode
+                powerSaveMode = powerSaveMode,
+                glassBorderStyle = glassBorderStyle,
+                filmGrainEnabled = filmGrainEnabled,
+                hapticStrength = hapticStrength,
+                seekStepSeconds = seekStepSeconds,
+                doubleTapSeekEnabled = doubleTapSeekEnabled
             ) {
                 AppShell(vm = vm, windowSize = windowSize)
             }

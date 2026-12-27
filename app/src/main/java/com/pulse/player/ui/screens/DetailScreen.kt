@@ -18,24 +18,44 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import com.pulse.player.ui.util.PlaylistSortMode
+import com.pulse.player.ui.util.findPlaylistDuplicateIndices
+import com.pulse.player.ui.util.sortTracksForPlaylist
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +79,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 @Composable
@@ -71,9 +92,17 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
     val topPlayed by vm.topPlayedTracks.collectAsStateWithLifecycle()
     val recentlyPlayed by vm.recentlyPlayedTracks.collectAsStateWithLifecycle()
     val filterState by vm.filterState.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+    val trackNotes by vm.trackNotes.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val pinnedPlaylists by vm.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by vm.pinnedAlbums.collectAsStateWithLifecycle()
+    val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
+    val pinnedFolders by vm.pinnedFolders.collectAsStateWithLifecycle()
     val sortField by vm.sortField.collectAsStateWithLifecycle()
     val sortAsc by vm.sortAscending.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
+    val coroutineScope = rememberCoroutineScope()
 
     val isPlaylist = detail.kind == "playlist"
     val playlistId = remember(detail) { if (isPlaylist) detail.key.toLongOrNull() else null }
@@ -104,6 +133,20 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
 
     var reorderMode by remember(detail) { mutableStateOf(false) }
     var renameDialogOpen by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var filterQuery by rememberSaveable(detail.kind, detail.key) { mutableStateOf("") }
+
+    val canPinDetail = detail.kind in setOf("playlist", "album", "artist", "folder")
+    val isPinnedDetail = remember(detail, pinnedPlaylists, pinnedAlbums, pinnedArtists, pinnedFolders) {
+        when (detail.kind) {
+            "playlist" -> detail.key in pinnedPlaylists
+            "album" -> detail.key.trim().lowercase() in pinnedAlbums
+            "artist" -> detail.key.trim().lowercase() in pinnedArtists
+            "folder" -> detail.key in pinnedFolders
+            else -> false
+        }
+    }
+    val detailListState = vm.lazyListStateFor("detail:${detail.kind}:${detail.key}")
 
     val exportM3u8Launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("audio/x-mpegurl")
@@ -135,7 +178,8 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
         smartTracks,
         splitMultiArtists,
         artistSplitExceptions,
-        folderTreeMode
+        folderTreeMode,
+        trackRatings
     ) {
         when (detail.kind) {
             "playlist" -> Triple(playlistName, "${playlistTracks.size} songs · Custom playlist", playlistTracks)
@@ -170,6 +214,12 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                     val matches = allTracks.filter { it.isFavorite }
                     Triple("My Favourites", "${matches.size} songs", matches)
                 }
+                "top_rated" -> {
+                    val matches = allTracks
+                        .filter { (trackRatings[it.id] ?: 0) >= 4 }
+                        .sortedByDescending { trackRatings[it.id] ?: 0 }
+                    Triple("Top Rated (4★+)", "${matches.size} songs", matches)
+                }
                 "not_favorites" -> Triple("Not in Favourites", "${notFavoriteTracks.size} songs", notFavoriteTracks)
                 "recent_added" -> {
                     val matches = allTracks.sortedByDescending { it.dateAddedMs }.take(50)
@@ -195,7 +245,7 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
     }
 
     val neverPlayedIds = remember(neverPlayed) { neverPlayed.mapTo(HashSet()) { it.id } }
-    val displayList: List<Track> = remember(baseList, filterState, sortField, sortAsc, reorderMode, isPlaylist, neverPlayedIds) {
+    val displayList: List<Track> = remember(baseList, filterState, sortField, sortAsc, reorderMode, isPlaylist, neverPlayedIds, trackRatings, filterQuery, trackNotes) {
         if (reorderMode && isPlaylist) {
             baseList
         } else {
@@ -206,11 +256,22 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                     (!filterState.favoritesOnly || t.isFavorite) &&
                         (!filterState.hiResOnly || vm.isHiResTrack(t)) &&
                         (!filterState.longOnly || t.durationMs >= 420_000L) &&
-                        (!filterState.unplayedOnly || t.id in neverPlayedIds)
+                        (!filterState.unplayedOnly || t.id in neverPlayedIds) &&
+                        (!filterState.topRatedOnly || (trackRatings[t.id] ?: 0) >= 4)
                 }
             }
-            if (isPlaylist) filtered else vm.sortTrackList(filtered, sortField, sortAsc)
+            val q = filterQuery.trim().lowercase()
+            val queryFiltered = if (q.isEmpty()) filtered else filtered.filter { t ->
+                t.title.lowercase().contains(q) ||
+                    t.artist.lowercase().contains(q) ||
+                    t.album.lowercase().contains(q) ||
+                    trackNotes[t.id].orEmpty().lowercase().contains(q)
+            }
+            if (isPlaylist) queryFiltered else vm.sortTrackList(queryFiltered, sortField, sortAsc)
         }
+    }
+    val playingIndexInDetail = remember(displayList, currentMediaId) {
+        if (currentMediaId == null) -1 else displayList.indexOfFirst { it.id == currentMediaId }
     }
 
     var backProgress by remember { mutableFloatStateOf(0f) }
@@ -257,6 +318,27 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                     }
                 },
                 actions = {
+                    if (canPinDetail && !reorderMode) {
+                        IconButton(
+                            onClick = {
+                                when (detail.kind) {
+                                    "playlist" -> playlists.firstOrNull { it.id == playlistId }?.let { vm.togglePinnedPlaylist(it) }
+                                    "album" -> vm.togglePinnedAlbum(detail.key)
+                                    "artist" -> vm.togglePinnedArtist(detail.key)
+                                    "folder" -> vm.togglePinnedFolder(detail.key)
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_pin_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = if (isPinnedDetail) "Unpin $title" else "Pin $title",
+                                tint = if (isPinnedDetail) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (displayList.isNotEmpty() && !reorderMode) {
                         IconButton(
                             onClick = { vm.toggleSelectMode() },
@@ -274,6 +356,49 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                         }
                     }
                     if (isPlaylist && playlistId != null) {
+                        if (!reorderMode && playlistTracks.size > 1) {
+                            Box {
+                                IconButton(
+                                    onClick = { sortMenuOpen = true },
+                                    modifier = Modifier.size(48.dp).testTag("detail_sort_playlist_button")
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.Sort,
+                                        "Sort playlist tracks",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = sortMenuOpen,
+                                    onDismissRequest = { sortMenuOpen = false }
+                                ) {
+                                    PlaylistSortMode.entries.forEach { mode ->
+                                        DropdownMenuItem(
+                                            text = { Text(mode.label) },
+                                            onClick = {
+                                                sortMenuOpen = false
+                                                val prevIds = playlistTracks.map { it.id }
+                                                val sorted = sortTracksForPlaylist(
+                                                    tracks = playlistTracks,
+                                                    ratings = trackRatings,
+                                                    mode = mode,
+                                                    seed = System.currentTimeMillis()
+                                                )
+                                                val nextIds = sorted.map { it.id }
+                                                if (nextIds != prevIds) {
+                                                    vm.reorderPlaylistTracksWithUndo(
+                                                        playlistId = playlistId,
+                                                        previousIds = prevIds,
+                                                        newIds = nextIds,
+                                                        label = "Sorted by ${mode.label}"
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (!reorderMode) {
                             IconButton(
                                 onClick = {
@@ -299,8 +424,21 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 }
             )
 
+            val duplicateIndices = remember(isPlaylist, playlistTracks) {
+                if (isPlaylist) findPlaylistDuplicateIndices(playlistTracks) else emptyList()
+            }
+
+            val showFilterBar = !reorderMode && baseList.size > 5
+            val showDupBanner = !reorderMode && isPlaylist && playlistId != null && !selectMode && duplicateIndices.isNotEmpty()
+            val showSwipeHint = !reorderMode && isNotFavorites && displayList.isNotEmpty() && !selectMode
+            val showJumpChip = !reorderMode && playingIndexInDetail >= 0
+            val headerItemCount = if (reorderMode) 1 else {
+                1 + (if (showFilterBar) 1 else 0) + (if (showJumpChip) 1 else 0) +
+                    (if (showDupBanner) 1 else 0) + (if (showSwipeHint) 1 else 0)
+            }
+
             LazyColumn(
-                state = vm.lazyListStateFor("detail:${detail.kind}:${detail.key}"),
+                state = detailListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = if (selectMode) bottomPad + 80.dp else bottomPad)
             ) {
@@ -309,7 +447,7 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                         DetailCollectionHeader(
                             vm = vm,
                             title = title,
-                            subtitle = subtitle,
+                            subtitle = if (filterQuery.isNotBlank()) "${displayList.size} of ${baseList.size} matching" else subtitle,
                             artUri = baseList.firstOrNull()?.uri,
                             totalDurationMs = remember(displayList) { displayList.sumOf { it.durationMs.coerceAtLeast(0L) } },
                             showActions = displayList.isNotEmpty(),
@@ -318,7 +456,117 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                             onShuffleAll = { vm.player.playQueue(displayList.shuffled(Random(System.currentTimeMillis())), 0) }
                         )
                     }
-                    if (isNotFavorites && displayList.isNotEmpty() && !selectMode) {
+                    if (showFilterBar) {
+                        item(key = "detail_filter_bar", contentType = "filter_input") {
+                            OutlinedTextField(
+                                value = filterQuery,
+                                onValueChange = { filterQuery = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .testTag("detail_filter_input"),
+                                placeholder = { Text("Filter tracks in $title") },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                },
+                                trailingIcon = {
+                                    if (filterQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { filterQuery = "" },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Clear filter")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                            )
+                        }
+                    }
+                    if (showJumpChip) {
+                        item(key = "detail_jump_playing", contentType = "jump_chip") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                            ) {
+                                AssistChip(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            detailListState.animateScrollToItem(headerItemCount + playingIndexInDetail)
+                                        }
+                                    },
+                                    label = { Text("Jump to Playing") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("detail_jump_playing_chip")
+                                )
+                            }
+                        }
+                    }
+                    if (showDupBanner) {
+                        item(contentType = "playlist_dup_banner") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                        .testTag("detail_duplicate_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${duplicateIndices.size} duplicate ${if (duplicateIndices.size == 1) "track" else "tracks"} found",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                            Text(
+                                                text = "Keeps the first copy and cleans extra matches",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val dupSet = duplicateIndices.toHashSet()
+                                                val keptIds = playlistTracks.filterIndexed { idx, _ -> idx !in dupSet }.map { it.id }
+                                                vm.reorderPlaylistTracks(playlistId, keptIds)
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("detail_remove_duplicates_button")
+                                        ) {
+                                            Text("Clean Up")
+                                        }
+                                    }
+                                }
+                        }
+                    }
+                    if (showSwipeHint) {
                         item(contentType = "swipe_hint") {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -405,6 +653,9 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                             playing = isPlaying,
                             selected = track.id in selected,
                             selectMode = selectMode,
+                            highlightQuery = filterQuery,
+                            rating = trackRatings[track.id] ?: 0,
+                            hasNote = !trackNotes[track.id].isNullOrBlank(),
                             rightSwipeConfig = if (isNotFavorites) {
                                 SwipeActionConfig(
                                     icon = Icons.Rounded.Favorite,

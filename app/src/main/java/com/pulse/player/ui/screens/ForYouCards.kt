@@ -4,10 +4,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +62,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import com.pulse.player.ui.components.AsyncDrawableBanner
+import com.pulse.player.ui.components.glassBorderBrush
+import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.components.subtleFilmGrain
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,32 +105,41 @@ internal fun LibraryStatsSummaryCard(
     val hasHealthAlerts = crashCount > 0 || errorCount > 0 || missingCount > 0 || excludedCount > 0 || hiddenFavCount > 0
 
     val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     val dark = LocalDarkTheme.current
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
+        border = BorderStroke(1.dp, glassBorderBrush(accent = primary, accentWeight = 0.36f)),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(R.drawable.img_for_you_banner_1797418241381),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .subtleFilmGrain(alpha = 0.08f)
+                .glassTopSheen(strength = 0.9f)
+        ) {
+            AsyncDrawableBanner(
+                resId = R.drawable.img_for_you_banner_1797418241381,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alpha = if (dark) 0.16f else 0.08f,
+                targetPx = 768,
                 modifier = Modifier.matchParentSize()
             )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                primary.copy(alpha = if (dark) 0.12f else 0.08f),
-                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
-                                Pulse.Violet.copy(alpha = 0.06f)
+                        remember(primary, secondary, dark) {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    primary.copy(alpha = if (dark) 0.12f else 0.07f),
+                                    Color.Transparent,
+                                    secondary.copy(alpha = 0.07f)
+                                )
                             )
-                        )
+                        }
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -247,22 +260,23 @@ private fun StatPill(label: String, value: String, sub: String, modifier: Modifi
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickShuffleShortcutsRow(vm: MainViewModel) {
     val chipColors = AssistChipDefaults.assistChipColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         labelColor = MaterialTheme.colorScheme.onSurface,
         leadingIconContentColor = MaterialTheme.colorScheme.primary
     )
     val chipBorder = AssistChipDefaults.assistChipBorder(
         enabled = true,
-        borderColor = MaterialTheme.colorScheme.outlineVariant
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         AssistChip(
             onClick = { vm.shuffleFavorites() },
@@ -300,24 +314,22 @@ internal fun QuickShuffleShortcutsRow(vm: MainViewModel) {
 fun ResumeBanner(track: Track, onPlay: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val shape = remember { RoundedCornerShape(22.dp) }
+    val bgBrush = remember(primary, secondary) {
+        Brush.horizontalGradient(
+            listOf(primary.copy(alpha = 0.12f), secondary.copy(alpha = 0.05f), Color.Transparent)
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(primary.copy(alpha = 0.14f), secondary.copy(alpha = 0.06f), Color.Transparent)
-                )
-            )
+            .glassTopSheen(strength = 0.7f)
+            .background(bgBrush)
             .border(
-                BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(primary.copy(alpha = 0.42f), MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    )
-                ),
-                RoundedCornerShape(22.dp)
+                BorderStroke(1.dp, glassBorderBrush(accent = primary, accentWeight = 0.32f)),
+                shape
             )
             .pressScale()
             .clickable(onClick = onPlay)
@@ -426,10 +438,11 @@ fun EmptyLibraryCard(
                         RoundedCornerShape(18.dp)
                     )
             ) {
-                Image(
-                    painter = painterResource(R.drawable.img_empty_library_1797418238570),
+                AsyncDrawableBanner(
+                    resId = R.drawable.img_empty_library_1797418238570,
                     contentDescription = "Empty music library illustration",
                     contentScale = ContentScale.Crop,
+                    targetPx = 768,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -485,7 +498,7 @@ fun EmptyLibraryCard(
             ) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Load Sample Track (Pulse Horizon)", fontWeight = FontWeight.Bold)
+                Text("Load Sample Music (12 Songs)", fontWeight = FontWeight.Bold)
             }
             Button(
                 onClick = {

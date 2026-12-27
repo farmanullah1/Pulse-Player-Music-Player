@@ -57,8 +57,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.scan.StorageDeleteHelper
 import com.pulse.player.data.scan.StorageDeletePlan
 import com.pulse.player.data.scan.StorageDeleteTarget
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
+import com.pulse.player.ui.util.RecycleBinSortMode
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.viewmodel.RecycledTrackItem
 import kotlinx.coroutines.CancellationException
@@ -82,8 +88,18 @@ fun RecycleBinScreen(vm: MainViewModel) {
 
     var selectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var sortMode by remember { mutableStateOf(RecycleBinSortMode.NEWEST) }
     var confirmTargets by remember { mutableStateOf<List<RecycledTrackItem>?>(null) }
     var pendingConsentTargets by remember { mutableStateOf<List<RecycledTrackItem>>(emptyList()) }
+
+    val sortedItems = remember(items, sortMode) {
+        when (sortMode) {
+            RecycleBinSortMode.NEWEST -> items.sortedByDescending { it.trashedAtMs }
+            RecycleBinSortMode.OLDEST -> items.sortedBy { it.trashedAtMs }
+            RecycleBinSortMode.LARGEST -> items.sortedByDescending { it.sizeBytes }
+            RecycleBinSortMode.TITLE -> items.sortedBy { it.track.title.lowercase() }
+        }
+    }
 
     val activeSelectedIds = remember(items, selectedIds) {
         val valid = items.mapTo(HashSet()) { it.track.id }
@@ -334,7 +350,39 @@ fun RecycleBinScreen(vm: MainViewModel) {
                         )
                     }
 
-                    items(items, key = { it.track.id }, contentType = { "recycled_track" }) { item ->
+                    item(key = "recycle_sort_chips") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RecycleBinSortMode.entries.forEach { mode ->
+                                val isSelected = sortMode == mode
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { sortMode = mode },
+                                    label = { Text(mode.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isSelected,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("recycle_sort_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    items(sortedItems, key = { it.track.id }, contentType = { "recycled_track" }) { item ->
                         val isSelected = item.track.id in activeSelectedIds
                         val isCurrent = item.track.id == currentMediaId
                         RecycledTrackCard(

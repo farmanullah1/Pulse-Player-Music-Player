@@ -23,8 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AssistChip
@@ -33,7 +36,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +64,7 @@ import com.pulse.player.data.scan.StorageDeleteTarget
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
+import com.pulse.player.ui.util.filterDuplicateGroupsByQuery
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,6 +79,7 @@ fun DuplicatesScreen(vm: MainViewModel) {
     var loading by remember { mutableStateOf(true) }
     var groups by remember { mutableStateOf<List<DupGroupWithMembers>>(emptyList()) }
     var sortMode by remember { mutableStateOf(DuplicateSortMode.RECLAIMABLE_DESC) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
     var refreshNonce by remember { mutableIntStateOf(0) }
     var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedForDelete by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -119,8 +128,13 @@ fun DuplicatesScreen(vm: MainViewModel) {
     }
 
     val sortedGroups = remember(groups, sortMode) { sortDuplicateGroups(groups, sortMode) }
+    val filteredGroups = remember(sortedGroups, filterQuery) {
+        filterDuplicateGroupsByQuery(sortedGroups, filterQuery) { g ->
+            "${g.title} ${g.artist} ${g.members.joinToString(" ") { it.folderPath }}"
+        }
+    }
     val (totalCopies, totalReclaimableBytes) = remember(groups) { computeDuplicateStats(groups) }
-    val allExpanded = sortedGroups.isNotEmpty() && expandedKeys.size >= sortedGroups.size
+    val allExpanded = filteredGroups.isNotEmpty() && expandedKeys.size >= filteredGroups.size
     val bottomInset = LocalBottomOverlayPadding.current
     val allMembersById = remember(groups) { groups.flatMap { it.members }.associateBy { it.id } }
     val selectedBytes = remember(selectedForDelete, allMembersById) {
@@ -243,6 +257,38 @@ fun DuplicatesScreen(vm: MainViewModel) {
                     )
                 }
 
+                item(key = "filter_input") {
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("duplicates_filter_input"),
+                        placeholder = { Text("Filter duplicates by title, artist, or folder") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        trailingIcon = {
+                            if (filterQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { filterQuery = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear duplicate filter")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    )
+                }
+
                 item(key = "sort_chips") {
                     Row(
                         modifier = Modifier
@@ -272,7 +318,7 @@ fun DuplicatesScreen(vm: MainViewModel) {
                         }
                         AssistChip(
                             onClick = {
-                                expandedKeys = if (allExpanded) emptySet() else sortedGroups.map(::groupKey).toSet()
+                                expandedKeys = if (allExpanded) emptySet() else filteredGroups.map(::groupKey).toSet()
                             },
                             label = { Text(if (allExpanded) "Collapse All" else "Expand All") },
                             leadingIcon = {
@@ -296,7 +342,18 @@ fun DuplicatesScreen(vm: MainViewModel) {
                     }
                 }
 
-                items(sortedGroups, key = { groupKey(it) }, contentType = { "duplicate_group" }) { group ->
+                if (filteredGroups.isEmpty()) {
+                    item(key = "empty_filter") {
+                        Text(
+                            text = "No duplicate groups match \"$filterQuery\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                }
+
+                items(filteredGroups, key = { groupKey(it) }, contentType = { "duplicate_group" }) { group ->
                     val gKey = groupKey(group)
                     val isExpanded = gKey in expandedKeys
                     val bestId = remember(group.members) { selectBestMemberId(group.members) }

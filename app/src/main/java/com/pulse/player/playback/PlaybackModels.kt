@@ -119,6 +119,8 @@ data class PlaybackUiState(
     val skipSilence: Boolean = false,
     val sleepRemainingMs: Long = 0,
     val sleepEndOfTrack: Boolean = false,
+    val sleepRemainingTracks: Int = 0,
+    val sleepEndOfQueue: Boolean = false,
     val sleepFadeSec: Int = 10,
     val abLoopStartMs: Long? = null,
     val abLoopEndMs: Long? = null,

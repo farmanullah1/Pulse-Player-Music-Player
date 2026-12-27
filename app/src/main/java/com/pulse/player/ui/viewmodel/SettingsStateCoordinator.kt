@@ -10,6 +10,8 @@ import com.pulse.player.data.settings.ArtworkGestureAction
 import com.pulse.player.data.settings.BottomNavLabelMode
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
+import com.pulse.player.data.settings.GlassBorderStyle
+import com.pulse.player.data.settings.HapticStrength
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -20,14 +22,20 @@ import com.pulse.player.data.settings.MiniPlayerStyle
 import com.pulse.player.data.settings.SavedStudioPreset
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.data.settings.SettingsStore
+import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.data.settings.StudioPresetCodec
 import com.pulse.player.data.settings.ThemeMode
 import com.pulse.player.data.settings.TrackSwipeAction
 import com.pulse.player.data.settings.VisualizerStyle
+import com.pulse.player.data.settings.WidgetLayoutStyle
+import com.pulse.player.data.settings.WidgetOpacityPreset
 import com.pulse.player.playback.PlaybackEngine
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.toTrack
 import com.pulse.player.ui.screens.PlayerLayoutMode
+import com.pulse.player.ui.theme.ArtworkPalette
+import com.pulse.player.ui.util.TempoPitchPreset
+import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,7 +121,41 @@ class SettingsStateCoordinator(
     val miniPlayerExtraAction: StateFlow<MiniPlayerExtraAction> = settings.miniPlayerExtraAction.stateIn(scope, SharingStarted.Eagerly, MiniPlayerExtraAction.AUTO)
     val miniPlayerArtworkSpin: StateFlow<Boolean> = settings.miniPlayerArtworkSpin.stateIn(scope, SharingStarted.Eagerly, true)
     val bottomNavLabelMode: StateFlow<BottomNavLabelMode> = settings.bottomNavLabelMode.stateIn(scope, SharingStarted.Eagerly, BottomNavLabelMode.ALWAYS)
+    val glassBorderStyle: StateFlow<GlassBorderStyle> = settings.glassBorderStyle.stateIn(scope, SharingStarted.Eagerly, GlassBorderStyle.SUBTLE)
+    val filmGrainEnabled: StateFlow<Boolean> = settings.filmGrainEnabled.stateIn(scope, SharingStarted.Eagerly, true)
+    val widgetOpacityPreset: StateFlow<WidgetOpacityPreset> = settings.widgetOpacityPreset.stateIn(scope, SharingStarted.Eagerly, WidgetOpacityPreset.SOLID)
+    val widgetLayoutStyle: StateFlow<WidgetLayoutStyle> = settings.widgetLayoutStyle.stateIn(scope, SharingStarted.Eagerly, WidgetLayoutStyle.STANDARD)
+    val widgetShowProgress: StateFlow<Boolean> = settings.widgetShowProgress.stateIn(scope, SharingStarted.Eagerly, true)
+    val widgetShowFavorite: StateFlow<Boolean> = settings.widgetShowFavorite.stateIn(scope, SharingStarted.Eagerly, true)
+    val hapticStrength: StateFlow<HapticStrength> = settings.hapticStrength.stateIn(scope, SharingStarted.Eagerly, HapticStrength.LIGHT)
+    val seekStepSeconds: StateFlow<Int> = settings.seekStepSeconds.stateIn(scope, SharingStarted.Eagerly, 10)
+    val doubleTapSeekEnabled: StateFlow<Boolean> = settings.doubleTapSeekEnabled.stateIn(scope, SharingStarted.Eagerly, true)
+    val shareCardTheme: StateFlow<ShareCardTheme> = settings.shareCardTheme.stateIn(scope, SharingStarted.Eagerly, ShareCardTheme.ACTIVE)
+    val smartShuffleEnabled: StateFlow<Boolean> = settings.smartShuffleEnabled.stateIn(scope, SharingStarted.Eagerly, true)
+    val lastTempoPresetId: StateFlow<String> = settings.lastTempoPresetId.stateIn(scope, SharingStarted.Eagerly, TempoPitchPreset.NORMAL.id)
+    val frostedBlurIntensity: StateFlow<Float> = settings.frostedBlurIntensity.stateIn(scope, SharingStarted.Eagerly, 0.72f)
+    val frostedTintAlpha: StateFlow<Float> = settings.frostedTintAlpha.stateIn(scope, SharingStarted.Eagerly, 0.22f)
+    val frostedGlobalChrome: StateFlow<Boolean> = settings.frostedGlobalChrome.stateIn(scope, SharingStarted.Eagerly, true)
     val artworkAccent = MutableStateFlow(PulseColors.StudioAmber)
+    val artworkPalette = MutableStateFlow(ArtworkPalette.Default)
+
+    fun setFrostedBlurIntensity(value: Float) = scope.launch { settings.setFrostedBlurIntensity(value) }
+    fun setFrostedTintAlpha(value: Float) = scope.launch { settings.setFrostedTintAlpha(value) }
+    fun setFrostedGlobalChrome(enabled: Boolean) = scope.launch { settings.setFrostedGlobalChrome(enabled) }
+
+    fun setSmartShuffleEnabled(enabled: Boolean) = scope.launch {
+        settings.setSmartShuffleEnabled(enabled)
+        player.setSmartShuffleEnabled(enabled)
+    }
+
+    fun applyAndSaveTempoPreset(preset: TempoPitchPreset) = scope.launch {
+        settings.setLastTempoPresetId(preset.id)
+        player.applyTempoPitchPreset(
+            speed = preset.speed,
+            lockPitch = preset.pitchLocked,
+            pitchSemitones = preset.pitchSemitones
+        )
+    }
 
     fun setThemeMode(m: ThemeMode) = scope.launch { settings.setTheme(m) }
     fun setSkin(id: String) = scope.launch { settings.setSkin(id) }
@@ -194,6 +236,60 @@ class SettingsStateCoordinator(
     fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = scope.launch { settings.setMiniPlayerExtraAction(action) }
     fun setMiniPlayerArtworkSpin(enabled: Boolean) = scope.launch { settings.setMiniPlayerArtworkSpin(enabled) }
     fun setBottomNavLabelMode(mode: BottomNavLabelMode) = scope.launch { settings.setBottomNavLabelMode(mode) }
+    fun setGlassBorderStyle(style: GlassBorderStyle) = scope.launch { settings.setGlassBorderStyle(style) }
+    fun setFilmGrainEnabled(enabled: Boolean) = scope.launch { settings.setFilmGrainEnabled(enabled) }
+    fun setHapticStrength(strength: HapticStrength) = scope.launch { settings.setHapticStrength(strength) }
+    fun setSeekStepSeconds(seconds: Int) = scope.launch { settings.setSeekStepSeconds(seconds) }
+    fun setDoubleTapSeekEnabled(enabled: Boolean) = scope.launch { settings.setDoubleTapSeekEnabled(enabled) }
+    fun setShareCardTheme(theme: ShareCardTheme) = scope.launch { settings.setShareCardTheme(theme) }
+
+    fun setWidgetOpacityPreset(preset: WidgetOpacityPreset) = scope.launch {
+        settings.setWidgetOpacityPreset(preset)
+        WidgetStateStore.writeWidgetAppearance(
+            ctx = app,
+            opacityPreset = preset,
+            layoutStyle = widgetLayoutStyle.value,
+            showProgress = widgetShowProgress.value,
+            showFavorite = widgetShowFavorite.value,
+            scope = scope
+        )
+    }
+
+    fun setWidgetLayoutStyle(style: WidgetLayoutStyle) = scope.launch {
+        settings.setWidgetLayoutStyle(style)
+        WidgetStateStore.writeWidgetAppearance(
+            ctx = app,
+            opacityPreset = widgetOpacityPreset.value,
+            layoutStyle = style,
+            showProgress = widgetShowProgress.value,
+            showFavorite = widgetShowFavorite.value,
+            scope = scope
+        )
+    }
+
+    fun setWidgetShowProgress(show: Boolean) = scope.launch {
+        settings.setWidgetShowProgress(show)
+        WidgetStateStore.writeWidgetAppearance(
+            ctx = app,
+            opacityPreset = widgetOpacityPreset.value,
+            layoutStyle = widgetLayoutStyle.value,
+            showProgress = show,
+            showFavorite = widgetShowFavorite.value,
+            scope = scope
+        )
+    }
+
+    fun setWidgetShowFavorite(show: Boolean) = scope.launch {
+        settings.setWidgetShowFavorite(show)
+        WidgetStateStore.writeWidgetAppearance(
+            ctx = app,
+            opacityPreset = widgetOpacityPreset.value,
+            layoutStyle = widgetLayoutStyle.value,
+            showProgress = widgetShowProgress.value,
+            showFavorite = show,
+            scope = scope
+        )
+    }
 
     fun captureCurrentPreset(id: String = StudioPresetCodec.newId(), name: String): SavedStudioPreset =
         SavedStudioPreset(
@@ -219,7 +315,9 @@ class SettingsStateCoordinator(
             miniPlayerProgressPos = miniPlayerProgressPos.value,
             miniPlayerExtraAction = miniPlayerExtraAction.value,
             miniPlayerArtworkSpin = miniPlayerArtworkSpin.value,
-            bottomNavLabelMode = bottomNavLabelMode.value
+            bottomNavLabelMode = bottomNavLabelMode.value,
+            glassBorderStyle = glassBorderStyle.value,
+            filmGrainEnabled = filmGrainEnabled.value
         )
 
     fun saveStudioPreset(preset: SavedStudioPreset) = scope.launch { settings.saveStudioPreset(preset) }
@@ -247,6 +345,8 @@ class SettingsStateCoordinator(
         settings.setMiniPlayerExtraAction(preset.miniPlayerExtraAction)
         settings.setMiniPlayerArtworkSpin(preset.miniPlayerArtworkSpin)
         settings.setBottomNavLabelMode(preset.bottomNavLabelMode)
+        settings.setGlassBorderStyle(preset.glassBorderStyle)
+        settings.setFilmGrainEnabled(preset.filmGrainEnabled)
     }
 
     fun bindPlaybackAndArtwork() {
@@ -258,19 +358,41 @@ class SettingsStateCoordinator(
             }
         }
         scope.launch { settings.sleepFadeSec.collect { sec -> player.setSleepFadeSec(sec) } }
+        scope.launch { settings.smartShuffleEnabled.collect { enabled -> player.setSmartShuffleEnabled(enabled) } }
+        scope.launch {
+            val savedId = settings.lastTempoPresetId.first()
+            val preset = TempoPitchPreset.entries.firstOrNull { it.id == savedId }
+            if (preset != null && preset != TempoPitchPreset.NORMAL) {
+                player.applyTempoPitchPreset(
+                    speed = preset.speed,
+                    lockPitch = preset.pitchLocked,
+                    pitchSemitones = preset.pitchSemitones
+                )
+            }
+        }
         scope.launch {
             player.state.map { it.artworkUri }.distinctUntilChanged().collectLatest { artUri ->
                 if (artUri.isNullOrBlank()) {
                     artworkAccent.value = PulseColors.StudioAmber
+                    artworkPalette.value = ArtworkPalette.Default
                     return@collectLatest
                 }
                 val extracted = withContext(Dispatchers.Default) {
                     val bmp = runCatching { ArtworkLoader.load(app, artUri, 96) }.getOrNull() ?: return@withContext null
                     val palette = runCatching { Palette.from(bmp).generate() }.getOrNull() ?: return@withContext null
-                    val argb = palette.getVibrantColor(palette.getLightVibrantColor(palette.getDominantColor(0)))
-                    if (argb != 0) Color(argb) else null
+                    ArtworkPalette.fromSwatches(
+                        vibrantArgb = palette.getVibrantColor(0),
+                        lightVibrantArgb = palette.getLightVibrantColor(0),
+                        darkVibrantArgb = palette.getDarkVibrantColor(0),
+                        mutedArgb = palette.getMutedColor(0),
+                        darkMutedArgb = palette.getDarkMutedColor(0),
+                        dominantArgb = palette.getDominantColor(0),
+                        hasArtwork = true
+                    )
                 }
-                artworkAccent.value = extracted ?: PulseColors.StudioAmber
+                val resolved = extracted ?: ArtworkPalette.Default
+                artworkPalette.value = resolved
+                artworkAccent.value = resolved.primary
             }
         }
         scope.launch {

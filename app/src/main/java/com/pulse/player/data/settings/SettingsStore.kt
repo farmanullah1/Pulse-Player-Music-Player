@@ -164,6 +164,50 @@ class SettingsStore internal constructor(
         store.edit { it.remove(K.excluded) }
     }
 
+    val pinnedFolders: Flow<Set<String>> = store.data.map { it[K.pinnedFolders] ?: emptySet() }
+
+    suspend fun togglePinnedFolder(folder: String) {
+        val clean = folder.trim()
+        if (clean.isEmpty()) return
+        store.edit {
+            val cur = it[K.pinnedFolders] ?: emptySet()
+            it[K.pinnedFolders] = if (clean in cur) cur - clean else cur + clean
+        }
+    }
+
+    val pinnedAlbums: Flow<Set<String>> = store.data.map { it[K.pinnedAlbums] ?: emptySet() }
+
+    suspend fun togglePinnedAlbum(albumKey: String) {
+        val clean = albumKey.trim().lowercase()
+        if (clean.isEmpty()) return
+        store.edit {
+            val cur = it[K.pinnedAlbums] ?: emptySet()
+            it[K.pinnedAlbums] = if (clean in cur) cur - clean else cur + clean
+        }
+    }
+
+    val pinnedArtists: Flow<Set<String>> = store.data.map { it[K.pinnedArtists] ?: emptySet() }
+
+    suspend fun togglePinnedArtist(artistKey: String) {
+        val clean = artistKey.trim().lowercase()
+        if (clean.isEmpty()) return
+        store.edit {
+            val cur = it[K.pinnedArtists] ?: emptySet()
+            it[K.pinnedArtists] = if (clean in cur) cur - clean else cur + clean
+        }
+    }
+
+    val pinnedPlaylists: Flow<Set<String>> = store.data.map { it[K.pinnedPlaylists] ?: emptySet() }
+
+    suspend fun togglePinnedPlaylist(playlistId: String) {
+        val clean = playlistId.trim()
+        if (clean.isEmpty()) return
+        store.edit {
+            val cur = it[K.pinnedPlaylists] ?: emptySet()
+            it[K.pinnedPlaylists] = if (clean in cur) cur - clean else cur + clean
+        }
+    }
+
     suspend fun lastBackup(): String? = store.data.first()[K.lastBackup]
     suspend fun setLastBackup(json: String) {
         store.edit { it[K.lastBackup] = json }
@@ -616,6 +660,78 @@ class SettingsStore internal constructor(
     suspend fun setMiniPlayerExtraAction(action: MiniPlayerExtraAction) = store.edit { it[K.miniPlayerExtraAction] = action.id }
     suspend fun setMiniPlayerArtworkSpin(enabled: Boolean) = store.edit { it[K.miniPlayerArtworkSpin] = enabled }
     suspend fun setBottomNavLabelMode(mode: BottomNavLabelMode) = store.edit { it[K.bottomNavLabelMode] = mode.id }
+
+    val glassBorderStyle: Flow<GlassBorderStyle> = store.data.map { prefs ->
+        GlassBorderStyle.fromId(prefs[K.glassBorderStyle])
+    }
+    val filmGrainEnabled: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.filmGrainEnabled] ?: true
+    }
+    val widgetOpacityPreset: Flow<WidgetOpacityPreset> = store.data.map { prefs ->
+        WidgetOpacityPreset.fromId(prefs[K.widgetOpacityPreset])
+    }
+    val widgetLayoutStyle: Flow<WidgetLayoutStyle> = store.data.map { prefs ->
+        WidgetLayoutStyle.fromId(prefs[K.widgetLayoutStyle])
+    }
+    val widgetShowProgress: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.widgetShowProgress] ?: true
+    }
+    val widgetShowFavorite: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.widgetShowFavorite] ?: true
+    }
+
+    suspend fun setGlassBorderStyle(style: GlassBorderStyle) = store.edit { it[K.glassBorderStyle] = style.id }
+    suspend fun setFilmGrainEnabled(enabled: Boolean) = store.edit { it[K.filmGrainEnabled] = enabled }
+    suspend fun setWidgetOpacityPreset(preset: WidgetOpacityPreset) = store.edit { it[K.widgetOpacityPreset] = preset.id }
+    suspend fun setWidgetLayoutStyle(style: WidgetLayoutStyle) = store.edit { it[K.widgetLayoutStyle] = style.id }
+    suspend fun setWidgetShowProgress(show: Boolean) = store.edit { it[K.widgetShowProgress] = show }
+    suspend fun setWidgetShowFavorite(show: Boolean) = store.edit { it[K.widgetShowFavorite] = show }
+
+    val hapticStrength: Flow<HapticStrength> = store.data.map { prefs ->
+        HapticStrength.fromId(prefs[K.hapticStrength])
+    }
+    val seekStepSeconds: Flow<Int> = store.data.map { prefs ->
+        SeekStepPreset.fromSeconds(prefs[K.seekStepSeconds]).seconds
+    }
+    val doubleTapSeekEnabled: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.doubleTapSeekEnabled] ?: true
+    }
+    val shareCardTheme: Flow<ShareCardTheme> = store.data.map { prefs ->
+        ShareCardTheme.fromId(prefs[K.shareCardTheme])
+    }
+    val smartShuffleEnabled: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.smartShuffleEnabled] ?: true
+    }
+    val lastTempoPresetId: Flow<String> = store.data.map { prefs ->
+        prefs[K.lastTempoPresetId] ?: "normal"
+    }
+
+    suspend fun setHapticStrength(strength: HapticStrength) = store.edit { it[K.hapticStrength] = strength.id }
+    suspend fun setSeekStepSeconds(seconds: Int) = store.edit { it[K.seekStepSeconds] = SeekStepPreset.fromSeconds(seconds).seconds }
+    suspend fun setDoubleTapSeekEnabled(enabled: Boolean) = store.edit { it[K.doubleTapSeekEnabled] = enabled }
+    suspend fun setShareCardTheme(theme: ShareCardTheme) = store.edit { it[K.shareCardTheme] = theme.id }
+    suspend fun setSmartShuffleEnabled(enabled: Boolean) = store.edit { it[K.smartShuffleEnabled] = enabled }
+    suspend fun setLastTempoPresetId(presetId: String) = store.edit { it[K.lastTempoPresetId] = presetId.ifBlank { "normal" } }
+
+    val frostedBlurIntensity: Flow<Float> = store.data.map { prefs ->
+        (prefs[K.frostedBlurIntensity] ?: 0.72f).safeCoerceIn(0.20f, 1.00f, 0.72f)
+    }
+    val frostedTintAlpha: Flow<Float> = store.data.map { prefs ->
+        (prefs[K.frostedTintAlpha] ?: 0.22f).safeCoerceIn(0.08f, 0.48f, 0.22f)
+    }
+    val frostedGlobalChrome: Flow<Boolean> = store.data.map { prefs ->
+        prefs[K.frostedGlobalChrome] ?: true
+    }
+
+    suspend fun setFrostedBlurIntensity(value: Float) = store.edit {
+        it[K.frostedBlurIntensity] = value.safeCoerceIn(0.20f, 1.00f, 0.72f)
+    }
+    suspend fun setFrostedTintAlpha(value: Float) = store.edit {
+        it[K.frostedTintAlpha] = value.safeCoerceIn(0.08f, 0.48f, 0.22f)
+    }
+    suspend fun setFrostedGlobalChrome(enabled: Boolean) = store.edit {
+        it[K.frostedGlobalChrome] = enabled
+    }
 
     fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> =
         SettingsJsonCodecs.sortFor(screen, raw)

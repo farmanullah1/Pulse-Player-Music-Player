@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.library.ActivityBucket
 import com.pulse.player.library.RecapAnalytics
 import com.pulse.player.library.RecapRangeMode
@@ -265,12 +266,65 @@ internal fun RecapRhythmAndGenresCard(analytics: RecapAnalytics) {
     }
 }
 
+private data class ShareCardPalette(
+    val bgStart: Int,
+    val bgMid: Int,
+    val bgEnd: Int,
+    val cardBg: Int,
+    val primaryText: Int,
+    val secondaryText: Int,
+    val accent: Int
+)
+
+private fun resolveShareCardPalette(theme: ShareCardTheme, accentArgb: Int): ShareCardPalette =
+    when (theme) {
+        ShareCardTheme.MIDNIGHT -> ShareCardPalette(
+            bgStart = 0xFF0E1120.toInt(),
+            bgMid = 0xFF1A1534.toInt(),
+            bgEnd = 0xFF0E1624.toInt(),
+            cardBg = 0x1CFFFFFF,
+            primaryText = android.graphics.Color.WHITE,
+            secondaryText = 0xFFB8C0D0.toInt(),
+            accent = 0xFF7B9CFF.toInt()
+        )
+        ShareCardTheme.VINYL_WARM -> ShareCardPalette(
+            bgStart = 0xFF21130A.toInt(),
+            bgMid = 0xFF331D0F.toInt(),
+            bgEnd = 0xFF1A100B.toInt(),
+            cardBg = 0x1EFFE4C4,
+            primaryText = 0xFFFFF4E6.toInt(),
+            secondaryText = 0xFFD6BFA8.toInt(),
+            accent = 0xFFF2A63C.toInt()
+        )
+        ShareCardTheme.DAYLIGHT -> ShareCardPalette(
+            bgStart = 0xFFF8F4EC.toInt(),
+            bgMid = 0xFFEEE8DC.toInt(),
+            bgEnd = 0xFFE6E0D6.toInt(),
+            cardBg = 0x14000000,
+            primaryText = 0xFF1B1917.toInt(),
+            secondaryText = 0xFF5D574F.toInt(),
+            accent = accentArgb
+        )
+        ShareCardTheme.ACTIVE -> ShareCardPalette(
+            bgStart = 0xFF141022.toInt(),
+            bgMid = 0xFF1E1736.toInt(),
+            bgEnd = 0xFF121826.toInt(),
+            cardBg = 0x1AFFFFFF,
+            primaryText = android.graphics.Color.WHITE,
+            secondaryText = 0xFFB8C0D0.toInt(),
+            accent = accentArgb
+        )
+    }
+
 internal fun renderRecapSharePng(
     ctx: Context,
     periodTitle: String,
     r: RecapData,
-    streak: Int
+    streak: Int,
+    theme: ShareCardTheme = ShareCardTheme.ACTIVE,
+    accentArgb: Int = 0xFFE89B25.toInt()
 ): File {
+    val palette = resolveShareCardPalette(theme, accentArgb)
     val w = 1080
     val h = 1350
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -279,48 +333,49 @@ internal fun renderRecapSharePng(
     val bgPaint = Paint().apply {
         shader = LinearGradient(
             0f, 0f, w.toFloat(), h.toFloat(),
-            intArrayOf(0xFF141022.toInt(), 0xFF1E1736.toInt(), 0xFF121826.toInt()),
+            intArrayOf(palette.bgStart, palette.bgMid, palette.bgEnd),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
     }
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
 
-    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1AFFFFFF }
-    val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE89B25.toInt() }
+    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.cardBg }
+    val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent }
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = palette.primaryText
         textSize = 46f
         isFakeBoldText = true
     }
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFB8C0D0.toInt()
+        color = palette.secondaryText
         textSize = 28f
     }
     val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF5B64C.toInt()
+        color = palette.accent
         textSize = 84f
         isFakeBoldText = true
     }
     val itemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = palette.primaryText
         textSize = 32f
     }
 
-    canvas.drawText("PULSE MUSIC RECAP", 72f, 108f, labelPaint)
-    canvas.drawText(periodTitle, 72f, 166f, titlePaint)
+    canvas.drawRoundRect(RectF(72f, 66f, 140f, 74f), 4f, 4f, accentPaint)
+    canvas.drawText("PULSE MUSIC RECAP", 72f, 118f, labelPaint)
+    canvas.drawText(periodTitle, 72f, 176f, titlePaint)
 
     val hours = (r.totalMs / 3_600_000L).toInt()
     val minutes = ((r.totalMs % 3_600_000L) / 60_000L).toInt()
     val totalStr = if (hours > 0) "${hours}h ${minutes}m" else "${minutes} min"
-    canvas.drawRoundRect(RectF(64f, 208f, w - 64f, 430f), 36f, 36f, cardPaint)
-    canvas.drawText("Total Listening Time", 96f, 268f, labelPaint)
-    canvas.drawText(totalStr, 96f, 358f, heroPaint)
+    canvas.drawRoundRect(RectF(64f, 218f, w - 64f, 440f), 36f, 36f, cardPaint)
+    canvas.drawText("Total Listening Time", 96f, 278f, labelPaint)
+    canvas.drawText(totalStr, 96f, 368f, heroPaint)
     val metaLine = buildString {
         if (streak > 0) append("$streak-day streak  ·  ")
         append(r.analytics.circadian.dominantLabel())
     }
-    canvas.drawText(metaLine, 96f, 402f, labelPaint)
+    canvas.drawText(metaLine, 96f, 412f, labelPaint)
 
     val pts = r.analytics.buckets.ifEmpty {
         r.analytics.dailyPoints.map { ActivityBucket("Day ${it.dayOfMonth}", it.totalMs) }
@@ -329,20 +384,20 @@ internal fun renderRecapSharePng(
     if (pts.isNotEmpty()) {
         val chartLeft = 72f
         val chartRight = w - 72f
-        val chartBottom = 570f
+        val chartBottom = 580f
         val chartHeight = 96f
         val slot = (chartRight - chartLeft) / pts.size
         val bw = (slot * 0.6f).coerceAtLeast(6f)
         pts.forEachIndexed { idx, pt ->
             val x = chartLeft + idx * slot
             val barH = if (pt.totalMs > 0L) (chartHeight * (pt.totalMs.toFloat() / maxBar)).coerceAtLeast(10f) else 6f
-            accentPaint.alpha = if (pt.totalMs > 0L) 235 else 55
+            accentPaint.alpha = if (pt.totalMs > 0L) 235 else 65
             canvas.drawRoundRect(RectF(x, chartBottom - barH, x + bw, chartBottom), bw / 2f, bw / 2f, accentPaint)
         }
         accentPaint.alpha = 255
     }
 
-    var y = 650f
+    var y = 660f
     canvas.drawText("TOP SONGS", 72f, y, labelPaint)
     y += 44f
     r.topTracks.take(3).forEachIndexed { idx, (track, plays) ->
@@ -358,7 +413,106 @@ internal fun renderRecapSharePng(
         y += 50f
     }
 
+    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.secondaryText
+        alpha = 180
+        textSize = 24f
+    }
+    canvas.drawText("Generated locally with Pulse Music Player", 72f, h - 72f, footerPaint)
+
     val file = File(ctx.cacheDir, "recap.png")
+    try {
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
+    } finally {
+        bitmap.recycle()
+    }
+    return file
+}
+
+internal fun renderLyricQuoteCardPng(
+    ctx: Context,
+    quoteLines: List<String>,
+    title: String,
+    artist: String,
+    theme: ShareCardTheme = ShareCardTheme.ACTIVE,
+    accentArgb: Int = 0xFFE89B25.toInt()
+): File {
+    val palette = resolveShareCardPalette(theme, accentArgb)
+    val w = 1080
+    val h = 1350
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    val bgPaint = Paint().apply {
+        shader = LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(),
+            intArrayOf(palette.bgStart, palette.bgMid, palette.bgEnd),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+    val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent }
+    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.cardBg }
+    val quoteGlyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.accent
+        alpha = 140
+        textSize = 180f
+        isFakeBoldText = true
+    }
+    val lyricPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.primaryText
+        textSize = 54f
+        isFakeBoldText = true
+    }
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.primaryText
+        textSize = 40f
+        isFakeBoldText = true
+    }
+    val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.secondaryText
+        textSize = 30f
+    }
+
+    canvas.drawRoundRect(RectF(64f, 96f, w - 64f, h - 96f), 48f, 48f, cardPaint)
+    canvas.drawRoundRect(RectF(112f, 152f, 196f, 162f), 6f, 6f, accentPaint)
+    canvas.drawText("LYRIC MOMENT", 112f, 214f, metaPaint)
+    canvas.drawText("“", 96f, 368f, quoteGlyphPaint)
+
+    val maxLineW = w - 224f
+    val wrappedLines = mutableListOf<String>()
+    quoteLines.take(5).forEach { raw ->
+        val words = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        var cur = ""
+        words.forEach { word ->
+            val candidate = if (cur.isEmpty()) word else "$cur $word"
+            if (lyricPaint.measureText(candidate) <= maxLineW) {
+                cur = candidate
+            } else {
+                if (cur.isNotEmpty()) wrappedLines.add(cur)
+                cur = word
+            }
+        }
+        if (cur.isNotEmpty()) wrappedLines.add(cur)
+    }
+
+    var y = 468f
+    wrappedLines.take(9).forEach { line ->
+        canvas.drawText(line, 112f, y, lyricPaint)
+        y += 74f
+    }
+
+    val footerTop = h - 290f
+    accentPaint.alpha = 180
+    canvas.drawRoundRect(RectF(112f, footerTop, w - 112f, footerTop + 3f), 2f, 2f, accentPaint)
+    accentPaint.alpha = 255
+    canvas.drawText(title.ifBlank { "Untitled Track" }.take(34), 112f, footerTop + 72f, titlePaint)
+    canvas.drawText(artist.ifBlank { "Unknown Artist" }.take(40), 112f, footerTop + 122f, metaPaint)
+    canvas.drawText("Pulse Music Player", 112f, footerTop + 186f, metaPaint)
+
+    val file = File(ctx.cacheDir, "lyric_quote.png")
     try {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
     } finally {

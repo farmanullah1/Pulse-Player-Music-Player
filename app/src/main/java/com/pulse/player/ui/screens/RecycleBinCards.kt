@@ -44,6 +44,7 @@ import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.PlayingBars
 import com.pulse.player.ui.components.formatDate
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.formatRecycleAgeBadge
 import com.pulse.player.ui.viewmodel.RecycledTrackItem
 import java.util.Locale
 
@@ -217,14 +218,35 @@ internal fun RecycledTrackCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = t.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
+                val ageBadge = remember(item.trashedAtMs) { formatRecycleAgeBadge(item.trashedAtMs) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = t.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = ageBadge,
+                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
                 Text(
                     text = "${t.artist} · ${t.album}",
                     maxLines = 1,

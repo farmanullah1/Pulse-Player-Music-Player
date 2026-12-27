@@ -20,11 +20,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -33,11 +38,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,6 +67,7 @@ import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 @Composable
@@ -79,16 +91,33 @@ fun SongsScreen(vm: MainViewModel) {
     val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
     val currentScreen by vm.screen.collectAsStateWithLifecycle()
     val filterState by vm.filterState.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
+    val trackNotes by vm.trackNotes.collectAsStateWithLifecycle()
     val isSongsTabActive = currentScreen is Screen.Home && activeHomeTab.equals("Songs", ignoreCase = true)
     val listState = vm.lazyListStateFor("songs")
     val bottomPad = LocalBottomOverlayPadding.current
+    val coroutineScope = rememberCoroutineScope()
+    var filterQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler(enabled = selectMode && isSongsTabActive) {
         vm.clearSelect()
     }
 
-    val displayTracks = if (showMissing) missingTracks else tracks
-    val alphabetIndex = if (showMissing) missingAlphabetIndex else songsAlphabetIndex
+    val baseDisplayTracks = if (showMissing) missingTracks else tracks
+    val displayTracks = remember(baseDisplayTracks, filterQuery, trackNotes) {
+        val q = filterQuery.trim().lowercase()
+        if (q.isEmpty()) baseDisplayTracks
+        else baseDisplayTracks.filter { t ->
+            t.title.lowercase().contains(q) ||
+                t.artist.lowercase().contains(q) ||
+                t.album.lowercase().contains(q) ||
+                trackNotes[t.id].orEmpty().lowercase().contains(q)
+        }
+    }
+    val playingIndexInList = remember(displayTracks, currentMediaId) {
+        if (currentMediaId == null) -1 else displayTracks.indexOfFirst { it.id == currentMediaId }
+    }
+    val alphabetIndex = if (filterQuery.isNotBlank()) emptyMap() else if (showMissing) missingAlphabetIndex else songsAlphabetIndex
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -116,7 +145,11 @@ fun SongsScreen(vm: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (showMissing) "$missingCount Missing Songs" else "${tracks.size} Songs",
+                            text = when {
+                                filterQuery.isNotBlank() -> "${displayTracks.size} of ${baseDisplayTracks.size} Songs"
+                                showMissing -> "$missingCount Missing Songs"
+                                else -> "${tracks.size} Songs"
+                            },
                             style = MaterialTheme.typography.titleMedium.merge(TabularMono),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -144,10 +177,88 @@ fun SongsScreen(vm: MainViewModel) {
                         }
                     }
 
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("songs_filter_input"),
+                        placeholder = { Text("Filter songs, artists, albums, or notes") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingIcon = {
+                            if (filterQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { filterQuery = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear song filter"
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    )
+
                     UnifiedFilterBar(
                         vm = vm,
                         isTrackTab = true,
                         leadingContent = {
+                            if (playingIndexInList >= 0) {
+                                AssistChip(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(playingIndexInList + 1)
+                                        }
+                                    },
+                                    label = { Text("Jump to Playing") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MyLocation,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("songs_jump_playing_chip")
+                                )
+                            }
+                            AssistChip(
+                                onClick = { vm.go(Screen.GenresAndMetadata) },
+                                label = { Text("Genres & Tags") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Category,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier.testTag("songs_genres_metadata_chip")
+                            )
                             if (filterState.activeCount > 0) {
                                 FilterChip(
                                     selected = true,
@@ -327,6 +438,9 @@ fun SongsScreen(vm: MainViewModel) {
                         selected = track.id in selected,
                         selectMode = selectMode,
                         trailingExtraPadding = if (alphabetIndex.size > 1) 22.dp else 0.dp,
+                        highlightQuery = filterQuery,
+                        rating = trackRatings[track.id] ?: 0,
+                        hasNote = !trackNotes[track.id].isNullOrBlank(),
                         rightSwipeConfig = resolveTrackSwipeConfig(swipeRightAction, track, vm),
                         leftSwipeConfig = resolveTrackSwipeConfig(swipeLeftAction, track, vm),
                         onClick = {
