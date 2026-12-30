@@ -1047,6 +1047,22 @@ internal fun CustomizeHapticsAndSeekCard(
                 }
             }
 
+            OutlinedButton(
+                onClick = { pulseHaptics.confirm() },
+                shape = CircleShape,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("haptic_preview_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.TouchApp,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Preview Haptics", fontWeight = FontWeight.SemiBold)
+            }
+
             StudioOptionRow("Seek Jump Step") {
                 SeekStepPreset.entries.forEach { option ->
                     FilterChip(

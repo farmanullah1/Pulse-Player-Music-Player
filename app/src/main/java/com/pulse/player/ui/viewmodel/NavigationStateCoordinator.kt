@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import com.pulse.player.data.db.SmartPlaylistEntity
 import com.pulse.player.data.errorlog.BreadcrumbRecorder
 import com.pulse.player.playback.Track
+import com.pulse.player.ui.screens.MixShareCardPayload
 import com.pulse.player.ui.screens.Screen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +62,17 @@ class NavigationStateCoordinator(
         outputRouteSheetOpen.value = false
         smartPlaylistBuilderTarget.value = null
         trackNoteDialogTrack.value = null
+        ambientMixerOpen.value = false
+        bedsideVisualizerOpen.value = false
+        quickThemeSheetOpen.value = false
+        mixSharePayload.value = null
+        focusTimerOpen.value = false
+        guessSongOpen.value = false
+        commandPaletteOpen.value = false
+        clipMakerTrack.value = null
+        journalOpen.value = false
+        commuteMixOpen.value = false
+        routinesOpen.value = false
     }
 
     private fun screenBreadcrumbLabel(s: Screen): String = when (s) {
@@ -224,4 +236,85 @@ class NavigationStateCoordinator(
     fun openTrackOptions() { currentPlayingTrack()?.let { openTrackMenu(it) } }
     fun openOutputRouteSheet() { outputRouteSheetOpen.value = true }
     fun closeOutputRouteSheet() { outputRouteSheetOpen.value = false }
+
+    val ambientMixerOpen = MutableStateFlow(false)
+    val bedsideVisualizerOpen = MutableStateFlow(false)
+    val quickThemeSheetOpen = MutableStateFlow(false)
+    val mixSharePayload = MutableStateFlow<MixShareCardPayload?>(null)
+
+    fun openAmbientMixer() {
+        ambientMixerOpen.value = true
+        BreadcrumbRecorder.record("Opened Ambient Soundscapes")
+    }
+    fun closeAmbientMixer() { ambientMixerOpen.value = false }
+
+    fun openBedsideVisualizer() {
+        bedsideVisualizerOpen.value = true
+        BreadcrumbRecorder.record("Opened Bedside Visualizer")
+    }
+    fun closeBedsideVisualizer() { bedsideVisualizerOpen.value = false }
+
+    fun openQuickThemeSheet() {
+        quickThemeSheetOpen.value = true
+        BreadcrumbRecorder.record("Opened Quick Theme Sheet")
+    }
+    fun closeQuickThemeSheet() { quickThemeSheetOpen.value = false }
+
+    fun openMixShareCard(payload: MixShareCardPayload) {
+        mixSharePayload.value = payload
+        BreadcrumbRecorder.record("Opened Mix Share Card")
+    }
+    fun closeMixShareCard() { mixSharePayload.value = null }
+
+    val focusTimerOpen = MutableStateFlow(false)
+    val guessSongOpen = MutableStateFlow(false)
+    val commandPaletteOpen = MutableStateFlow(false)
+
+    fun openFocusTimer() {
+        focusTimerOpen.value = true
+        BreadcrumbRecorder.record("Opened Focus Timer")
+    }
+    fun closeFocusTimer() { focusTimerOpen.value = false }
+
+    fun openGuessSong() {
+        _nowPlayingOpen.value = false
+        closeOverlays()
+        guessSongOpen.value = true
+        BreadcrumbRecorder.record("Opened Guess the Song")
+    }
+    fun closeGuessSong() { guessSongOpen.value = false }
+
+    fun openCommandPalette() {
+        commandPaletteOpen.value = true
+        BreadcrumbRecorder.record("Opened Quick Command Palette")
+    }
+    fun closeCommandPalette() { commandPaletteOpen.value = false }
+
+    val clipMakerTrack = MutableStateFlow<Track?>(null)
+    fun openClipMaker(track: Track) {
+        clipMakerTrack.value = track
+        BreadcrumbRecorder.record("Opened Clip Maker")
+    }
+    fun closeClipMaker() { clipMakerTrack.value = null }
+
+    val journalOpen = MutableStateFlow(false)
+    fun openJournal() {
+        journalOpen.value = true
+        BreadcrumbRecorder.record("Opened Song Moments Journal")
+    }
+    fun closeJournal() { journalOpen.value = false }
+
+    val commuteMixOpen = MutableStateFlow(false)
+    fun openCommuteMix() {
+        commuteMixOpen.value = true
+        BreadcrumbRecorder.record("Opened Commute Mix Builder")
+    }
+    fun closeCommuteMix() { commuteMixOpen.value = false }
+
+    val routinesOpen = MutableStateFlow(false)
+    fun openRoutines() {
+        routinesOpen.value = true
+        BreadcrumbRecorder.record("Opened Listening Routines")
+    }
+    fun closeRoutines() { routinesOpen.value = false }
 }

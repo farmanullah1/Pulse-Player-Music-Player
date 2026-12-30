@@ -39,12 +39,15 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -59,6 +62,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.abs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +96,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.BuildConfig
@@ -191,6 +202,8 @@ fun LyricsView(
     var searchQuery by remember(mediaId) { mutableStateOf("") }
     var currentMatchCursor by remember(mediaId) { mutableIntStateOf(0) }
     var selectCopyMode by remember(mediaId) { mutableStateOf(false) }
+    var karaokeMode by remember(mediaId) { mutableStateOf(false) }
+    var offsetControlsOpen by remember(mediaId) { mutableStateOf(false) }
     val selectedIndices = remember(mediaId) { mutableStateListOf<Int>() }
     val clipboard = LocalClipboardManager.current
     val matchIndices = remember(lrcLines, searchQuery, searchOpen) {
@@ -212,12 +225,16 @@ fun LyricsView(
         }
     }
 
-    BackHandler(enabled = tapSyncActive) {
-        if (slowSyncEnabled) {
-            slowSyncEnabled = false
-            vm.player.setSpeed(speedBeforeSlowSync)
+    BackHandler(enabled = tapSyncActive || karaokeMode) {
+        if (tapSyncActive) {
+            if (slowSyncEnabled) {
+                slowSyncEnabled = false
+                vm.player.setSpeed(speedBeforeSlowSync)
+            }
+            tapSyncActive = false
+        } else if (karaokeMode) {
+            karaokeMode = false
         }
-        tapSyncActive = false
     }
 
     val activeIdx = remember(lrcLines, currentPosMs, lrcOffsetMs, tapSyncActive) {
@@ -393,7 +410,8 @@ fun LyricsView(
             )
         } else {
             Column(Modifier.fillMaxSize()) {
-                // Source badge + Import / Tap-to-Sync toolbar
+                // Source badge + Import / Karaoke / Offset / Tap-to-Sync toolbar (hidden in Karaoke mode)
+                AnimatedVisibility(visible = !karaokeMode) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -415,6 +433,52 @@ fun LyricsView(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
+                    }
+                    if (resolved.isSynced) {
+                        FilterChip(
+                            selected = karaokeMode,
+                            onClick = {
+                                pulseHaptics.tick()
+                                searchOpen = false
+                                selectCopyMode = false
+                                selectedIndices.clear()
+                                autoScrollPaused = false
+                                karaokeMode = true
+                            },
+                            label = { Text("Karaoke") },
+                            leadingIcon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = pillBg,
+                                labelColor = primaryAccent,
+                                iconColor = primaryAccent,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("lyrics_karaoke_toggle")
+                        )
+                        FilterChip(
+                            selected = offsetControlsOpen || lrcOffsetMs != 0L,
+                            onClick = { offsetControlsOpen = !offsetControlsOpen },
+                            label = {
+                                Text(
+                                    if (lrcOffsetMs != 0L) "Offset ${if (lrcOffsetMs >= 0) "+" else ""}${"%.1f".format(lrcOffsetMs / 1000f)}s"
+                                    else "Offset"
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = pillBg,
+                                labelColor = secondaryInk,
+                                iconColor = primaryAccent,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("lyrics_offset_toggle")
+                        )
                     }
                     FilterChip(
                         selected = false,
@@ -573,9 +637,10 @@ fun LyricsView(
                         }
                     }
                 }
+                }
 
                 // Inline Search Bar with Prev / Next match navigation
-                AnimatedVisibility(visible = searchOpen) {
+                AnimatedVisibility(visible = !karaokeMode && searchOpen) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -656,8 +721,8 @@ fun LyricsView(
                     }
                 }
 
-                // Inline Sync Offset Nudger (coarse ±0.5s & fine ±0.1s) + Persistent Save
-                if (resolved.isSynced) {
+                // Collapsible Sync Offset Nudger (shown only when opened or offset is non-zero)
+                AnimatedVisibility(visible = !karaokeMode && resolved.isSynced && (offsetControlsOpen || lrcOffsetMs != 0L)) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -684,6 +749,7 @@ fun LyricsView(
                                         val updated = Lrc.applyPlaybackLeadOffset(lrcLines, lrcOffsetMs)
                                         vm.saveSyncedLyrics(id, updated)
                                         lrcOffsetMs = 0L
+                                        offsetControlsOpen = false
                                     }
                                 },
                                 shape = CircleShape,
@@ -723,11 +789,19 @@ fun LyricsView(
                             val isSelected = selectCopyMode && idx in selectedIndices
                             val isMatch = searchOpen && idx in matchIndices
                             val isFocusedMatch = isMatch && matchIndices.getOrNull(currentMatchCursor.coerceIn(0, (matchIndices.size - 1).coerceAtLeast(0))) == idx
+                            val distance = if (activeIdx >= 0) abs(idx - activeIdx) else 0
+                            val targetScale = if (karaokeMode && isActive) 1.045f else 1f
+                            val rowScale by animateFloatAsState(
+                                targetValue = targetScale,
+                                animationSpec = tween(if (reducedMotion) 0 else 220),
+                                label = "lyric_row_scale"
+                            )
                             val rowBg by animateColorAsState(
                                 targetValue = when {
                                     isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                                     isFocusedMatch -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)
                                     isMatch -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
+                                    isActive && karaokeMode -> primaryAccent.copy(alpha = 0.14f)
                                     isActive -> primaryAccent.copy(alpha = 0.16f)
                                     else -> Color.Transparent
                                 },
@@ -739,24 +813,44 @@ fun LyricsView(
                                     isFocusedMatch -> MaterialTheme.colorScheme.onTertiaryContainer
                                     isActive -> primaryAccent
                                     isMatch -> secondaryInk
+                                    karaokeMode -> secondaryInk.copy(alpha = (lyricsDimLevel.inactiveAlpha - (distance - 1).coerceAtLeast(0) * 0.14f).coerceAtLeast(0.18f))
                                     else -> secondaryInk.copy(alpha = lyricsDimLevel.inactiveAlpha)
                                 },
                                 label = "lyric_row_text"
                             )
                             val baseStyle = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
+                            val karaokeBoost = if (karaokeMode && isActive) 5f else if (karaokeMode) 1f else 0f
                             val sizedStyle = baseStyle.copy(
-                                fontSize = (if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp).sp,
-                                lineHeight = ((if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp) * 1.32f).sp
+                                fontSize = ((if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp) + karaokeBoost).sp,
+                                lineHeight = (((if (isActive) lyricsTextSize.activeSp else lyricsTextSize.inactiveSp) + karaokeBoost) * 1.32f).sp
                             )
-                            val blurMod = if (!isActive && !isMatch && !selectCopyMode && activeIdx >= 0 && canApplySoftBlur) {
-                                Modifier.blur(2.dp)
-                            } else {
-                                Modifier
+                            val blurDp = when {
+                                isActive || isMatch || selectCopyMode || activeIdx < 0 || !canApplySoftBlur -> 0.dp
+                                karaokeMode && distance >= 2 -> 3.5.dp
+                                karaokeMode -> 1.4.dp
+                                else -> 2.dp
                             }
+                            val blurMod = if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier
+                            val glowMod = if (karaokeMode && isActive && !powerSaveMode) {
+                                Modifier.drawBehind {
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(primaryAccent.copy(alpha = 0.24f), Color.Transparent),
+                                            center = center,
+                                            radius = size.maxDimension * 0.58f
+                                        )
+                                    )
+                                }
+                            } else Modifier
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .graphicsLayer {
+                                        scaleX = rowScale
+                                        scaleY = rowScale
+                                    }
+                                    .clip(RoundedCornerShape(if (karaokeMode) 16.dp else 12.dp))
+                                    .then(glowMod)
                                     .background(rowBg)
                                     .clickable(enabled = selectCopyMode || line.timeMs >= 0) {
                                         if (selectCopyMode) {
@@ -769,7 +863,7 @@ fun LyricsView(
                                             vm.player.seekTo(target)
                                         }
                                     }
-                                    .padding(vertical = 10.dp, horizontal = 16.dp),
+                                    .padding(vertical = if (karaokeMode && isActive) 14.dp else 10.dp, horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -783,19 +877,44 @@ fun LyricsView(
                                 }
                                 Box(
                                     modifier = Modifier.weight(1f),
-                                    contentAlignment = boxAlign
+                                    contentAlignment = if (karaokeMode) Alignment.Center else boxAlign
                                 ) {
                                     Text(
                                         text = line.text,
                                         style = sizedStyle,
                                         color = rowTextColor,
                                         fontWeight = if (isActive || isFocusedMatch || isSelected) FontWeight.ExtraBold else FontWeight.Normal,
-                                        textAlign = textAlign,
+                                        textAlign = if (karaokeMode) TextAlign.Center else textAlign,
                                         modifier = blurMod
                                     )
                                 }
                             }
                         }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = karaokeMode && !selectCopyMode && !autoScrollPaused,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp)
+                    ) {
+                        AssistChip(
+                            onClick = { karaokeMode = false },
+                            label = { Text("Exit Karaoke", fontWeight = FontWeight.SemiBold) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.FullscreenExit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = pillBg,
+                                labelColor = primaryAccent,
+                                leadingIconContentColor = primaryAccent
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("lyrics_exit_karaoke_chip")
+                        )
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
@@ -1013,6 +1132,26 @@ fun LyricsView(
                 }
             }
         )
+    }
+
+    if (karaokeMode && lrcLines.isNotEmpty()) {
+        Dialog(
+            onDismissRequest = { karaokeMode = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            KaraokeReaderOverlay(
+                vm = vm,
+                lines = lrcLines,
+                title = currentTrack?.title.orEmpty(),
+                artist = currentTrack?.artist.orEmpty(),
+                album = currentTrack?.album.orEmpty(),
+                lrcOffsetMs = lrcOffsetMs,
+                onDismiss = { karaokeMode = false }
+            )
+        }
     }
 }
 

@@ -50,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.ErrorDispatcher
@@ -58,7 +60,9 @@ import com.pulse.player.ui.components.LocalTrackWaveformPeaks
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.theme.AppBackground
 import com.pulse.player.ui.theme.LocalReducedMotion
+import com.pulse.player.playback.AmbientSoundEngine
 import com.pulse.player.ui.viewmodel.MainViewModel
+import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.launch
 
 @Composable
@@ -99,6 +103,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val (unresolvedErrorCount, fatalErrorCount) = errorCounts
     val trackWaveform by vm.currentTrackWaveform.collectAsStateWithLifecycle()
     val navForward by vm.navForward.collectAsStateWithLifecycle()
+    val guessSongOpen by vm.guessSongOpen.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
 
     LaunchedEffect(Unit) {
@@ -137,6 +142,11 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     }
 
     val drivingModeOpen by vm.drivingModeOpen.collectAsStateWithLifecycle()
+    val bedsideVisualizerOpen by vm.bedsideVisualizerOpen.collectAsStateWithLifecycle()
+
+    LaunchedEffect(ps.isPlaying) {
+        AmbientSoundEngine.setMusicPlaying(ps.isPlaying)
+    }
 
     BackHandler(enabled = drawer.isOpen) {
         scope.launch { drawer.close() }
@@ -152,6 +162,24 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
             tintAlpha = frostedTintAlpha,
             globalChrome = frostedGlobalChrome,
             active = frostedActive
+        )
+    }
+
+    val widgetCtx = LocalContext.current
+    val widgetPrimary = MaterialTheme.colorScheme.primary
+    val widgetSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val widgetOnSurface = MaterialTheme.colorScheme.onSurface
+    val widgetOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val widgetTrackBg = MaterialTheme.colorScheme.surfaceVariant
+    LaunchedEffect(widgetPrimary, widgetSurface, widgetOnSurface, widgetOnSurfaceVariant, widgetTrackBg, skinId, themeMode) {
+        WidgetStateStore.writeWidgetThemeColors(
+            ctx = widgetCtx,
+            primaryArgb = widgetPrimary.toArgb(),
+            surfaceArgb = widgetSurface.toArgb(),
+            onSurfaceArgb = widgetOnSurface.toArgb(),
+            onSurfaceVariantArgb = widgetOnSurfaceVariant.toArgb(),
+            trackBgArgb = widgetTrackBg.toArgb(),
+            scope = scope
         )
     }
 
@@ -363,6 +391,25 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
             exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(180, easing = FastOutSlowInEasing))
         ) {
             DrivingModeOverlay(vm)
+        }
+
+        AnimatedVisibility(
+            visible = bedsideVisualizerOpen,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(220))
+        ) {
+            BedsideVisualizerOverlay(vm)
+        }
+
+        AnimatedVisibility(
+            visible = guessSongOpen,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            GuessTheSongOverlay(
+                vm = vm,
+                onDismiss = vm::closeGuessSong
+            )
         }
 
         // Active Bottom Sheets and Dialogs

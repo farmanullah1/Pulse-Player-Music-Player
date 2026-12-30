@@ -173,5 +173,36 @@ object WidgetStateStore {
         }
     }
 
+    fun writeWidgetThemeColors(
+        ctx: Context,
+        primaryArgb: Int,
+        surfaceArgb: Int,
+        onSurfaceArgb: Int,
+        onSurfaceVariantArgb: Int,
+        trackBgArgb: Int,
+        scope: CoroutineScope
+    ) {
+        val appCtx = ctx.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val same = prefs.getBoolean("widget_colors_synced", false) &&
+            prefs.getInt("widget_color_primary", 0) == primaryArgb &&
+            prefs.getInt("widget_color_surface", 0) == surfaceArgb &&
+            prefs.getInt("widget_color_on_surface", 0) == onSurfaceArgb &&
+            prefs.getInt("widget_color_on_surface_variant", 0) == onSurfaceVariantArgb &&
+            prefs.getInt("widget_color_track_bg", 0) == trackBgArgb
+        if (same) return
+        prefs.edit()
+            .putBoolean("widget_colors_synced", true)
+            .putInt("widget_color_primary", primaryArgb)
+            .putInt("widget_color_surface", surfaceArgb)
+            .putInt("widget_color_on_surface", onSurfaceArgb)
+            .putInt("widget_color_on_surface_variant", onSurfaceVariantArgb)
+            .putInt("widget_color_track_bg", trackBgArgb)
+            .apply()
+        scope.launch(Dispatchers.IO) {
+            runCatching { PlayerWidget().updateAll(appCtx) }
+        }
+    }
+
     fun read(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

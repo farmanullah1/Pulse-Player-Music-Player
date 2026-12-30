@@ -218,6 +218,19 @@ fun WaveformSeekBar(
                         cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                     )
                 }
+
+                // Subtle peak/beat cue tick for strong local maxima so transitions are easy to spot
+                val prevH = if (i > 0) (realBars?.getOrNull(i - 1) ?: seededBars[i - 1]) else 0f
+                val currH = realBars?.getOrNull(i) ?: seededBars[i]
+                val nextH = if (i < barCount - 1) (realBars?.getOrNull(i + 1) ?: seededBars[i + 1]) else 0f
+                if (currH >= 0.78f && currH >= prevH && currH >= nextH) {
+                    val cueColor = if (isPlayed) activeColor.copy(alpha = 0.8f) else effectiveInactive.copy(alpha = 0.65f)
+                    drawCircle(
+                        color = cueColor,
+                        radius = 1.6.dp.toPx(),
+                        center = Offset(barCenter, totalHeight - 2.dp.toPx())
+                    )
+                }
             }
 
             if (enabled) {

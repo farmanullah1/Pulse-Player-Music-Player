@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,11 +104,21 @@ class PlayerWidget : GlanceAppWidget() {
                 val showProgress = sp.getBoolean("widget_show_progress", true)
                 val showFavorite = sp.getBoolean("widget_show_favorite", true)
 
-                val bgColorProvider = if (opacityPreset == WidgetOpacityPreset.SOLID) {
-                    GlanceTheme.colors.widgetBackground
+                val hasSyncedColors = sp.getBoolean("widget_colors_synced", false)
+                val primaryProvider = if (hasSyncedColors) ColorProvider(Color(sp.getInt("widget_color_primary", 0))) else GlanceTheme.colors.primary
+                val onSurfaceProvider = if (hasSyncedColors) ColorProvider(Color(sp.getInt("widget_color_on_surface", 0))) else GlanceTheme.colors.onSurface
+                val onSurfaceVariantProvider = if (hasSyncedColors) ColorProvider(Color(sp.getInt("widget_color_on_surface_variant", 0))) else GlanceTheme.colors.onSurfaceVariant
+                val trackBgProvider = if (hasSyncedColors) ColorProvider(Color(sp.getInt("widget_color_track_bg", 0))) else GlanceTheme.colors.surfaceVariant
+                val baseSurface = if (hasSyncedColors) {
+                    Color(sp.getInt("widget_color_surface", 0))
                 } else {
-                    val base = GlanceTheme.colors.widgetBackground.getColor(glanceCtx)
-                    ColorProvider(base.copy(alpha = (opacityPreset.bgAlphaByte / 255f).coerceIn(0f, 1f)))
+                    GlanceTheme.colors.widgetBackground.getColor(glanceCtx)
+                }
+
+                val bgColorProvider = if (opacityPreset == WidgetOpacityPreset.SOLID) {
+                    ColorProvider(baseSurface)
+                } else {
+                    ColorProvider(baseSurface.copy(alpha = (opacityPreset.bgAlphaByte / 255f).coerceIn(0f, 1f)))
                 }
 
                 val cardPadding = when (layoutStyle) {
@@ -123,9 +134,9 @@ class PlayerWidget : GlanceAppWidget() {
                     .padding(cardPadding)
                     .clickable(actionStartActivity<MainActivity>())
 
-                val iconTint = ColorFilter.tint(GlanceTheme.colors.onSurface)
-                val mutedTint = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
-                val primaryTint = ColorFilter.tint(GlanceTheme.colors.primary)
+                val iconTint = ColorFilter.tint(onSurfaceProvider)
+                val mutedTint = ColorFilter.tint(onSurfaceVariantProvider)
+                val primaryTint = ColorFilter.tint(primaryProvider)
                 val favRes = if (isFavorite) R.drawable.ic_w_fav_filled else R.drawable.ic_w_fav_outline
                 val favTint = if (isFavorite) primaryTint else mutedTint
                 val repeatRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_w_repeat_one else R.drawable.ic_w_repeat
@@ -222,7 +233,7 @@ class PlayerWidget : GlanceAppWidget() {
                                         text = title,
                                         maxLines = 1,
                                         style = TextStyle(
-                                            color = GlanceTheme.colors.onSurface,
+                                            color = onSurfaceProvider,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 13.sp else 14.sp
                                         )
@@ -231,7 +242,7 @@ class PlayerWidget : GlanceAppWidget() {
                                         text = if (modeSuffix.isNotEmpty()) "${artist.ifBlank { "Pulse Music" }} · $modeSuffix" else artist.ifBlank { "Pulse Music" },
                                         maxLines = 1,
                                         style = TextStyle(
-                                            color = GlanceTheme.colors.onSurfaceVariant,
+                                            color = onSurfaceVariantProvider,
                                             fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 11.sp else 12.sp
                                         )
                                     )
@@ -280,8 +291,8 @@ class PlayerWidget : GlanceAppWidget() {
                                 LinearProgressIndicator(
                                     progress = progress,
                                     modifier = GlanceModifier.fillMaxWidth().height(3.dp).cornerRadius(2.dp),
-                                    color = GlanceTheme.colors.primary,
-                                    backgroundColor = GlanceTheme.colors.surfaceVariant
+                                    color = primaryProvider,
+                                    backgroundColor = trackBgProvider
                                 )
                             }
                         }
@@ -318,7 +329,7 @@ class PlayerWidget : GlanceAppWidget() {
                                         text = title,
                                         maxLines = if (layoutStyle == WidgetLayoutStyle.ARTWORK_FOCUS) 2 else 1,
                                         style = TextStyle(
-                                            color = GlanceTheme.colors.onSurface,
+                                            color = onSurfaceProvider,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 14.sp else 16.sp
                                         )
@@ -328,7 +339,7 @@ class PlayerWidget : GlanceAppWidget() {
                                         text = if (modeSuffix.isNotEmpty()) "${artist.ifBlank { "Pulse Music" }} · $modeSuffix" else artist.ifBlank { "Pulse Music" },
                                         maxLines = 1,
                                         style = TextStyle(
-                                            color = GlanceTheme.colors.onSurfaceVariant,
+                                            color = onSurfaceVariantProvider,
                                             fontSize = if (layoutStyle == WidgetLayoutStyle.COMPACT) 12.sp else 13.sp
                                         )
                                     )
@@ -350,8 +361,8 @@ class PlayerWidget : GlanceAppWidget() {
                                 LinearProgressIndicator(
                                     progress = progress,
                                     modifier = GlanceModifier.fillMaxWidth().height(4.dp).cornerRadius(2.dp),
-                                    color = GlanceTheme.colors.primary,
-                                    backgroundColor = GlanceTheme.colors.surfaceVariant
+                                    color = primaryProvider,
+                                    backgroundColor = trackBgProvider
                                 )
                                 Spacer(GlanceModifier.height(if (layoutStyle == WidgetLayoutStyle.COMPACT) 6.dp else 10.dp))
                             }

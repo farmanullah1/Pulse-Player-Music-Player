@@ -4,12 +4,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import com.pulse.player.data.lyrics.Lrc
+import com.pulse.player.ui.viewmodel.ResolvedLyrics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -47,7 +53,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -439,6 +447,30 @@ private fun FrostedTopBar(
         }
         if (!focusMode) {
             IconButton(
+                onClick = vm::openAmbientMixer,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("frosted_soundscapes_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Spa,
+                    contentDescription = "Ambient soundscapes mixer",
+                    tint = Color.White.copy(alpha = 0.9f)
+                )
+            }
+            IconButton(
+                onClick = vm::openBedsideVisualizer,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("frosted_bedside_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Visibility,
+                    contentDescription = "Fullscreen bedside visualizer clock",
+                    tint = Color.White.copy(alpha = 0.9f)
+                )
+            }
+            IconButton(
                 onClick = onOpenAudioControls,
                 modifier = Modifier.size(48.dp)
             ) {
@@ -501,6 +533,7 @@ private fun FrostedArtworkStage(
                 LyricsView(
                     vm = vm,
                     mediaId = s.mediaId,
+                    onDarkSurface = true,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 8.dp, vertical = 10.dp)
@@ -607,13 +640,26 @@ private fun FrostedArtworkStage(
                     contentAlignment = Alignment.Center
                 ) {
                     val artSize = minOf(maxWidth, maxHeight).coerceIn(136.dp, 292.dp)
+                    val reducedMotion = LocalReducedMotion.current
+                    val artScale by animateFloatAsState(
+                        targetValue = if (s.isPlaying) 1f else 0.945f,
+                        animationSpec = if (reducedMotion) tween(0) else spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow
+                        ),
+                        label = "frosted_art_breath"
+                    )
                     Artwork(
                         uri = s.artworkUri,
                         size = artSize,
                         radius = artRadius,
                         px = 512,
-                        shadowElevation = 18.dp,
-                        showSpecSheen = true
+                        shadowElevation = if (s.isPlaying) 22.dp else 12.dp,
+                        showSpecSheen = true,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        }
                     )
                 }
             }
@@ -729,6 +775,15 @@ private fun FrostedControlsConsole(
             }
         }
 
+        AnimatedVisibility(visible = !focusMode && !showLyrics && "lyrics_preview" !in hiddenElements) {
+            InlineSyncedLyricStrip(
+                vm = vm,
+                mediaId = s.mediaId,
+                accentColor = accentColor,
+                onTapOpenLyrics = onToggleLyrics
+            )
+        }
+
         AnimatedVisibility(visible = !focusMode) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NowPlayingStatusBadges(
@@ -825,3 +880,66 @@ private fun FrostedControlsConsole(
         }
     }
 }
+
+@Composable
+private fun InlineSyncedLyricStrip(
+    vm: MainViewModel,
+    mediaId: String?,
+    accentColor: Color,
+    onTapOpenLyrics: () -> Unit
+) {
+    val trackFlow = remember(mediaId) { vm.observeTrackById(mediaId) }
+    val track by trackFlow.collectAsStateWithLifecycle(initialValue = null)
+    val resolvedFlow = remember(mediaId, track?.dataPath) {
+        vm.observeResolvedLyrics(mediaId, track?.dataPath)
+    }
+    val resolved by resolvedFlow.collectAsStateWithLifecycle(initialValue = ResolvedLyrics())
+    if (!resolved.isSynced || resolved.lines.isEmpty()) return
+
+    val posMs by vm.player.position.collectAsStateWithLifecycle()
+    val reducedMotion = LocalReducedMotion.current
+    val activeIdx = remember(resolved.lines, posMs) {
+        Lrc.activeIndex(resolved.lines, posMs)
+    }
+    val currentLine = resolved.lines.getOrNull(activeIdx)?.text?.trim().orEmpty()
+        .ifBlank { resolved.lines.firstOrNull { it.text.isNotBlank() }?.text?.trim().orEmpty() }
+    if (currentLine.isBlank()) return
+
+    Surface(
+        onClick = onTapOpenLyrics,
+        shape = CircleShape,
+        color = accentColor.copy(alpha = 0.14f),
+        border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .heightIn(min = 48.dp)
+            .testTag("frosted_inline_lyric_strip")
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = currentLine,
+                transitionSpec = {
+                    if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else fadeIn(tween(220)) togetherWith fadeOut(tween(150))
+                },
+                label = "frosted_inline_lyric_line"
+            ) { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+

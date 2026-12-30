@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.library.AlbumJourneyCalc
 import com.pulse.player.library.FolderTreeBuilder
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.BulkSelectionBar
@@ -428,12 +429,28 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                 if (isPlaylist) findPlaylistDuplicateIndices(playlistTracks) else emptyList()
             }
 
+            val isAlbumDetail = detail.kind == "album"
+            val albumJourney = remember(isAlbumDetail, baseList, neverPlayedIds, topPlayed) {
+                if (!isAlbumDetail || baseList.isEmpty()) null else {
+                    val topIndex = topPlayed.mapIndexed { idx, t -> t.id to (topPlayed.size - idx + 1) }.toMap()
+                    val playCounts = baseList.associate { t ->
+                        val count = when {
+                            t.id in neverPlayedIds -> 0
+                            t.id in topIndex -> topIndex[t.id] ?: 1
+                            else -> 1
+                        }
+                        t.id to count
+                    }
+                    AlbumJourneyCalc.build(baseList, playCounts)
+                }
+            }
+            val showAlbumJourney = !reorderMode && albumJourney != null
             val showFilterBar = !reorderMode && baseList.size > 5
             val showDupBanner = !reorderMode && isPlaylist && playlistId != null && !selectMode && duplicateIndices.isNotEmpty()
             val showSwipeHint = !reorderMode && isNotFavorites && displayList.isNotEmpty() && !selectMode
             val showJumpChip = !reorderMode && playingIndexInDetail >= 0
             val headerItemCount = if (reorderMode) 1 else {
-                1 + (if (showFilterBar) 1 else 0) + (if (showJumpChip) 1 else 0) +
+                1 + (if (showAlbumJourney) 1 else 0) + (if (showFilterBar) 1 else 0) + (if (showJumpChip) 1 else 0) +
                     (if (showDupBanner) 1 else 0) + (if (showSwipeHint) 1 else 0)
             }
 
@@ -455,6 +472,18 @@ fun DetailScreen(vm: MainViewModel, detail: Screen.Detail, modifier: Modifier = 
                             onPlayAll = { vm.player.playQueue(displayList, 0) },
                             onShuffleAll = { vm.player.playQueue(displayList.shuffled(Random(System.currentTimeMillis())), 0) }
                         )
+                    }
+                    if (showAlbumJourney && albumJourney != null) {
+                        item(key = "album_journey", contentType = "album_journey") {
+                            AlbumJourneyCard(
+                                summary = albumJourney,
+                                onPlayUnplayedFirst = {
+                                    vm.snackbarMessage.value = "Playing unplayed tracks first (${albumJourney.unplayedCount} new)"
+                                    vm.player.playQueue(albumJourney.unplayedFirstQueue, 0)
+                                },
+                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                            )
+                        }
                     }
                     if (showFilterBar) {
                         item(key = "detail_filter_bar", contentType = "filter_input") {

@@ -664,6 +664,10 @@ class PlayerController(
         }
     }
 
+    fun setVolumeScale(volume: Float) {
+        mc?.volume = volume.coerceIn(0f, 1f)
+    }
+
     fun playNext(t: Track) = queueCoordinator.playNext(t)
 
     fun addToQueue(t: Track): Boolean = queueCoordinator.addToQueue(t)
@@ -679,6 +683,8 @@ class PlayerController(
     fun moveInQueue(from: Int, to: Int) = queueCoordinator.moveInQueue(from, to)
 
     fun shuffleUpcoming(): Int = queueCoordinator.shuffleUpcoming()
+
+    fun replaceUpcoming(orderedUpcoming: List<Track>): Boolean = queueCoordinator.replaceUpcoming(orderedUpcoming)
 
     fun clearQueue() = queueCoordinator.clearQueue()
 

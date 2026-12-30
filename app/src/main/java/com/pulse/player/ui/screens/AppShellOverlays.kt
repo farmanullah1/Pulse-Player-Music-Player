@@ -46,6 +46,15 @@ internal fun AppShellOverlays(vm: MainViewModel) {
     val pendingRecoveryCrash by vm.pendingRecoveryCrash.collectAsStateWithLifecycle()
     val explainedRecommendation by vm.explainedRecommendation.collectAsStateWithLifecycle()
     val similarTracksSheet by vm.similarTracksSheet.collectAsStateWithLifecycle()
+    val ambientMixerOpen by vm.ambientMixerOpen.collectAsStateWithLifecycle()
+    val quickThemeSheetOpen by vm.quickThemeSheetOpen.collectAsStateWithLifecycle()
+    val mixSharePayload by vm.mixSharePayload.collectAsStateWithLifecycle()
+    val focusTimerOpen by vm.focusTimerOpen.collectAsStateWithLifecycle()
+    val commandPaletteOpen by vm.commandPaletteOpen.collectAsStateWithLifecycle()
+    val clipMakerTrack by vm.clipMakerTrack.collectAsStateWithLifecycle()
+    val journalOpen by vm.journalOpen.collectAsStateWithLifecycle()
+    val commuteMixOpen by vm.commuteMixOpen.collectAsStateWithLifecycle()
+    val routinesOpen by vm.routinesOpen.collectAsStateWithLifecycle()
 
     if (queueOpen) {
         QueueSheet(vm)
@@ -75,7 +84,11 @@ internal fun AppShellOverlays(vm: MainViewModel) {
         ImportPreviewDialog(vm, preview)
     }
     songDetailsTrack?.let { track ->
-        SongDetailsDialog(track) { vm.songDetailsTrack.value = null }
+        TrackInsightsSheet(
+            track = track,
+            vm = vm,
+            onDismiss = { vm.songDetailsTrack.value = null }
+        )
     }
     trackNoteDialogTrack?.let { track ->
         TrackNoteDialog(
@@ -157,5 +170,40 @@ internal fun AppShellOverlays(vm: MainViewModel) {
             onExplain = { rec -> vm.explainRecommendation(rec) },
             onDismiss = vm::dismissSimilarTracksSheet
         )
+    }
+    if (ambientMixerOpen) {
+        AmbientMixerSheet(vm)
+    }
+    if (quickThemeSheetOpen) {
+        QuickThemeSheet(vm)
+    }
+    mixSharePayload?.let { payload ->
+        MixShareCardSheet(
+            payload = payload,
+            vm = vm,
+            onDismiss = vm::closeMixShareCard
+        )
+    }
+    if (focusTimerOpen) {
+        FocusTimerSheet(vm)
+    }
+    if (commandPaletteOpen) {
+        QuickCommandPaletteSheet(vm)
+    }
+    clipMakerTrack?.let { track ->
+        ClipMakerSheet(
+            track = track,
+            vm = vm,
+            onDismiss = vm::closeClipMaker
+        )
+    }
+    if (journalOpen) {
+        SongMomentsJournalSheet(vm = vm, onDismiss = vm::closeJournal)
+    }
+    if (commuteMixOpen) {
+        CommuteMixSheet(vm = vm, onDismiss = vm::closeCommuteMix)
+    }
+    if (routinesOpen) {
+        RoutineBuilderSheet(vm = vm, onDismiss = vm::closeRoutines)
     }
 }

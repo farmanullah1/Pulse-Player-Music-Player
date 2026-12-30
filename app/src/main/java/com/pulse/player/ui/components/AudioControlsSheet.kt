@@ -556,6 +556,8 @@ fun AudioControlsSheet(vm: MainViewModel) {
                 }
             }
 
+            StereoBalanceAndDeviceProfileCard(vm = vm)
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Quick ReplayGain & Crossfade Controls

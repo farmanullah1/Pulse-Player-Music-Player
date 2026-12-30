@@ -31,9 +31,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -469,6 +475,54 @@ fun PlayerTopMenu(vm: MainViewModel) {
                 onClick = {
                     expanded = false
                     vm.openDrivingMode()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Ambient Soundscapes", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.Spa, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openAmbientMixer()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Bedside Visualizer Clock", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.Visibility, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openBedsideVisualizer()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Quick Theme & Glass", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openQuickThemeSheet()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Focus & Pomodoro Timer", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openFocusTimer()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Guess the Song Quiz", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.SportsEsports, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openGuessSong()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Quick Command Palette", color = MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    expanded = false
+                    vm.openCommandPalette()
                 }
             )
             DropdownMenuItem(

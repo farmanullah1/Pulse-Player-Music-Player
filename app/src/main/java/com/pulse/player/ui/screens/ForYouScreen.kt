@@ -236,6 +236,25 @@ fun ForYouScreen(vm: MainViewModel) {
                 }
             }
 
+            if (tracks.isNotEmpty()) {
+                item(key = "time_of_day_hero") {
+                    val favoriteTracks = remember(tracks) { tracks.filter { it.isFavorite } }
+                    TimeOfDayHeroBanner(
+                        tracks = tracks,
+                        favorites = favoriteTracks,
+                        recentOrTop = recent.ifEmpty { top },
+                        onPlayMix = { label, queue ->
+                            vm.snackbarMessage.value = "Playing $label (${queue.size} songs)"
+                            vm.playQueue(queue, 0)
+                        },
+                        onPlayThrowback = { tb ->
+                            vm.snackbarMessage.value = "Playing throwback: ${tb.title}"
+                            vm.playQueue(listOf(tb), 0)
+                        }
+                    )
+                }
+            }
+
             item(key = "library_stats_summary") {
                 if (showResumeInHero) {
                     val activeResume = resumeTrack!!
@@ -305,121 +324,135 @@ fun ForYouScreen(vm: MainViewModel) {
                             }
                         }
                     }
-                "actions" -> item(key = "sec_actions") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PillButton(
-                                text = "Play All",
-                                icon = Icons.Rounded.PlayArrow,
-                                onClick = {
-                                    if (tracks.isNotEmpty()) {
-                                        vm.playQueue(tracks, 0)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("for_you_play_all_button")
-                            )
-                            Button(
-                                onClick = { vm.shuffleAll() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .pressScale()
-                                    .testTag("for_you_shuffle_all_button"),
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                            ) {
-                                Icon(Icons.Rounded.Shuffle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Shuffle All", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        QuickShuffleShortcutsRow(vm)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                "actions" -> {
+                    item(key = "sec_actions") {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            listOf(
-                                Triple("Top Rated", Icons.Rounded.Star) { vm.go(Screen.Detail("system", "top_rated")) },
-                                Triple("Fresh Finds", Icons.Rounded.AutoAwesome) { vm.go(Screen.Detail("system", "fresh_finds")) },
-                                Triple("Forgotten Favs", Icons.Rounded.Favorite) { vm.go(Screen.Detail("system", "forgotten_favorites")) },
-                                Triple("Never Played", Icons.Rounded.PlayArrow) { vm.go(Screen.Detail("system", "never_played")) },
-                                Triple("Genres & Health", Icons.Rounded.Category) { vm.go(Screen.GenresAndMetadata) }
-                            ).forEach { (label, icon, onClick) ->
-                                AssistChip(
-                                    onClick = onClick,
-                                    label = { Text(label, fontWeight = FontWeight.SemiBold) },
-                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                                        labelColor = MaterialTheme.colorScheme.onSurface,
-                                        leadingIconContentColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    border = AssistChipDefaults.assistChipBorder(
-                                        enabled = true,
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    ),
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PillButton(
+                                    text = "Play All",
+                                    icon = Icons.Rounded.PlayArrow,
+                                    onClick = {
+                                        if (tracks.isNotEmpty()) {
+                                            vm.playQueue(tracks, 0)
+                                        }
+                                    },
                                     modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("for_you_mix_${label.lowercase().replace(" ", "_").replace("&", "and")}")
+                                        .weight(1f)
+                                        .testTag("for_you_play_all_button")
                                 )
-                            }
-                        }
-                        if (pinnedShortcuts.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Button(
+                                    onClick = { vm.shuffleAll() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .pressScale()
+                                        .testTag("for_you_shuffle_all_button"),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.PushPin,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        "Pinned Favorites",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                    Icon(Icons.Rounded.Shuffle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Shuffle All", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            QuickShuffleShortcutsRow(vm)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    Triple("Top Rated", Icons.Rounded.Star) { vm.go(Screen.Detail("system", "top_rated")) },
+                                    Triple("Fresh Finds", Icons.Rounded.AutoAwesome) { vm.go(Screen.Detail("system", "fresh_finds")) },
+                                    Triple("Forgotten Favs", Icons.Rounded.Favorite) { vm.go(Screen.Detail("system", "forgotten_favorites")) },
+                                    Triple("Never Played", Icons.Rounded.PlayArrow) { vm.go(Screen.Detail("system", "never_played")) },
+                                    Triple("Genres & Health", Icons.Rounded.Category) { vm.go(Screen.GenresAndMetadata) }
+                                ).forEach { (label, icon, onClick) ->
+                                    AssistChip(
+                                        onClick = onClick,
+                                        label = { Text(label, fontWeight = FontWeight.SemiBold) },
+                                        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        border = AssistChipDefaults.assistChipBorder(
+                                            enabled = true,
+                                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("for_you_mix_${label.lowercase().replace(" ", "_").replace("&", "and")}")
                                     )
                                 }
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    pinnedShortcuts.forEach { shortcut ->
-                                        val icon = when (shortcut.type) {
-                                            "album" -> Icons.Rounded.Album
-                                            "artist" -> Icons.Rounded.Person
-                                            "folder" -> Icons.Rounded.Folder
-                                            else -> Icons.AutoMirrored.Rounded.PlaylistPlay
-                                        }
-                                        AssistChip(
-                                            onClick = { vm.go(Screen.Detail(shortcut.type, shortcut.arg)) },
-                                            label = { Text(shortcut.label, fontWeight = FontWeight.SemiBold, maxLines = 1) },
-                                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                leadingIconContentColor = MaterialTheme.colorScheme.primary
-                                            ),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("for_you_pinned_${shortcut.type}_${shortcut.arg}")
+                            }
+                            if (pinnedShortcuts.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.PushPin,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            "Pinned Favorites",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        pinnedShortcuts.forEach { shortcut ->
+                                            val icon = when (shortcut.type) {
+                                                "album" -> Icons.Rounded.Album
+                                                "artist" -> Icons.Rounded.Person
+                                                "folder" -> Icons.Rounded.Folder
+                                                else -> Icons.AutoMirrored.Rounded.PlaylistPlay
+                                            }
+                                            AssistChip(
+                                                onClick = { vm.go(Screen.Detail(shortcut.type, shortcut.arg)) },
+                                                label = { Text(shortcut.label, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                colors = AssistChipDefaults.assistChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("for_you_pinned_${shortcut.type}_${shortcut.arg}")
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
+                    item(key = "sec_mood_mixes") {
+                        MoodQuickMixRow(
+                            tracks = tracks,
+                            onPlayMood = { kind, queue ->
+                                vm.snackbarMessage.value = "Playing ${kind.title} mix (${queue.size} songs)"
+                                vm.playQueue(queue, 0)
+                            }
+                        )
+                    }
+                    item(key = "sec_listening_modes") {
+                        ListeningModesAndShortcutsSection(vm)
                     }
                 }
                 "widgets" -> item(key = "sec_widgets") {

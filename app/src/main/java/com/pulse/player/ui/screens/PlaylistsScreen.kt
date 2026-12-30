@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Commute
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileOpen
@@ -400,6 +401,23 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             onEdit = { vm.openSmartPlaylistBuilder(sp) }
                         )
                     }
+
+                    OutlinedButton(
+                        onClick = { vm.openCommuteMix() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("open_commute_mix_button"),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Commute,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Build Commute Mix", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
 
@@ -491,12 +509,28 @@ fun PlaylistsScreen(vm: MainViewModel) {
             } else {
                 items(sortedPlaylists, key = { it.id }, contentType = { "custom_playlist" }) { playlist ->
                     val isPinned = playlist.id.toString() in pinnedPlaylists
+                    val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
+                        .collectAsStateWithLifecycle(initialValue = emptyList())
+                    val coverUris = remember(plTracks) { plTracks.map { it.uri } }
+                    val totalDurationMs = remember(plTracks) { plTracks.sumOf { it.durationMs.coerceAtLeast(0L) } }
                     CustomPlaylistRowCard(
                         playlist = playlist,
+                        coverUris = coverUris,
+                        trackCount = plTracks.size,
+                        totalDurationMs = totalDurationMs,
                         isPinned = isPinned,
                         canMerge = playlists.size > 1,
                         onOpen = { vm.go(Screen.Detail("playlist", playlist.id.toString())) },
                         onTogglePin = { vm.togglePinnedPlaylist(playlist) },
+                        onShareCard = {
+                            vm.openMixShareCard(
+                                MixShareCardPayload(
+                                    title = playlist.name,
+                                    subtitle = "Custom Playlist",
+                                    tracks = plTracks
+                                )
+                            )
+                        },
                         onClone = { vm.clonePlaylist(playlist) },
                         onMerge = { mergeSource = playlist },
                         onDelete = { pendingDelete = playlist }

@@ -1,16 +1,19 @@
 package com.pulse.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -20,6 +23,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -27,7 +31,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -185,6 +195,12 @@ fun SleepSheet(vm: MainViewModel) {
                         )
                     }
                 }
+                SleepFadeCurvePreview(
+                    fadeSeconds = sleepFadeSec,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    outlineColor = MaterialTheme.colorScheme.outlineVariant
+                )
             }
 
             Column {
@@ -336,3 +352,97 @@ fun SleepSheet(vm: MainViewModel) {
         }
     }
 }
+
+@Composable
+private fun SleepFadeCurvePreview(
+    fadeSeconds: Int,
+    primaryColor: Color,
+    surfaceColor: Color,
+    outlineColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = surfaceColor.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, outlineColor.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sleep_fade_curve_preview")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (fadeSeconds <= 0) "Instant pause" else "Gentle ${fadeSeconds}s fade-out",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (fadeSeconds <= 0) "Playback stops immediately when timer ends."
+                    else "Volume eases smoothly to silence so you stay relaxed.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth(0.36f)
+                    .height(34.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val topY = 4.dp.toPx()
+                val bottomY = h - 3.dp.toPx()
+                val strokePath = Path()
+                val fillPath = Path()
+                if (fadeSeconds <= 0) {
+                    val dropX = w * 0.78f
+                    strokePath.moveTo(0f, topY)
+                    strokePath.lineTo(dropX, topY)
+                    strokePath.lineTo(dropX, bottomY)
+                    strokePath.lineTo(w, bottomY)
+                    fillPath.addPath(strokePath)
+                    fillPath.lineTo(w, bottomY)
+                    fillPath.lineTo(0f, bottomY)
+                    fillPath.close()
+                } else {
+                    val startFadeX = when {
+                        fadeSeconds >= 20 -> w * 0.14f
+                        fadeSeconds >= 10 -> w * 0.34f
+                        else -> w * 0.56f
+                    }
+                    strokePath.moveTo(0f, topY)
+                    strokePath.lineTo(startFadeX, topY)
+                    strokePath.cubicTo(
+                        startFadeX + (w - startFadeX) * 0.45f, topY,
+                        startFadeX + (w - startFadeX) * 0.55f, bottomY,
+                        w, bottomY
+                    )
+                    fillPath.addPath(strokePath)
+                    fillPath.lineTo(w, bottomY)
+                    fillPath.lineTo(0f, bottomY)
+                    fillPath.close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primaryColor.copy(alpha = 0.28f), Color.Transparent),
+                        startY = topY,
+                        endY = bottomY
+                    )
+                )
+                drawPath(
+                    path = strokePath,
+                    color = primaryColor,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+    }
+}
+

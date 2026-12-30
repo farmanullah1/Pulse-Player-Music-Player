@@ -47,6 +47,9 @@ import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.DeviceDspRule
 import com.pulse.player.data.settings.GlassBorderStyle
 import com.pulse.player.data.settings.HapticStrength
+import com.pulse.player.data.settings.ListeningMode
+import com.pulse.player.data.settings.ListeningModeController
+import com.pulse.player.data.settings.ListeningModeSnapshot
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -68,11 +71,14 @@ import com.pulse.player.data.settings.WidgetOpacityPreset
 import com.pulse.player.library.DiscoveryBundle
 import com.pulse.player.library.FolderTreeState
 import com.pulse.player.library.RecommendedTrack
+import com.pulse.player.library.SmartFlowPlanner
 import com.pulse.player.library.SmartPlaylistEngine
+import com.pulse.player.playback.AmbientSoundEngine
 import com.pulse.player.playback.AudioFx
 import com.pulse.player.playback.AudioFxStatus
 import com.pulse.player.playback.AudioOutputDevice
 import com.pulse.player.playback.ExternalHistoryFormat
+import com.pulse.player.playback.FocusTimerEngine
 import com.pulse.player.playback.HistoryImportPreview
 import com.pulse.player.playback.LoudnessScanState
 import com.pulse.player.playback.Track
@@ -80,6 +86,7 @@ import com.pulse.player.system.LauncherShortcutAction
 import com.pulse.player.ui.screens.AlbumItem
 import com.pulse.player.ui.screens.ArtistItem
 import com.pulse.player.ui.screens.FolderItem
+import com.pulse.player.ui.screens.MixShareCardPayload
 import com.pulse.player.ui.screens.PlayerLayoutMode
 import com.pulse.player.ui.screens.Screen
 import com.pulse.player.ui.theme.immersive.QueueItem
@@ -89,6 +96,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -130,6 +138,131 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val playerLayoutPickerOpen = c.nav.playerLayoutPickerOpen
     fun openPlayerLayoutPicker() = c.nav.openPlayerLayoutPicker()
     fun closePlayerLayoutPicker() = c.nav.closePlayerLayoutPicker()
+    val ambientMixerOpen: StateFlow<Boolean> = c.nav.ambientMixerOpen
+    fun openAmbientMixer() = c.nav.openAmbientMixer()
+    fun closeAmbientMixer() = c.nav.closeAmbientMixer()
+    val bedsideVisualizerOpen: StateFlow<Boolean> = c.nav.bedsideVisualizerOpen
+    fun openBedsideVisualizer() = c.nav.openBedsideVisualizer()
+    fun closeBedsideVisualizer() = c.nav.closeBedsideVisualizer()
+    val quickThemeSheetOpen: StateFlow<Boolean> = c.nav.quickThemeSheetOpen
+    fun openQuickThemeSheet() = c.nav.openQuickThemeSheet()
+    fun closeQuickThemeSheet() = c.nav.closeQuickThemeSheet()
+    val mixSharePayload: StateFlow<MixShareCardPayload?> = c.nav.mixSharePayload
+    fun openMixShareCard(payload: MixShareCardPayload) = c.nav.openMixShareCard(payload)
+    fun closeMixShareCard() = c.nav.closeMixShareCard()
+    val focusTimerOpen: StateFlow<Boolean> = c.nav.focusTimerOpen
+    fun openFocusTimer() = c.nav.openFocusTimer()
+    fun closeFocusTimer() = c.nav.closeFocusTimer()
+    val guessSongOpen: StateFlow<Boolean> = c.nav.guessSongOpen
+    fun openGuessSong() = c.nav.openGuessSong()
+    fun closeGuessSong() = c.nav.closeGuessSong()
+    val commandPaletteOpen: StateFlow<Boolean> = c.nav.commandPaletteOpen
+    fun openCommandPalette() = c.nav.openCommandPalette()
+    fun closeCommandPalette() = c.nav.closeCommandPalette()
+    val clipMakerTrack: StateFlow<Track?> = c.nav.clipMakerTrack
+    fun openClipMaker(track: Track) = c.nav.openClipMaker(track)
+    fun closeClipMaker() = c.nav.closeClipMaker()
+    val journalOpen: StateFlow<Boolean> = c.nav.journalOpen
+    fun openJournal() = c.nav.openJournal()
+    fun closeJournal() = c.nav.closeJournal()
+    val commuteMixOpen: StateFlow<Boolean> = c.nav.commuteMixOpen
+    fun openCommuteMix() = c.nav.openCommuteMix()
+    fun closeCommuteMix() = c.nav.closeCommuteMix()
+    val routinesOpen: StateFlow<Boolean> = c.nav.routinesOpen
+    fun openRoutines() = c.nav.openRoutines()
+    fun closeRoutines() = c.nav.closeRoutines()
+
+    fun applySmartFlowQueue() {
+        val current = player.queue.value
+        val curIdx = player.state.value.index
+        if (curIdx !in current.indices || current.size - curIdx <= 2) {
+            snackbarMessage.value = "Need at least 2 upcoming songs for Smart Flow"
+            return
+        }
+        val anchor = current[curIdx]
+        val oldUpcoming = current.subList(curIdx + 1, current.size).toList()
+        val result = SmartFlowPlanner.reorderUpcoming(anchor, oldUpcoming)
+        if (!result.changed) {
+            snackbarMessage.value = "Upcoming queue is already smoothly ordered"
+            return
+        }
+        player.replaceUpcoming(result.reorderedUpcoming)
+        val detail = if (result.artistRepeatsAvoided > 0) {
+            "Smart Flow smoothed ${result.reorderedUpcoming.size} tracks (${result.artistRepeatsAvoided} artist repeat(s) spaced)"
+        } else {
+            "Smart Flow smoothed ${result.reorderedUpcoming.size} upcoming tracks"
+        }
+        _snackbarActions.tryEmit(
+            SnackbarActionEvent(
+                message = detail,
+                actionLabel = "Undo",
+                onAction = {
+                    player.replaceUpcoming(oldUpcoming)
+                    snackbarMessage.value = "Restored previous queue order"
+                }
+            )
+        )
+    }
+
+    fun toggleListeningMode(mode: ListeningMode) {
+        val currentAmbient = AmbientSoundEngine.state.value
+        val snapshot = ListeningModeSnapshot(
+            ambientMaster = currentAmbient.masterEnabled,
+            ambientRain = currentAmbient.rain,
+            ambientVinyl = currentAmbient.vinyl,
+            ambientBrown = currentAmbient.brownNoise,
+            ambientOcean = currentAmbient.ocean,
+            crossfadeSeconds = crossfadeSeconds.value,
+            skinId = skinId.value
+        )
+        val (nextState, restoreSnapshot) = ListeningModeController.toggle(mode, snapshot)
+        if (restoreSnapshot != null) {
+            restoreListeningSnapshot(restoreSnapshot)
+            snackbarMessage.value = "${mode.label} mode off"
+        } else {
+            val activeMode = nextState.activeMode ?: return
+            val hasAmbient = activeMode.ambientRain > 0f ||
+                activeMode.ambientVinyl > 0f ||
+                activeMode.ambientBrown > 0f ||
+                activeMode.ambientOcean > 0f
+            AmbientSoundEngine.applyMix(
+                masterEnabled = hasAmbient,
+                rain = activeMode.ambientRain,
+                vinyl = activeMode.ambientVinyl,
+                brownNoise = activeMode.ambientBrown,
+                ocean = activeMode.ambientOcean
+            )
+            setCrossfadeSeconds(activeMode.recommendedCrossfadeSec)
+            activeMode.recommendedSleepMin?.let { player.startSleep(it) }
+            _snackbarActions.tryEmit(
+                SnackbarActionEvent(
+                    message = "${activeMode.label} mode on",
+                    actionLabel = "Revert",
+                    onAction = { revertListeningMode() }
+                )
+            )
+        }
+    }
+
+    fun revertListeningMode() {
+        val restore = ListeningModeController.revert() ?: return
+        restoreListeningSnapshot(restore)
+        snackbarMessage.value = "Restored previous listening setup"
+    }
+
+    private fun restoreListeningSnapshot(snapshot: ListeningModeSnapshot) {
+        AmbientSoundEngine.applyMix(
+            masterEnabled = snapshot.ambientMaster,
+            rain = snapshot.ambientRain,
+            vinyl = snapshot.ambientVinyl,
+            brownNoise = snapshot.ambientBrown,
+            ocean = snapshot.ambientOcean
+        )
+        setCrossfadeSeconds(snapshot.crossfadeSeconds)
+        if (snapshot.skinId.isNotBlank() && snapshot.skinId != skinId.value) {
+            setSkin(snapshot.skinId)
+        }
+    }
     val selected = c.nav.selected
     val selectMode = c.nav.selectMode
     fun toggleSelectMode() = c.nav.toggleSelectMode()
@@ -535,6 +668,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playlistName(id: Long): Flow<String> = c.playlist.playlistName(id)
     fun playlistTracks(id: Long): Flow<List<Track>> = c.playlist.playlistTracks(id)
     fun createPlaylist(name: String) = c.playlist.createPlaylist(name)
+    fun createPlaylistWithTracks(name: String, trackIds: List<String>) = c.playlist.createPlaylistWithTracks(name, trackIds)
     fun renamePlaylist(id: Long, name: String) = c.playlist.renamePlaylist(id, name)
     fun deletePlaylist(id: Long) = c.playlist.deletePlaylist(id)
     fun clonePlaylist(source: PlaylistEntity) = c.playlist.clonePlaylist(source)
@@ -610,6 +744,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shuffleUpcomingQueue() = c.queue.shuffleUpcomingQueue()
     fun shuffleSurpriseMix() = c.queue.shuffleSurpriseMix()
     fun playAlbum(albumName: String, shuffle: Boolean = false) = c.queue.playAlbum(albumName, shuffle)
+    fun playPlaylistById(playlistId: Long, fallbackTogglePlay: Boolean = false) {
+        viewModelScope.launch {
+            val plTracks = playlistTracks(playlistId).first()
+            if (plTracks.isNotEmpty()) {
+                playQueue(plTracks, 0)
+            } else if (fallbackTogglePlay && !player.state.value.isPlaying) {
+                player.togglePlay()
+            }
+        }
+    }
     fun queueAlbumNext(albumName: String) = c.queue.queueAlbumNext(albumName)
     fun playArtist(artistName: String, shuffle: Boolean = false) = c.queue.playArtist(artistName, shuffle)
     fun queueArtistNext(artistName: String) = c.queue.queueArtistNext(artistName)
@@ -741,10 +885,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         c.settingsState.bindPlaybackAndArtwork()
+        FocusTimerEngine.bindPlaybackHooks(
+            pauseMusic = { if (player.state.value.isPlaying) player.togglePlay() },
+            resumeMusic = { if (!player.state.value.isPlaying && player.queue.value.isNotEmpty()) player.togglePlay() }
+        )
         viewModelScope.launch {
+            com.pulse.player.data.settings.DeviceAudioProfileStore.ensureLoaded(app)
+            com.pulse.player.playback.RoutineRampEngine.ensureLoaded(app)
             c.playlist.autoSeedSamplesIfEmpty()
             kotlinx.coroutines.delay(200L)
             refreshStats()
             refreshLastBackup()
+        }
+        viewModelScope.launch {
+            com.pulse.player.playback.AudioDeviceMonitor.deviceConnectedEvents.collect { device ->
+                val profile = com.pulse.player.data.settings.DeviceAudioProfileStore.profiles.value[device.key]
+                if (profile != null && profile.autoApply) {
+                    setEqChannelBalance(profile.channelBalance)
+                    setEqMonoMode(profile.monoMode)
+                    setEqLimiterEnabled(profile.limiterEnabled)
+                    com.pulse.player.playback.AudioFx.setBass(profile.bassStrength)
+                    com.pulse.player.playback.AudioFx.setVirtualizer(profile.virtualizerStrength)
+                    com.pulse.player.playback.AudioFx.setReverb(profile.reverbIndex)
+                    snackbarMessage.value = "Applied audio profile for ${device.name}"
+                }
+            }
         }
     } }

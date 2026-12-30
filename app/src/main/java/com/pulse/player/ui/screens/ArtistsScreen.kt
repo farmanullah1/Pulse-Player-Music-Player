@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.library.AlbumJourneyCalc
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
@@ -76,11 +79,17 @@ fun ArtistsScreen(vm: MainViewModel) {
     val allTracks by vm.tracks.collectAsStateWithLifecycle()
     val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
     val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
+    val neverPlayed by vm.neverPlayed.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
     var filterQuery by rememberSaveable { mutableStateOf("") }
 
     val statsMap = remember(allTracks, trackRatings) {
         computeArtistStatsMap(allTracks, trackRatings)
+    }
+    val artistCompletionMap = remember(allTracks, neverPlayed) {
+        val unplayedIds = neverPlayed.mapTo(HashSet()) { it.id }
+        allTracks.groupBy { it.artist.trim().ifBlank { "Unknown Artist" }.lowercase() }
+            .mapValues { (_, list) -> AlbumJourneyCalc.completionFraction(list.map { it.id }, unplayedIds) }
     }
 
     val displayedArtists = remember(artists, filterQuery, pinnedArtists) {
@@ -259,6 +268,20 @@ fun ArtistsScreen(vm: MainViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                                val completion = artistCompletionMap[artistKey] ?: 0f
+                                Spacer(Modifier.height(5.dp))
+                                LinearProgressIndicator(
+                                    progress = { completion },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .testTag("artist_progress_${artist.name}"),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
                                 )
                             }
                             IconButton(

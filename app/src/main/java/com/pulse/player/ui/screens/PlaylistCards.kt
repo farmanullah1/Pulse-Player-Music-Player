@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,8 +62,11 @@ import com.pulse.player.R
 import com.pulse.player.data.db.PlaylistEntity
 import com.pulse.player.data.db.SmartPlaylistEntity
 import com.pulse.player.ui.components.AsyncDrawableBanner
+import com.pulse.player.ui.components.PlaylistCollageArtwork
 import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.LocalDarkTheme
+import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.formatTotalDurationCompact
 
 @Composable
 fun SystemPlaylistCard(
@@ -271,10 +275,14 @@ internal fun SmartRulePlaylistCard(
 @Composable
 internal fun CustomPlaylistRowCard(
     playlist: PlaylistEntity,
+    coverUris: List<String> = emptyList(),
+    trackCount: Int = 0,
+    totalDurationMs: Long = 0L,
     isPinned: Boolean = false,
     canMerge: Boolean = false,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit = {},
+    onShareCard: (() -> Unit)? = null,
     onClone: () -> Unit = {},
     onMerge: () -> Unit = {},
     onDelete: () -> Unit
@@ -308,20 +316,12 @@ internal fun CustomPlaylistRowCard(
                 .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+            PlaylistCollageArtwork(
+                coverUris = coverUris,
+                size = 48.dp,
+                radius = 13.dp,
+                px = 160
+            )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
@@ -361,10 +361,20 @@ internal fun CustomPlaylistRowCard(
                         }
                     }
                 }
+                val metaSummary = buildString {
+                    append(trackCount)
+                    append(if (trackCount == 1) " song" else " songs")
+                    if (totalDurationMs > 0L) {
+                        append(" · ")
+                        append(formatTotalDurationCompact(totalDurationMs))
+                    }
+                }
                 Text(
-                    "Tap to open & reorder",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = metaSummary,
+                    style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(
@@ -404,6 +414,16 @@ internal fun CustomPlaylistRowCard(
                             onTogglePin()
                         }
                     )
+                    if (onShareCard != null) {
+                        DropdownMenuItem(
+                            text = { Text("Share Mix Card") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                            onClick = {
+                                menuOpen = false
+                                onShareCard()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Clone playlist") },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },

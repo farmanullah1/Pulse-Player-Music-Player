@@ -84,6 +84,8 @@ fun QueueSheet(vm: MainViewModel) {
     val resumeTrack by vm.resume.collectAsStateWithLifecycle()
     val fallbackSeed by vm.fallbackSeedTrack.collectAsStateWithLifecycle()
     val smartShuffleEnabled by vm.smartShuffleEnabled.collectAsStateWithLifecycle()
+    val crossfadeSeconds by vm.crossfadeSeconds.collectAsStateWithLifecycle()
+    val crossfadeEqualPower by vm.crossfadeEqualPower.collectAsStateWithLifecycle()
     val positionMs by vm.player.position.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -441,6 +443,22 @@ fun QueueSheet(vm: MainViewModel) {
                         )
                     }
                 }
+            }
+
+            val curQueueTrack = queue.getOrNull(ps.index)
+            val nextQueueTrack = queue.getOrNull(ps.index + 1)
+            if (curQueueTrack != null && nextQueueTrack != null && !showSavedQueues) {
+                QueueTransitionLabCard(
+                    currentTrack = curQueueTrack,
+                    nextTrack = nextQueueTrack,
+                    crossfadeSeconds = crossfadeSeconds,
+                    equalPower = crossfadeEqualPower,
+                    canSmartFlow = queue.size - ps.index > 2,
+                    onApplySmartFlow = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        vm.applySmartFlowQueue()
+                    }
+                )
             }
 
             if (showSavedQueues && savedQueues.isNotEmpty()) {

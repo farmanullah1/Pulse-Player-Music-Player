@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -38,6 +39,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.library.AlbumJourneyCalc
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
@@ -80,12 +83,21 @@ fun AlbumsScreen(vm: MainViewModel) {
     val allTracks by vm.tracks.collectAsStateWithLifecycle()
     val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
     val pinnedAlbums by vm.pinnedAlbums.collectAsStateWithLifecycle()
+    val neverPlayed by vm.neverPlayed.collectAsStateWithLifecycle()
+    val currentAlbumName by remember(vm) {
+        vm.player.state
+    }.collectAsStateWithLifecycle()
     val preferredCols = LocalAlbumGridColumns.current
     val bottomPad = LocalBottomOverlayPadding.current
     var filterQuery by rememberSaveable { mutableStateOf("") }
 
     val statsMap = remember(allTracks, trackRatings) {
         computeAlbumStatsMap(allTracks, trackRatings)
+    }
+    val albumCompletionMap = remember(allTracks, neverPlayed) {
+        val unplayedIds = neverPlayed.mapTo(HashSet()) { it.id }
+        allTracks.groupBy { it.album.trim().ifBlank { "Unknown Album" }.lowercase() }
+            .mapValues { (_, list) -> AlbumJourneyCalc.completionFraction(list.map { it.id }, unplayedIds) }
     }
 
     val displayedAlbums = remember(albums, filterQuery, pinnedAlbums) {
@@ -122,6 +134,32 @@ fun AlbumsScreen(vm: MainViewModel) {
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                IconButton(
+                    onClick = {
+                        val pool = displayedAlbums.ifEmpty { albums }
+                        if (pool.isNotEmpty()) {
+                            val activeKey = currentAlbumName.album.trim().lowercase()
+                            val candidates = if (pool.size > 1 && activeKey.isNotEmpty()) {
+                                pool.filter { it.name.trim().lowercase() != activeKey }.ifEmpty { pool }
+                            } else {
+                                pool
+                            }
+                            vm.go(Screen.Detail("album", candidates.random().name))
+                        }
+                    },
+                    enabled = displayedAlbums.isNotEmpty() || albums.isNotEmpty(),
+                    modifier = Modifier.testTag("random_album_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Casino,
+                        contentDescription = "Jump to a random album",
+                        tint = if (displayedAlbums.isNotEmpty() || albums.isNotEmpty()) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        }
+                    )
+                }
             }
             OutlinedTextField(
                 value = filterQuery,
@@ -317,6 +355,20 @@ fun AlbumsScreen(vm: MainViewModel) {
                                         overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.labelSmall.merge(TabularMono),
                                         color = MaterialTheme.colorScheme.primary
+                                    )
+                                    val completion = albumCompletionMap[albumKey] ?: 0f
+                                    Spacer(Modifier.height(5.dp))
+                                    LinearProgressIndicator(
+                                        progress = { completion },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(CircleShape)
+                                            .testTag("album_progress_${album.name}"),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        gapSize = 0.dp,
+                                        drawStopIndicator = {}
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

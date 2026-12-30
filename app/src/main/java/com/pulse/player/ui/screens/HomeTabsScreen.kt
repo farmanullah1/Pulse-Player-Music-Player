@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -167,6 +169,30 @@ fun HomeTabsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search library",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { vm.openCommandPalette() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_command_palette_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = "Open quick command palette",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { vm.openQuickThemeSheet() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_quick_theme_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Quick theme and glass switcher",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

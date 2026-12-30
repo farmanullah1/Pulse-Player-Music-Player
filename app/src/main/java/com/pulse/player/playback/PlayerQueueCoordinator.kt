@@ -522,6 +522,25 @@ internal class PlayerQueueCoordinator(
         return tail.size
     }
 
+    fun replaceUpcoming(orderedUpcoming: List<Track>): Boolean {
+        val current = _queue.value
+        val curIdx = stateFlow.value.index.coerceIn(0, (current.lastIndex).coerceAtLeast(0))
+        if (current.size - curIdx <= 1) return false
+        val head = current.subList(0, curIdx + 1)
+        val reordered = head + orderedUpcoming
+        val curId = queueModel.currentId ?: reordered.getOrNull(curIdx)?.id
+        queueModel = QueueModel(reordered.map { it.id }, curId)
+        _queue.value = reordered
+        controllerProvider()?.let { c ->
+            val tailItems = orderedUpcoming.map { it.toItem() }
+            if (curIdx + 1 < c.mediaItemCount) {
+                c.replaceMediaItems(curIdx + 1, c.mediaItemCount, tailItems)
+            }
+        }
+        scheduleSnapshotSave()
+        return true
+    }
+
     fun clearQueue() {
         queueModel = QueueModel(emptyList(), null)
         itemCache.clear()

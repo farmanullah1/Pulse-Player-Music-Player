@@ -247,6 +247,27 @@ class PlaylistAndScanCoordinator(
         if (name.isNotBlank()) db.playlists().create(PlaylistEntity(name = name.trim(), createdAtMs = System.currentTimeMillis()))
     }
 
+    fun createPlaylistWithTracks(name: String, trackIds: List<String>) = scope.launch(Dispatchers.IO) {
+        val clean = name.trim()
+        if (clean.isBlank() || trackIds.isEmpty()) return@launch
+        val now = System.currentTimeMillis()
+        val id = db.playlists().create(PlaylistEntity(name = clean, createdAtMs = now))
+        val rows = trackIds.distinct().mapIndexed { idx, tid ->
+            PlaylistTrackEntity(
+                playlistId = id,
+                trackId = tid,
+                position = idx,
+                addedAtMs = now
+            )
+        }
+        if (rows.isNotEmpty()) {
+            db.playlists().insertPlaylistTracks(rows)
+        }
+        withContext(Dispatchers.Main) {
+            onSnackbar("Saved '$clean' (${rows.size} songs)")
+        }
+    }
+
     fun renamePlaylist(id: Long, name: String) = scope.launch(Dispatchers.IO) {
         val clean = name.trim()
         if (clean.isNotBlank()) {

@@ -23,8 +23,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,10 +62,16 @@ import com.pulse.player.data.ErrorDispatcher
 import com.pulse.player.data.db.ArtistStat
 import com.pulse.player.data.db.TrackEntity
 import com.pulse.player.data.settings.ShareCardTheme
+import com.pulse.player.library.ListeningCalendarCalc
+import com.pulse.player.library.ListeningCalendarModel
 import com.pulse.player.library.RecapAggregator
 import com.pulse.player.library.RecapAnalytics
 import com.pulse.player.library.RecapRangeMode
+import com.pulse.player.library.TrophyEvaluator
+import com.pulse.player.library.WrappedStoryBuilder
 import com.pulse.player.library.StreakStats
+import com.pulse.player.playback.FocusTimerEngine
+import com.pulse.player.playback.QuizSessionController
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.util.rememberPulseHaptics
@@ -115,9 +123,13 @@ fun RecapScreen(vm: MainViewModel) {
     var customPickerOpen by remember { mutableStateOf(false) }
 
     var recap by remember { mutableStateOf<RecapData?>(null) }
+    var calendarModel by remember { mutableStateOf<ListeningCalendarModel?>(null) }
     var streakStats by remember { mutableStateOf(StreakStats(currentDays = vmStreak)) }
     var loading by remember { mutableStateOf(true) }
     var sharingCard by remember { mutableStateOf(false) }
+    var storyOpen by remember { mutableStateOf(false) }
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val tracksById = remember(allTracks) { allTracks.associateBy { it.id } }
 
     val periodBounds = remember(rangeMode, anchorDate, customStart, customEnd) {
         val zone = ZoneId.systemDefault()
@@ -223,10 +235,22 @@ fun RecapScreen(vm: MainViewModel) {
                 } else {
                     null
                 }
-                computedStreaks to computedRecap
+                val nowDate = LocalDate.now(zone)
+                val calStartDate = nowDate.minusDays((ListeningCalendarCalc.DEFAULT_DAYS - 1).toLong())
+                val calFromMs = calStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
+                val calToMs = nowDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+                val calEvents = db.stats().eventsBetween(calFromMs, calToMs)
+                val computedCalendar = ListeningCalendarCalc.build(
+                    events = calEvents,
+                    today = nowDate,
+                    zoneId = zone,
+                    windowDays = ListeningCalendarCalc.DEFAULT_DAYS
+                )
+                Triple(computedStreaks, computedRecap, computedCalendar)
             }
             streakStats = loaded.first
             recap = loaded.second
+            calendarModel = loaded.third
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -266,6 +290,26 @@ fun RecapScreen(vm: MainViewModel) {
             title = screenTitle,
             onBack = vm::back,
             actions = {
+                IconButton(
+                    onClick = { storyOpen = true },
+                    modifier = Modifier.size(48.dp).testTag("recap_play_story_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Play wrapped story replay",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
+                    onClick = { vm.openJournal() },
+                    modifier = Modifier.size(48.dp).testTag("recap_journal_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MenuBook,
+                        contentDescription = "Open Song Moments Journal",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(
                     onClick = { vm.go(Screen.ListeningHistory) },
                     modifier = Modifier.size(48.dp).testTag("recap_manage_history_button")
@@ -366,6 +410,15 @@ fun RecapScreen(vm: MainViewModel) {
                             Text("Manage & Import History")
                         }
                     }
+                    calendarModel?.takeIf { it.totalActiveDays > 0 }?.let { cal ->
+                        Spacer(Modifier.size(8.dp))
+                        ListeningCalendarCard(
+                            calendar = cal,
+                            tracksById = tracksById,
+                            onPlayTrack = { track -> vm.playQueue(listOf(track), 0) },
+                            modifier = Modifier.widthIn(max = 880.dp)
+                        )
+                    }
                 }
             }
         } else {
@@ -422,6 +475,35 @@ fun RecapScreen(vm: MainViewModel) {
                                 }
                             }
                         }
+                    }
+                }
+
+                item(key = "recap_trophy_case") {
+                    val focusSt by FocusTimerEngine.state.collectAsStateWithLifecycle()
+                    val quizSt by QuizSessionController.state.collectAsStateWithLifecycle()
+                    val favCount by vm.favoriteCount.collectAsStateWithLifecycle()
+                    val trophies = remember(r, streakStats, focusSt.completedFocusSessions, quizSt.bestStreak, favCount) {
+                        TrophyEvaluator.evaluate(
+                            totalPlays = r.analytics.totalPlays,
+                            bestStreakDays = streakStats.bestDays.coerceAtLeast(streakStats.currentDays),
+                            distinctTracks = r.analytics.distinctTracks,
+                            nightMinutes = (r.analytics.circadian.nightMs / 60_000L).toInt(),
+                            morningMinutes = (r.analytics.circadian.morningMs / 60_000L).toInt(),
+                            completedFocusSessions = focusSt.completedFocusSessions,
+                            quizBestStreak = quizSt.bestStreak,
+                            favoritesCount = favCount
+                        )
+                    }
+                    TrophyCaseCard(trophies = trophies)
+                }
+
+                calendarModel?.let { cal ->
+                    item(key = "recap_listening_calendar") {
+                        ListeningCalendarCard(
+                            calendar = cal,
+                            tracksById = tracksById,
+                            onPlayTrack = { track -> vm.playQueue(listOf(track), 0) }
+                        )
                     }
                 }
 
@@ -552,6 +634,44 @@ fun RecapScreen(vm: MainViewModel) {
                 customPickerOpen = false
             },
             onDismiss = { customPickerOpen = false }
+        )
+    }
+
+    if (storyOpen) {
+        val currentRecap = recap
+        val slides = remember(currentRecap, streakStats, periodTitle) {
+            if (currentRecap == null) {
+                WrappedStoryBuilder.build(
+                    periodTitle = periodTitle,
+                    totalMs = 0L,
+                    topTracks = emptyList(),
+                    topArtists = emptyList(),
+                    badges = emptyList(),
+                    analytics = RecapAnalytics(
+                        dailyPoints = emptyList(),
+                        peakDayOfMonth = null,
+                        peakDayMs = 0L,
+                        activeDaysCount = 0,
+                        circadian = com.pulse.player.library.CircadianBreakdown(0, 0, 0, 0),
+                        topGenres = emptyList()
+                    ),
+                    streaks = streakStats
+                )
+            } else {
+                WrappedStoryBuilder.build(
+                    periodTitle = periodTitle,
+                    totalMs = currentRecap.totalMs,
+                    topTracks = currentRecap.topTracks,
+                    topArtists = currentRecap.topArtists,
+                    badges = currentRecap.badges,
+                    analytics = currentRecap.analytics,
+                    streaks = streakStats
+                )
+            }
+        }
+        WrappedStoryOverlay(
+            slides = slides,
+            onDismiss = { storyOpen = false }
         )
     }
 }
