@@ -58,10 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.ArtistsLayoutStyle
 import com.pulse.player.library.AlbumJourneyCalc
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
+import com.pulse.player.ui.theme.LocalScreenLayoutConfig
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.computeArtistStatsMap
@@ -81,6 +83,7 @@ fun ArtistsScreen(vm: MainViewModel) {
     val pinnedArtists by vm.pinnedArtists.collectAsStateWithLifecycle()
     val neverPlayed by vm.neverPlayed.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
+    val screenLayout = LocalScreenLayoutConfig.current
     var filterQuery by rememberSaveable { mutableStateOf("") }
 
     val statsMap = remember(allTracks, trackRatings) {
@@ -175,6 +178,79 @@ fun ArtistsScreen(vm: MainViewModel) {
                         )
                     }
                 }
+            } else if (screenLayout.artistsLayoutStyle != ArtistsLayoutStyle.LIST) {
+                val cols = screenLayout.artistsGridColumns.coerceIn(2, 4)
+                val rows = displayedArtists.chunked(cols)
+                val circleStyle = screenLayout.artistsLayoutStyle == ArtistsLayoutStyle.CIRCLE_GRID
+                items(rows.size, key = { idx -> "artist_row_$idx" }, contentType = { "artist_grid_row" }) { rowIdx ->
+                    val rowItems = rows[rowIdx]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowItems.forEach { artist ->
+                            val initial = artist.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
+                            val gridSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = artist.name.trim().lowercase() in pinnedArtists)
+                            val gridShape = MaterialTheme.shapes.large
+                            val avatarSize = if (cols >= 4) 48.dp else 64.dp
+                            val avatarShape = if (circleStyle) CircleShape else RoundedCornerShape(
+                                com.pulse.player.ui.components.resolveArtworkRadiusDp(14.dp, avatarSize)
+                            )
+                            Surface(
+                                shape = gridShape,
+                                color = gridSpec.containerColor,
+                                border = gridSpec.border,
+                                tonalElevation = gridSpec.elevation,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .pressScale()
+                                    .clip(gridShape)
+                                    .clickable { vm.go(Screen.Detail("artist", artist.name)) }
+                                    .testTag("artist_grid_card_${artist.name}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(avatarSize)
+                                            .clip(avatarShape)
+                                            .background(Brush.linearGradient(listOf(Pulse.Violet, Pulse.Magenta))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = initial.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    Text(
+                                        text = artist.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "${artist.trackCount} songs",
+                                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        repeat(cols - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             } else {
                 items(displayedArtists, key = { it.name.lowercase() }, contentType = { "artist" }) { artist ->
                     var menuOpen by remember(artist.name) { mutableStateOf(false) }
@@ -195,19 +271,18 @@ fun ArtistsScreen(vm: MainViewModel) {
                         }
                     }
 
+                    val artistSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = isPinned)
+                    val artistShape = MaterialTheme.shapes.large
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            width = if (isPinned) 1.5.dp else 1.dp,
-                            color = if (isPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
+                        shape = artistShape,
+                        color = artistSpec.containerColor,
+                        border = artistSpec.border,
+                        tonalElevation = artistSpec.elevation,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .pressScale()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(artistShape)
                             .clickable { vm.go(Screen.Detail("artist", artist.name)) }
                     ) {
                         Row(

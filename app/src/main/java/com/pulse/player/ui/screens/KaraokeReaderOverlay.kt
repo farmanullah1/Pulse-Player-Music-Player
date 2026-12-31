@@ -93,8 +93,9 @@ fun KaraokeReaderOverlay(
     val ps by vm.player.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
+    val prefBeatGlow = com.pulse.player.ui.theme.LocalTypographyComfort.current.lyricsBeatGlow
     var fontScale by remember { mutableFloatStateOf(1.0f) }
-    var beatGlowEnabled by remember { mutableStateOf(true) }
+    var beatGlowEnabled by remember(prefBeatGlow) { mutableStateOf(prefBeatGlow) }
 
     // Subscribe to live audio spectrum only while Karaoke Reader is open
     val bands by SpectrumBus.bands.collectAsStateWithLifecycle()

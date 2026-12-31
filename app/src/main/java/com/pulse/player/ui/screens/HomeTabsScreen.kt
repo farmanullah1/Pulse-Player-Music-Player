@@ -21,9 +21,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.ChromeConfig
+import com.pulse.player.data.settings.TopBarStyle
+import com.pulse.player.ui.theme.LocalChromeConfig
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -58,6 +63,7 @@ fun HomeTabsScreen(
     val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle(initialValue = false)
     val reducedMotion = LocalReducedMotion.current
+    val chromeConfig = LocalChromeConfig.current
     val tabs = if (activeTabs.isNotEmpty()) activeTabs else defaultHomeTabs
     val pager = rememberPagerState(
         initialPage = tabs.indexOfFirst { it.equals(activeHomeTab, ignoreCase = true) }.coerceAtLeast(0)
@@ -85,12 +91,17 @@ fun HomeTabsScreen(
             tonalElevation = 1.dp
         ) {
             Column {
+                val topBarMinHeight = when (chromeConfig.topBarStyle) {
+                    TopBarStyle.STANDARD -> 60.dp
+                    TopBarStyle.COMPACT -> 52.dp
+                    TopBarStyle.MINIMAL -> 48.dp
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .heightIn(min = 60.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .heightIn(min = topBarMinHeight)
+                        .padding(horizontal = 8.dp, vertical = if (chromeConfig.topBarStyle == TopBarStyle.STANDARD) 4.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (showMenu) {
@@ -135,78 +146,65 @@ fun HomeTabsScreen(
                         )
                     }
 
-                    IconButton(
-                        onClick = {
-                            if (!scanning) {
-                                vm.scan()
-                                vm.snackbarMessage.value = "Scanning library…"
+                    val visibleShortcuts = (chromeConfig.headerShortcutOrder.filter { it in ChromeConfig.ALL_HEADER_SHORTCUTS } +
+                        ChromeConfig.ALL_HEADER_SHORTCUTS.filterNot { it in chromeConfig.headerShortcutOrder })
+                        .filterNot { it in chromeConfig.hiddenHeaderShortcuts }
+                        .let { list -> if (chromeConfig.topBarStyle == TopBarStyle.MINIMAL) list.take(2) else list }
+
+                    visibleShortcuts.forEach { shortcutId ->
+                        when (shortcutId) {
+                            "rescan" -> IconButton(
+                                onClick = {
+                                    if (!scanning) {
+                                        vm.scan()
+                                        vm.snackbarMessage.value = "Scanning library…"
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp).testTag("home_rescan_button")
+                            ) {
+                                if (scanning) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Rescan library", tint = MaterialTheme.colorScheme.onSurface)
+                                }
                             }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_rescan_button")
-                    ) {
-                        if (scanning) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Rescan library",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                            "search" -> IconButton(
+                                onClick = { vm.go(Screen.Search) },
+                                modifier = Modifier.size(48.dp).testTag("home_search_button")
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = "Search library", tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            "command_palette" -> IconButton(
+                                onClick = { vm.openCommandPalette() },
+                                modifier = Modifier.size(48.dp).testTag("home_command_palette_button")
+                            ) {
+                                Icon(Icons.Rounded.Bolt, contentDescription = "Open quick command palette", tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            "quick_theme" -> IconButton(
+                                onClick = { vm.openQuickThemeSheet() },
+                                modifier = Modifier.size(48.dp).testTag("home_quick_theme_button")
+                            ) {
+                                Icon(Icons.Rounded.Palette, contentDescription = "Quick theme and glass switcher", tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            "equalizer" -> IconButton(
+                                onClick = { vm.go(Screen.Equalizer) },
+                                modifier = Modifier.size(48.dp).testTag("home_equalizer_button")
+                            ) {
+                                Icon(Icons.Rounded.Equalizer, contentDescription = "Open equalizer", tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            "routines" -> IconButton(
+                                onClick = { vm.openRoutines() },
+                                modifier = Modifier.size(48.dp).testTag("home_routines_button")
+                            ) {
+                                Icon(Icons.Rounded.Schedule, contentDescription = "Open listening routines", tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            "settings" -> IconButton(
+                                onClick = { vm.go(Screen.Settings) },
+                                modifier = Modifier.size(48.dp).testTag("home_settings_button")
+                            ) {
+                                Icon(Icons.Rounded.Settings, contentDescription = "Open settings", tint = MaterialTheme.colorScheme.onSurface)
+                            }
                         }
-                    }
-                    IconButton(
-                        onClick = { vm.go(Screen.Search) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_search_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search library",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { vm.openCommandPalette() },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_command_palette_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = "Open quick command palette",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { vm.openQuickThemeSheet() },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_quick_theme_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Quick theme and glass switcher",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { vm.go(Screen.Settings) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Open settings",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -215,6 +213,7 @@ fun HomeTabsScreen(
 
         HorizontalPager(
             state = pager,
+            userScrollEnabled = chromeConfig.swipeTabsEnabled,
             modifier = Modifier.weight(1f),
             beyondViewportPageCount = 1,
             key = { index -> tabs.getOrElse(index) { "$index" } }

@@ -245,10 +245,12 @@ internal fun UpperPlayerSection(
                         availableHeight >= 135.dp -> 88.dp
                         else -> 68.dp
                     }
-                    val stageRadius = when (coverShape) {
-                        "CIRCLE", "VINYL_DISC" -> artSize / 2
-                        "SQUARE" -> 4.dp
-                        "POSTER" -> 6.dp
+                    val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+                    val isVinyl = npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.VINYL || coverShape == "VINYL_DISC"
+                    val stageRadius = when {
+                        npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.CIRCLE || isVinyl || coverShape == "CIRCLE" -> artSize / 2
+                        npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.SQUARE || coverShape == "SQUARE" -> 4.dp
+                        coverShape == "POSTER" -> 6.dp
                         else -> cornerRadiusDp.coerceIn(8, 24).dp
                     }
 
@@ -277,8 +279,12 @@ internal fun UpperPlayerSection(
                                     )
                                     .clip(RoundedCornerShape(stageRadius))
                                     .border(
-                                        width = if (artworkGlow) 1.5.dp else 1.dp,
-                                        color = if (artworkGlow) ActiveAmber.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.16f),
+                                        width = if (isVinyl) 6.dp else if (artworkGlow) 1.5.dp else 1.dp,
+                                        color = when {
+                                            isVinyl -> Color.Black.copy(alpha = 0.82f)
+                                            artworkGlow -> ActiveAmber.copy(alpha = 0.48f)
+                                            else -> Color.White.copy(alpha = 0.16f)
+                                        },
                                         shape = RoundedCornerShape(stageRadius)
                                     )
                                     .pointerInput(uiState.isFavorite, onArtworkTap, onArtworkLongPress) {
@@ -301,7 +307,8 @@ internal fun UpperPlayerSection(
                                             }
                                         )
                                     }
-                                    .testTag("artwork_card")
+                                    .testTag("artwork_card"),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Artwork(
                                     uri = uiState.artworkUri,
@@ -309,6 +316,20 @@ internal fun UpperPlayerSection(
                                     radius = stageRadius,
                                     px = 320
                                 )
+                                if (isVinyl) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(artSize * 0.72f)
+                                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0E0F14))
+                                            .border(1.5.dp, ActiveAmber.copy(alpha = 0.8f), CircleShape)
+                                    )
+                                }
                             }
                         }
 

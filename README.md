@@ -9,9 +9,10 @@
 Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Media3 (ExoPlayer)**, **Room**, and **Jetpack Glance**.
 
 <p>
-  <img src="https://img.shields.io/badge/platform-Android%207.0%2B%20(API%2024%E2%80%9336)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
-  <img src="https://img.shields.io/badge/Kotlin-2.1%2B-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%E2%80%9335)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Kotlin-2.1.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin">
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/Customization-8%20Studios-FF6DAA?style=flat-square" alt="8 Customization Studios">
   <img src="https://img.shields.io/badge/Player%20Layouts-18-FF9F1C?style=flat-square" alt="18 Player Layouts">
   <img src="https://img.shields.io/badge/Skins-25-C084FC?style=flat-square" alt="25 Skins">
   <img src="https://img.shields.io/badge/Sample%20Songs-12%20Offline-00C3FF?style=flat-square" alt="12 Offline Sample Songs">
@@ -24,7 +25,7 @@ Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Media3 (ExoPlayer)
 
 <br>
 
-[Screenshots](#-screenshots) · [Features](#-features-at-a-glance) · [Frosted Glass](#-frosted-glass--dynamic-blur) · [Sample Music](#-built-in-sample-music-library) · [Layouts & Skins](#-player-layouts--skins) · [Backups](#-backup--restore) · [Build Guide](#-build-requirements--commands)
+[Screenshots](#-screenshots) · [Customization Center](#-full-customization-center) · [Listening Rituals](#-listening-rituals--craft) · [Features](#-features-at-a-glance) · [Frosted Glass](#-frosted-glass--dynamic-blur) · [Sample Music](#-built-in-sample-music-library) · [Backups](#-backup--restore) · [Build Guide](#-build-requirements--commands)
 
 </div>
 
@@ -36,7 +37,9 @@ Pulse Music Player is a fast, local-first Android audio player that pairs audiop
 
 - **Private & offline-first:** No ads, tracking, mandatory accounts, or background uploads. Optional network helpers are disabled by default and strictly gated behind runtime privacy toggles and an OkHttp interceptor.
 - **Ready on first launch:** Empty libraries automatically load 12 curated 36-second offline sample songs with bespoke album artwork, synced `.lrc` lyrics, and 3 starter playlists—and can be removed in one tap anytime.
-- **Expressive Material 3 design:** System, Light, Dark, and true-black AMOLED modes, custom typography presets, reduced-motion mode, and a Battery Saver mode that scales down continuous visual effects.
+- **Deeply customizable from one hub:** An 8-studio **Customization Center** with a live interactive mini-app preview lets you tailor colors, hex/HSL accents, day/night scheduling, wallpapers, tabs, top/bottom bars, per-screen layouts, typography, icon feel, motion, Now Playing, Lyrics Pro, and up to 12 saved full-app profiles.
+- **Mindful listening rituals:** Built-in Wind-Down & Sunrise Alarm routines, Song Moments Journal, Commute Mix Builder, Fullscreen Karaoke Reader, Listening Calendar heatmap, and per-device audio profiles—all stored locally on device.
+- **Expressive Material 3 design:** System, Light, Dark, and true-black AMOLED modes, custom font pairings & scaling (`85%–130%`), high-contrast text mode, reduced-motion mode, and Battery Saver effect scaling.
 - **Adaptive across form factors:** Purpose-built layouts for compact phones, foldables, expanded tablets, and large screens using Window Size Classes.
 - **Safe, reliable storage:** MediaStore + Storage Access Framework (SAF) scanning, Recycle Bin with undo/restore, Duplicate Finder, and atomic Room backup/restore with SHA-256 verification.
 
@@ -69,11 +72,46 @@ Pulse Music Player is a fast, local-first Android audio player that pairs audiop
 
 ---
 
+## 🎛️ Full Customization Center
+
+Open **Settings → Customization Center** (or tap any **Jump to Studio** chip under *Appearance*) to personalize nearly every visual, ergonomic, and typographic detail in real time—all persisted strictly offline via DataStore Preferences.
+
+A collapsible **Live Interactive Mini-App Preview** stays pinned at the top of the hub with four tappable frames (**Home**, **Songs**, **Albums**, and **Player**) so you can inspect every change instantly before leaving Settings.
+
+| Studio Tab | What You Can Customize |
+| --- | --- |
+| **Colors & Theme** | Polarity (`System`, `Light`, `Dark`, `AMOLED`), automatic time-of-day **Day/Night Schedule**, HSL sliders & validated `#RRGGBB` hex editor with WCAG contrast badge, curated swatches, secondary seed accent, vibrancy (`50%–150%`), surface tint strength, high-contrast text mode, per-screen accent overrides (*Home*, *Library*, *Player*, *Settings*), and zero-permission Photo Picker wallpaper with live blur & dim sliders |
+| **Tabs & Chrome** | Bottom bar styles (`Docked`, `Floating Pill`, `Compact Icons`), tab label mode (`Always`, `Selected`, `Hidden`), swipe-between-tabs toggle, top bar styles (`Standard`, `Compact`, `Minimal`), show/hide/reorder header shortcut icons, reorder/hide bottom tabs & launch tab, and mini-player style, progress position, extra action & spinning artwork |
+| **Screens** | Global corner roundness & card surface styles (`Elevated`, `Outlined`, `Flat`, `Tonal Glass`), artwork radius mode (`Match Theme`, `Sharp`, `Rounded`, `Circle`), custom **For You** hero greeting name & section ordering, Songs row density/badges & A–Z scroller, Albums (`Grid`, `List`, `Overlay`, 2–4 columns, metadata toggle & full list actions), Artists (`List`, `Circle Grid`, `Card Grid`, 2–4 columns), Playlists (`List`, `Grid` & count/duration totals toggle), and Folders track counts |
+| **Typography** | Font pairings (`Modern Sans`, `Editorial Serif`, `Studio Mono`), font scale (`85%–130%`), letter spacing (`Tight`, `Normal`, `Airy`), uppercase section labels, high-contrast text mode, icon style feel (`Rounded`, `Outlined`, `Bold`), and global spacing scale (`Compact`, `Balanced`, `Generous`) |
+| **Now Playing** | Artwork shape (`Rounded`, `Square`, `Circle`, `Vinyl`), play button shape (`Circle`, `Squircle`, `Rounded Square`, `Capsule`), background style, backdrop blur/dim, ambient artwork glow, keep screen on, seekbar style & height, quick link to the Button Studio, and Lyrics Pro controls including beat glow |
+| **Motion** | Animation speed preset, navigation transition style, shake-to-shuffle sensitivity, and Reduced Motion override |
+| **Profiles** | Save, apply, update, rename, duplicate, and delete up to **12 named full-app profiles** plus **4 one-tap starter templates** |
+| **Look Codes** | Export and import shareable **`PULSE-LOOK-2:`** theme & layout codes (with full backward compatibility for **`PULSE-LOOK-1:`** codes) |
+
+> **Tip:** Every setting in the Customization Center is indexed by **Settings Search**, so you can jump straight to options like *hex color*, *schedule*, *font scale*, *header icons*, *albums layout*, or *profiles* in seconds.
+
+---
+
+## 🌙 Listening Rituals & Craft
+
+Pulse Music Player goes beyond playback with offline rituals designed around everyday listening:
+
+- **Smart Wind-Down & Sunrise Alarm:** Build gentle fade-out bedtime routines and sunrise wake-up music alarms in the Routine Builder.
+- **Song Moments Journal:** Browse, capture, and revisit timestamped track notes and memories tied directly to playback positions.
+- **Per-Device Auto Audio Profiles:** Automatically apply tailored EQ and DSP profiles when switching between headphones, Bluetooth outputs, and device speaker.
+- **Fullscreen Karaoke Reader:** Immersive synced lyrics stage with optional live beat glow, tunable sizing, line spacing, alignment, dimming, and one-tap **`.lrc` export**.
+- **Commute Mix Builder:** Generate blended offline mixes tailored to a target commute duration.
+- **Listening Calendar Heatmap:** Visualize listening consistency and drill into a daily song log alongside Recap charts, Trophy Case, and Wrapped Story overlays.
+- **Everyday Polish:** Song count & duration totals inside playlist cards, **Quick Jump to Random Album** in Library, left/right stereo channel balance slider in Audio Controls, Ambient Sound Mixer, Focus Timer, Bedside Visualizer, Guess the Song mini-game, and shareable Mix Cards.
+
+---
+
 ## 🧊 Frosted Glass & Dynamic Blur
 
 Pulse Music Player's signature visual mode extracts a **multi-stop color palette** (`primary`, `secondary`, `tertiary`, and `deepBase`) from the currently playing track's album cover and drives a silky, battery-conscious blur backdrop across the interface:
 
-- **Cross-API blur pipeline:** Combines cached off-thread box blur (`BlurCache`) across Android 7.0–16+ (API 24–36) with hardware `RenderEffect` diffusion on Android 12+ (API 31+) when Battery Saver is off.
+- **Cross-API blur pipeline:** Combines cached off-thread box blur (`BlurCache`) across Android 8.0–15+ (API 26–35) with hardware `RenderEffect` diffusion on Android 12+ (API 31+) when Battery Saver is off.
 - **Zero-recomposition ambient motion:** Drifting multi-stop radial glow halos animate strictly inside the Compose draw phase and automatically pause under **Reduced Motion** or **Battery Saver**.
 - **Minimalist Focus Mode:** A dedicated toggle in the Frosted Glass top bar smoothly collapses badges, the spectrum visualizer, quick actions, and the Up Next pill so only album art, title/artist, seek bar, and transport controls remain.
 - **Studio Tuning Controls:** Open **Settings → Custom Player Studio → Colors** to fine-tune:
@@ -126,16 +164,17 @@ Loading the sample library also creates **3 starter playlists** idempotently:
 
 | Area | Capabilities |
 | --- | --- |
-| **Library & Discovery** | For You hub, Songs, Playlists, Folders (flat or tree mode), Albums, Artists, inline filtering, jump-to-playing, pinned favorites (albums, artists, folders, playlists), per-track quick notes, star ratings, Smart Playlists builder, Genres/Decades/Library Health, Duplicate Finder, Recycle Bin with restore & age badges |
-| **Playback Engine** | Media3 (ExoPlayer) engine, gapless album playback, configurable equal-power crossfade, ReplayGain (Track / Album + preamp), fade on play/pause, speed & pitch presets, A–B loop, timestamp bookmarks, smart shuffle, queue snapshots & ETA, sleep timer (time, tracks, end of track/queue + fade-out), resume playback |
-| **Now Playing** | 18 selectable player layouts, swipe-to-skip & double-tap seek gestures, waveform / wavy / classic seek bar, real-time spectrum visualizer, customizable button ordering & visibility, audio signal path badge, quick ReplayGain/Crossfade/Loop sheet |
-| **Lyrics Studio** | Synced `.lrc` playback & sidecar discovery, in-lyrics search, font size stepper, alignment/spacing/dimming controls, multi-line lyric copy, Tap-Sync LRC studio, `.lrc` import & export |
+| **Customization** | 8-studio Customization Center with collapsible 4-tab Live Mini-App Preview, HSL/hex color editor, auto day/night schedule, per-screen accents, chrome/header/tab reordering, per-screen layouts, typography & spacing scale, icon styles, 12 named profiles & `PULSE-LOOK-2:` import/export |
+| **Library & Discovery** | For You hub (custom greeting & reorderable sections), Songs, Playlists (grid/list with count & duration totals), Folders (flat or tree mode), Albums (`Grid`/`List`/`Overlay` + Quick Jump to Random Album), Artists (`List`/`Circle Grid`/`Card Grid`), pinned favorites, Song Moments Journal, star ratings, Smart Playlists, Commute Mix Builder, Duplicate Finder, Recycle Bin |
+| **Playback Engine** | Media3 (ExoPlayer) engine, gapless album playback, configurable equal-power crossfade, ReplayGain (Track / Album + preamp), fade on play/pause, speed & pitch presets, A–B loop, timestamp bookmarks, smart shuffle, shake-to-shuffle, queue snapshots & ETA, Wind-Down & Sunrise Alarm routines, sleep timer, Focus Timer, resume playback |
+| **Now Playing** | 18 selectable player layouts, customizable artwork & play-button shapes, swipe-to-skip & double-tap seek gestures, waveform / wavy / classic seek bar, real-time spectrum visualizer, customizable button ordering & visibility, audio signal path badge, keep-screen-on option, Ambient Sound Mixer, Bedside Visualizer |
+| **Lyrics Studio** | Synced `.lrc` playback & sidecar discovery, Fullscreen Karaoke Reader with beat glow, in-lyrics search, font size stepper, alignment/spacing/dimming controls, multi-line lyric copy, Tap-Sync LRC studio, one-tap `.lrc` import & export |
 | **Driving Mode** | High-contrast glanceable overlay, oversized controls, live synced lyric line, active sleep timer pill, optional keep-screen-on |
-| **Equalizer & DSP** | Hardware-aware 5/10-band EQ, Bass Boost, Virtualizer, Reverb, Channel Balance, Mono Mode, Limiter, A/B snapshot comparison, custom Sound Profiles & per-device DSP auto-rules |
-| **Search & Tags** | Fast SQLite FTS4 search matching titles, artists, albums, genres, folders, **personal track notes**, and pinned items; single & batch tag editor |
-| **Insights & Recap** | Listening History, multi-range Recap (week/month/year/all-time), streak tracking, top tracks/artists/genres charts, shareable styled Recap cards |
+| **Equalizer & DSP** | Hardware-aware 5/10-band EQ, Bass Boost, Virtualizer, Reverb, Left/Right Stereo Channel Balance, Mono Mode, Limiter, A/B snapshot comparison, custom Sound Profiles & per-device auto audio profiles |
+| **Search & Tags** | Fast SQLite FTS4 search matching titles, artists, albums, genres, folders, **personal track notes**, and pinned items; single & batch tag editor; Quick Command Palette |
+| **Insights & Recap** | Listening History, **Listening Calendar heatmap** with daily song log, multi-range Recap (week/month/year/all-time), streaks, Trophy Case, Wrapped Story overlay, Guess the Song mini-game, shareable Recap & Mix cards |
 | **Backup & Export** | Portable Classic folder backup (`pulseplayer.favorites.json` v1 + copied audio), Full Archive ZIP/`.wav` backup with SHA-256 verification, **CSV & M3U8 tracklist export** |
-| **Widgets & System** | 2×2, 4×1, and 4×2 Jetpack Glance home-screen widgets with opacity/layout/element controls, launcher shortcuts, MediaStyle notification, output route picker |
+| **Widgets & System** | 2×2, 4×1, and 4×2 Jetpack Glance home-screen widgets with opacity/layout/element controls, launcher shortcuts, MediaStyle notification, output route picker, refreshed flat vector adaptive & monochrome launcher icon |
 | **Diagnostics & Safety** | Built-in Error Log & Crash Recovery screen, breadcrumb history, copyable diagnostic reports, offline-only privacy guard |
 | **Optional AI Studio** | Disabled by default (`onlineFeaturesEnabled = false`, `offlineOnlyMode`). When explicitly enabled by the user with a key, unlocks audio transcription, cover art generation, wallpaper generation, and clip generation |
 
@@ -253,16 +292,16 @@ app/src/main/java/com/pulse/player/
 │   ├── lyrics/         LRC parser, serializer, sidecar discovery
 │   ├── playlists/      Smart playlist rules & evaluation
 │   ├── scan/           MediaStore/SAF scanner, ArtworkLoader & SampleMusicHelper (12 songs)
-│   ├── settings/       DataStore Preferences, Studio presets & JSON codecs
+│   ├── settings/       DataStore Preferences, CustomizationModels/Store, Studio presets, LookPresetCodec v1/v2 & profiles
 │   └── waveform/       Peak extraction & caching for waveform seekbars
-├── playback/           Media3 controller, queue engine, crossfade, ReplayGain, AudioFx, spectrum bus
+├── playback/           Media3 controller, queue engine, crossfade, ReplayGain, AudioFx, shake shuffle & spectrum bus
 ├── system/             Shortcuts, notifications & platform helpers
 └── ui/
-    ├── components/     MiniPlayer, DynamicBlurBackdrop, WaveformSeekBar, AudioControlsSheet, dialogs
-    ├── screens/        18 screens + sheets (ForYou, Songs, Albums, Artists, Playlists, Studio, EQ, Recap, Backup, Driving Mode, etc.)
-    ├── theme/          Color skins (25), ArtworkPalette, FrostedGlassStyle, Typography & frosted player skin
+    ├── components/     MiniPlayer, DynamicBlurBackdrop, WaveformSeekBar, shared card-style & radius helpers, dialogs
+    ├── screens/        ForYou, Library screens, PersonalizationHub (8 studios + LiveMiniAppPreview), Routines, Journal, Karaoke, Commute Mix, Listening Calendar, EQ, Recap, Backup, Driving Mode, etc.
+    ├── theme/          Color skins (25), ColorEngine & CompositionLocals, ArtworkPalette, FrostedGlassStyle, Typography scaling
     ├── themes/         PlayerThemes registry (18 layouts) & procedural canvases
-    ├── viewmodel/      MainViewModel & modular state coordinators
+    ├── viewmodel/      MainViewModel & modular state coordinators (including customization & navigation deep-links)
     └── widget/         Jetpack Glance widgets (2×2, 4×1, 4×2) & state store
 
 docs/
@@ -277,10 +316,10 @@ docs/
 ## 🛠️ Build Requirements & Commands
 
 - **Android Studio:** Ladybug or newer
-- **Android SDK:** 35+ (API 24 minimum)
+- **Android SDK:** 35 (API 26 minimum — Android 8.0+)
 - **JDK:** 17+
-- **Kotlin:** 2.1+
-- **Gradle:** 8.10+ (via bundled wrapper)
+- **Kotlin:** 2.1.10
+- **Gradle:** 8.8+ AGP / bundled Gradle wrapper
 
 ### Compile Debug App
 
@@ -300,7 +339,7 @@ Windows PowerShell:
 ./gradlew :app:testDebugUnitTest
 ```
 
-The test suite covers JSON codecs, fuzzy backup matching, ZIP/archive safety validation, 18-layout & theme registries, `ArtworkPalette` & `FrostedGlassStyle` clamping, `SampleMusicHelper` (12 songs, 36s duration, valid synced LRC lyrics), queue transitions, sleep timers, smart playlists, and listening statistics.
+The test suite covers JSON codecs, auto day/night theme scheduling (including midnight wrap), hex/HSL color math, named profile persistence & limit enforcement, `PULSE-LOOK-2:` / `PULSE-LOOK-1:` backward compatibility, fuzzy backup matching, ZIP/archive safety validation, 18-layout & theme registries, `ArtworkPalette` & `FrostedGlassStyle` clamping, `SampleMusicHelper` (12 songs, 36s duration, valid synced LRC lyrics), queue transitions, sleep timers, smart playlists, and listening statistics.
 
 ### Build Debug APK
 

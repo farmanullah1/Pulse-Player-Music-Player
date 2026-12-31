@@ -181,6 +181,29 @@ internal fun SettingsAppearanceSection(
             onCheckedChange = { vm.setReducedMotion(it) }
         )
         SettingsAppearanceEnhancementsBlock(vm = vm, chipColors = chipColors)
+        SettingsRowDivider()
+        Text("Jump to Studio", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                0 to "Colors",
+                1 to "Tabs & Chrome",
+                2 to "Screens",
+                3 to "Typography",
+                4 to "Now Playing",
+                6 to "Profiles"
+            ).forEach { (tabIdx, label) ->
+                FilterChip(
+                    selected = false,
+                    onClick = { vm.openCustomizationTab(tabIdx) },
+                    label = { Text(label) },
+                    colors = chipColors,
+                    modifier = Modifier.testTag("settings_studio_jump_$tabIdx")
+                )
+            }
+        }
     }
 }
 

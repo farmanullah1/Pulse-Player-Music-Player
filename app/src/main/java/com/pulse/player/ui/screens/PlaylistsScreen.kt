@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -86,6 +87,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
     val forgottenFavs by vm.forgottenFavorites.collectAsStateWithLifecycle()
     val longTracks by vm.longTracks.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
+    val screenLayout = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current
 
     val ctx = LocalContext.current
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -126,7 +128,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                 .widthIn(max = 960.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad + 88.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
         ) {
             item(key = "playlists_header", contentType = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -507,34 +509,73 @@ fun PlaylistsScreen(vm: MainViewModel) {
                     }
                 }
             } else {
-                items(sortedPlaylists, key = { it.id }, contentType = { "custom_playlist" }) { playlist ->
-                    val isPinned = playlist.id.toString() in pinnedPlaylists
-                    val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
-                        .collectAsStateWithLifecycle(initialValue = emptyList())
-                    val coverUris = remember(plTracks) { plTracks.map { it.uri } }
-                    val totalDurationMs = remember(plTracks) { plTracks.sumOf { it.durationMs.coerceAtLeast(0L) } }
-                    CustomPlaylistRowCard(
-                        playlist = playlist,
-                        coverUris = coverUris,
-                        trackCount = plTracks.size,
-                        totalDurationMs = totalDurationMs,
-                        isPinned = isPinned,
-                        canMerge = playlists.size > 1,
-                        onOpen = { vm.go(Screen.Detail("playlist", playlist.id.toString())) },
-                        onTogglePin = { vm.togglePinnedPlaylist(playlist) },
-                        onShareCard = {
-                            vm.openMixShareCard(
-                                MixShareCardPayload(
+                val showMeta = screenLayout.playlistsShowMeta
+                if (screenLayout.playlistsLayoutStyle == com.pulse.player.data.settings.PlaylistsLayoutStyle.GRID) {
+                    val rows = sortedPlaylists.chunked(2)
+                    items(rows.size, key = { idx -> "pl_grid_row_$idx" }, contentType = { "custom_playlist_grid" }) { rowIdx ->
+                        val rowItems = rows[rowIdx]
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            rowItems.forEach { playlist ->
+                                val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                                val totalDurationMs = remember(plTracks) { plTracks.sumOf { it.durationMs.coerceAtLeast(0L) } }
+                                val subtitle = if (showMeta) {
+                                    buildString {
+                                        append("${plTracks.size} ${if (plTracks.size == 1) "song" else "songs"}")
+                                        if (totalDurationMs > 0L) {
+                                            append(" · ")
+                                            append(com.pulse.player.ui.util.formatTotalDurationCompact(totalDurationMs))
+                                        }
+                                    }
+                                } else ""
+                                SystemPlaylistCard(
                                     title = playlist.name,
-                                    subtitle = "Custom Playlist",
-                                    tracks = plTracks
+                                    subtitle = subtitle,
+                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    gradient = listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer),
+                                    modifier = Modifier.weight(1f).testTag("playlist_grid_${playlist.id}")
+                                ) {
+                                    vm.go(Screen.Detail("playlist", playlist.id.toString()))
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    items(sortedPlaylists, key = { it.id }, contentType = { "custom_playlist" }) { playlist ->
+                        val isPinned = playlist.id.toString() in pinnedPlaylists
+                        val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
+                            .collectAsStateWithLifecycle(initialValue = emptyList())
+                        val coverUris = remember(plTracks) { plTracks.map { it.uri } }
+                        val totalDurationMs = remember(plTracks) { plTracks.sumOf { it.durationMs.coerceAtLeast(0L) } }
+                        CustomPlaylistRowCard(
+                            playlist = playlist,
+                            coverUris = coverUris,
+                            trackCount = if (showMeta) plTracks.size else 0,
+                            totalDurationMs = if (showMeta) totalDurationMs else 0L,
+                            isPinned = isPinned,
+                            canMerge = playlists.size > 1,
+                            onOpen = { vm.go(Screen.Detail("playlist", playlist.id.toString())) },
+                            onTogglePin = { vm.togglePinnedPlaylist(playlist) },
+                            onShareCard = {
+                                vm.openMixShareCard(
+                                    MixShareCardPayload(
+                                        title = playlist.name,
+                                        subtitle = "Custom Playlist",
+                                        tracks = plTracks
+                                    )
                                 )
-                            )
-                        },
-                        onClone = { vm.clonePlaylist(playlist) },
-                        onMerge = { mergeSource = playlist },
-                        onDelete = { pendingDelete = playlist }
-                    )
+                            },
+                            onClone = { vm.clonePlaylist(playlist) },
+                            onMerge = { mergeSource = playlist },
+                            onDelete = { pendingDelete = playlist }
+                        )
+                    }
                 }
             }
         }

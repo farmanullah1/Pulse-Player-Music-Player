@@ -41,15 +41,34 @@ import com.pulse.player.data.db.TrackWithFav
 import com.pulse.player.data.favorites.FavItem
 import com.pulse.player.data.lyrics.LrcLine
 import com.pulse.player.data.scan.ScanState
+import com.pulse.player.data.settings.AlbumsLayoutStyle
+import com.pulse.player.data.settings.AnimationSpeedPreset
+import com.pulse.player.data.settings.ArtistsLayoutStyle
 import com.pulse.player.data.settings.ArtworkGestureAction
+import com.pulse.player.data.settings.ArtworkRadiusMode
+import com.pulse.player.data.settings.BottomBarStyle
 import com.pulse.player.data.settings.BottomNavLabelMode
+import com.pulse.player.data.settings.CardSurfaceStyle
+import com.pulse.player.data.settings.ChromeConfig
+import com.pulse.player.data.settings.ColorEngineConfig
 import com.pulse.player.data.settings.ColorSource
+import com.pulse.player.data.settings.CustomizationProfile
 import com.pulse.player.data.settings.DeviceDspRule
+import com.pulse.player.data.settings.IconStylePreset
+import com.pulse.player.data.settings.LetterSpacingPreset
+import com.pulse.player.data.settings.PlaylistsLayoutStyle
+import com.pulse.player.data.settings.ScreenLayoutConfig
+import com.pulse.player.data.settings.SpacingScalePreset
+import com.pulse.player.data.settings.ThemeScheduleConfig
+import com.pulse.player.data.settings.TopBarStyle
+import com.pulse.player.data.settings.TypographyComfortConfig
 import com.pulse.player.data.settings.GlassBorderStyle
 import com.pulse.player.data.settings.HapticStrength
 import com.pulse.player.data.settings.ListeningMode
 import com.pulse.player.data.settings.ListeningModeController
 import com.pulse.player.data.settings.ListeningModeSnapshot
+import com.pulse.player.data.settings.LookPresetCodec
+import com.pulse.player.data.settings.LookPresetSnapshot
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -57,13 +76,19 @@ import com.pulse.player.data.settings.LyricsTextSize
 import com.pulse.player.data.settings.MiniPlayerExtraAction
 import com.pulse.player.data.settings.MiniPlayerProgressPos
 import com.pulse.player.data.settings.MiniPlayerStyle
+import com.pulse.player.data.settings.NavTransitionStyle
+import com.pulse.player.data.settings.NpArtworkShape
+import com.pulse.player.data.settings.NpBackgroundStyle
+import com.pulse.player.data.settings.NpPlayButtonShape
 import com.pulse.player.data.settings.SavedStudioPreset
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.ReplayGainMode
 import com.pulse.player.data.settings.SeekStylePreset
+import com.pulse.player.data.settings.ShakeSensitivity
 import com.pulse.player.data.settings.ShareCardTheme
 import com.pulse.player.data.settings.SoundProfile
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.TrackRowDensity
 import com.pulse.player.data.settings.TrackSwipeAction
 import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.data.settings.WidgetLayoutStyle
@@ -120,6 +145,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settingsSearchQuery = c.nav.settingsSearchQuery
     val settingsCategoryName = c.nav.settingsCategoryName
     val customizeSelectedTab = c.nav.customizeSelectedTab
+    val customizationHubTab = c.nav.customizationHubTab
+    fun openCustomizationTab(tabIndex: Int) {
+        c.nav.customizationHubTab.value = tabIndex.coerceIn(0, 7)
+        c.nav.go(Screen.PersonalizationHub)
+    }
     val backupSelectedTab = c.nav.backupSelectedTab
     fun lazyListStateFor(key: String): LazyListState = c.nav.lazyListStateFor(key)
     fun lazyGridStateFor(key: String): LazyGridState = c.nav.lazyGridStateFor(key)
@@ -362,11 +392,161 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val frostedBlurIntensity: StateFlow<Float> = c.settingsState.frostedBlurIntensity
     val frostedTintAlpha: StateFlow<Float> = c.settingsState.frostedTintAlpha
     val frostedGlobalChrome: StateFlow<Boolean> = c.settingsState.frostedGlobalChrome
+    val defaultStartTab: StateFlow<String> = c.settingsState.defaultStartTab
+    val heroGreetingName: StateFlow<String> = c.settingsState.heroGreetingName
+    val cardSurfaceStyle: StateFlow<CardSurfaceStyle> = c.settingsState.cardSurfaceStyle
+    val trackRowDensity: StateFlow<TrackRowDensity> = c.settingsState.trackRowDensity
+    val showRowAlbum: StateFlow<Boolean> = c.settingsState.showRowAlbum
+    val showRowDuration: StateFlow<Boolean> = c.settingsState.showRowDuration
+    val showRowCodecBadge: StateFlow<Boolean> = c.settingsState.showRowCodecBadge
+    val showRowArtwork: StateFlow<Boolean> = c.settingsState.showRowArtwork
+    val showRowFavorite: StateFlow<Boolean> = c.settingsState.showRowFavorite
+    val npArtworkShape: StateFlow<NpArtworkShape> = c.settingsState.npArtworkShape
+    val npPlayButtonShape: StateFlow<NpPlayButtonShape> = c.settingsState.npPlayButtonShape
+    val npBackgroundStyle: StateFlow<NpBackgroundStyle> = c.settingsState.npBackgroundStyle
+    val animationSpeedPreset: StateFlow<AnimationSpeedPreset> = c.settingsState.animationSpeedPreset
+    val navTransitionStyle: StateFlow<NavTransitionStyle> = c.settingsState.navTransitionStyle
+    val shakeToShuffleSensitivity: StateFlow<ShakeSensitivity> = c.settingsState.shakeToShuffleSensitivity
+    val colorEngineConfig: StateFlow<ColorEngineConfig> = c.settingsState.colorEngineConfig
+    val themeScheduleConfig: StateFlow<ThemeScheduleConfig> = c.settingsState.themeScheduleConfig
+    val chromeConfig: StateFlow<ChromeConfig> = c.settingsState.chromeConfig
+    val screenLayoutConfig: StateFlow<ScreenLayoutConfig> = c.settingsState.screenLayoutConfig
+    val typographyComfortConfig: StateFlow<TypographyComfortConfig> = c.settingsState.typographyComfortConfig
+    val savedCustomizationProfiles: StateFlow<List<CustomizationProfile>> = c.settingsState.savedCustomizationProfiles
     val artworkAccent: MutableStateFlow<Color> = c.settingsState.artworkAccent
     val artworkPalette: StateFlow<com.pulse.player.ui.theme.ArtworkPalette> = c.settingsState.artworkPalette
     fun setFrostedBlurIntensity(value: Float) = c.settingsState.setFrostedBlurIntensity(value)
     fun setFrostedTintAlpha(value: Float) = c.settingsState.setFrostedTintAlpha(value)
     fun setFrostedGlobalChrome(enabled: Boolean) = c.settingsState.setFrostedGlobalChrome(enabled)
+    fun setDefaultStartTab(tab: String) = c.settingsState.setDefaultStartTab(tab)
+    fun setHomeTabsSafe(tabs: List<String>) = c.settingsState.setHomeTabsSafe(tabs)
+    fun setHeroGreetingName(name: String) = c.settingsState.setHeroGreetingName(name)
+    fun setCardSurfaceStyle(style: CardSurfaceStyle) = c.settingsState.setCardSurfaceStyle(style)
+    fun setTrackRowDensity(density: TrackRowDensity) = c.settingsState.setTrackRowDensity(density)
+    fun setShowRowAlbum(show: Boolean) = c.settingsState.setShowRowAlbum(show)
+    fun setShowRowDuration(show: Boolean) = c.settingsState.setShowRowDuration(show)
+    fun setShowRowCodecBadge(show: Boolean) = c.settingsState.setShowRowCodecBadge(show)
+    fun setShowRowArtwork(show: Boolean) = c.settingsState.setShowRowArtwork(show)
+    fun setShowRowFavorite(show: Boolean) = c.settingsState.setShowRowFavorite(show)
+    fun setNpArtworkShape(shape: NpArtworkShape) = c.settingsState.setNpArtworkShape(shape)
+    fun setNpPlayButtonShape(shape: NpPlayButtonShape) = c.settingsState.setNpPlayButtonShape(shape)
+    fun setNpBackgroundStyle(style: NpBackgroundStyle) = c.settingsState.setNpBackgroundStyle(style)
+    fun setAnimationSpeedPreset(preset: AnimationSpeedPreset) = c.settingsState.setAnimationSpeedPreset(preset)
+    fun setNavTransitionStyle(style: NavTransitionStyle) = c.settingsState.setNavTransitionStyle(style)
+    fun setShakeToShuffleSensitivity(sensitivity: ShakeSensitivity) = c.settingsState.setShakeToShuffleSensitivity(sensitivity)
+    fun setSecondarySeedColor(argb: Int) = c.settingsState.setSecondarySeedColor(argb)
+    fun setColorVibrancy(v: Float) = c.settingsState.setColorVibrancy(v)
+    fun setSurfaceTintStrength(v: Float) = c.settingsState.setSurfaceTintStrength(v)
+    fun setHighContrastText(enabled: Boolean) = c.settingsState.setHighContrastText(enabled)
+    fun setScreenAccentOverride(screenKey: String, argb: Int?) = c.settingsState.setScreenAccentOverride(screenKey, argb)
+    fun setWallpaperBlur(v: Float) = c.settingsState.setWallpaperBlur(v)
+    fun setWallpaperDim(v: Float) = c.settingsState.setWallpaperDim(v)
+    fun setThemeScheduleEnabled(enabled: Boolean) = c.settingsState.setThemeScheduleEnabled(enabled)
+    fun setThemeDayStartHour(hour: Int) = c.settingsState.setThemeDayStartHour(hour)
+    fun setThemeNightStartHour(hour: Int) = c.settingsState.setThemeNightStartHour(hour)
+    fun setThemeDayMode(mode: ThemeMode) = c.settingsState.setThemeDayMode(mode)
+    fun setThemeNightMode(mode: ThemeMode) = c.settingsState.setThemeNightMode(mode)
+    fun setBottomBarStyle(style: BottomBarStyle) = c.settingsState.setBottomBarStyle(style)
+    fun setSwipeTabsEnabled(enabled: Boolean) = c.settingsState.setSwipeTabsEnabled(enabled)
+    fun setTopBarStyle(style: TopBarStyle) = c.settingsState.setTopBarStyle(style)
+    fun setHeaderShortcutOrder(order: List<String>) = c.settingsState.setHeaderShortcutOrder(order)
+    fun setHeaderShortcutVisible(id: String, visible: Boolean) = c.settingsState.setHeaderShortcutVisible(id, visible)
+    fun setSongsShowAlphaScroller(show: Boolean) = c.settingsState.setSongsShowAlphaScroller(show)
+    fun setAlbumsLayoutStyle(style: AlbumsLayoutStyle) = c.settingsState.setAlbumsLayoutStyle(style)
+    fun setAlbumsShowMetadata(show: Boolean) = c.settingsState.setAlbumsShowMetadata(show)
+    fun setArtistsLayoutStyle(style: ArtistsLayoutStyle) = c.settingsState.setArtistsLayoutStyle(style)
+    fun setArtistsGridColumns(cols: Int) = c.settingsState.setArtistsGridColumns(cols)
+    fun setPlaylistsLayoutStyle(style: PlaylistsLayoutStyle) = c.settingsState.setPlaylistsLayoutStyle(style)
+    fun setPlaylistsShowMeta(show: Boolean) = c.settingsState.setPlaylistsShowMeta(show)
+    fun setFoldersShowTrackCount(show: Boolean) = c.settingsState.setFoldersShowTrackCount(show)
+    fun setArtworkRadiusMode(mode: ArtworkRadiusMode) = c.settingsState.setArtworkRadiusMode(mode)
+    fun setFontScale(scale: Float) = c.settingsState.setFontScale(scale)
+    fun setLetterSpacingPreset(preset: LetterSpacingPreset) = c.settingsState.setLetterSpacingPreset(preset)
+    fun setUppercaseSectionLabels(enabled: Boolean) = c.settingsState.setUppercaseSectionLabels(enabled)
+    fun setIconStylePreset(preset: IconStylePreset) = c.settingsState.setIconStylePreset(preset)
+    fun setSpacingScalePreset(preset: SpacingScalePreset) = c.settingsState.setSpacingScalePreset(preset)
+    fun setKeepScreenOnNowPlaying(enabled: Boolean) = c.settingsState.setKeepScreenOnNowPlaying(enabled)
+    fun setLyricsBeatGlow(enabled: Boolean) = c.settingsState.setLyricsBeatGlow(enabled)
+    fun resetLayoutDefaults() {
+        c.settingsState.resetLayoutDefaults()
+        snackbarMessage.value = "Layout & navigation reset to defaults"
+    }
+    fun resetCardStyleDefaults() {
+        c.settingsState.resetCardStyleDefaults()
+        snackbarMessage.value = "Card & row styles reset to defaults"
+    }
+    fun resetNowPlayingStyleDefaults() {
+        c.settingsState.resetNowPlayingStyleDefaults()
+        snackbarMessage.value = "Now Playing style reset to defaults"
+    }
+    fun resetMotionDefaults() {
+        c.settingsState.resetMotionDefaults()
+        snackbarMessage.value = "Motion & shake settings reset to defaults"
+    }
+    fun resetColorEngineDefaults() {
+        c.settingsState.resetColorEngineDefaults()
+        snackbarMessage.value = "Colors, schedule & wallpaper tuning reset"
+    }
+    fun resetChromeDefaults() {
+        c.settingsState.resetChromeDefaults()
+        snackbarMessage.value = "Tabs, top bar & header shortcuts reset"
+    }
+    fun resetScreenLayoutsDefaults() {
+        c.settingsState.resetScreenLayoutsDefaults()
+        snackbarMessage.value = "Screen layouts reset to defaults"
+    }
+    fun resetTypographyDefaults() {
+        c.settingsState.resetTypographyDefaults()
+        snackbarMessage.value = "Typography & comfort reset to defaults"
+    }
+    fun resetAllVisualDefaults() {
+        c.settingsState.resetAllVisualDefaults()
+        snackbarMessage.value = "All visual customizations reset to defaults"
+    }
+    fun saveNewCustomizationProfile(name: String) {
+        if (savedCustomizationProfiles.value.size >= CustomizationProfile.MAX_PROFILES) {
+            snackbarMessage.value = "Profile limit reached (${CustomizationProfile.MAX_PROFILES})"
+            return
+        }
+        val profile = c.settingsState.captureCustomizationProfile(name = name)
+        c.settingsState.upsertCustomizationProfile(profile)
+        snackbarMessage.value = "Saved profile '${profile.name}'"
+    }
+    fun updateCustomizationProfile(existing: CustomizationProfile) {
+        val updated = c.settingsState.captureCustomizationProfile(id = existing.id, name = existing.name)
+        c.settingsState.upsertCustomizationProfile(updated)
+        snackbarMessage.value = "Updated '${existing.name}'"
+    }
+    fun applyCustomizationProfile(profile: CustomizationProfile) {
+        val decoded = LookPresetCodec.decode(profile.lookCode).getOrNull()
+        if (decoded != null) {
+            c.settingsState.applyLookPreset(decoded)
+        } else {
+            c.settingsState.setThemeMode(profile.themeMode)
+            c.settingsState.setSkin(profile.skinId)
+            c.settingsState.setColorSource(profile.colorSource)
+            if (profile.seedColor != 0) c.settingsState.setSeedColor(profile.seedColor)
+        }
+        snackbarMessage.value = "Applied '${profile.name}'"
+    }
+    fun renameCustomizationProfile(id: String, newName: String) {
+        c.settingsState.renameCustomizationProfile(id, newName)
+        snackbarMessage.value = "Profile renamed"
+    }
+    fun duplicateCustomizationProfile(id: String) {
+        c.settingsState.duplicateCustomizationProfile(id)
+        snackbarMessage.value = "Profile duplicated"
+    }
+    fun deleteCustomizationProfile(id: String) {
+        c.settingsState.deleteCustomizationProfile(id)
+        snackbarMessage.value = "Profile deleted"
+    }
+    fun captureLookPreset(): LookPresetSnapshot = c.settingsState.captureLookPreset()
+    fun exportLookCode(): String = LookPresetCodec.encode(captureLookPreset())
+    fun applyLookPreset(snapshot: LookPresetSnapshot) {
+        c.settingsState.applyLookPreset(snapshot)
+        snackbarMessage.value = "Applied look preset"
+    }
     fun setSmartShuffleEnabled(enabled: Boolean) = c.settingsState.setSmartShuffleEnabled(enabled)
     fun applyAndSaveTempoPreset(preset: com.pulse.player.ui.util.TempoPitchPreset) = c.settingsState.applyAndSaveTempoPreset(preset)
     fun setThemeMode(m: ThemeMode) = c.settingsState.setThemeMode(m)

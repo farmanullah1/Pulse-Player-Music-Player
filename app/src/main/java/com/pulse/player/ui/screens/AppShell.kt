@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -44,29 +46,47 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.ErrorDispatcher
+import com.pulse.player.data.settings.NavTransitionStyle
+import com.pulse.player.playback.AmbientSoundEngine
+import com.pulse.player.playback.ShakeShuffleController
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.LocalTrackWaveformPeaks
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.theme.AppBackground
+import com.pulse.player.ui.theme.LocalMotionScale
 import com.pulse.player.ui.theme.LocalReducedMotion
-import com.pulse.player.playback.AmbientSoundEngine
+import com.pulse.player.ui.theme.LocalTransitionStyle
+import com.pulse.player.ui.theme.WithScreenAccent
 import com.pulse.player.ui.viewmodel.MainViewModel
 import com.pulse.player.ui.widget.WidgetStateStore
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
-fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
+fun AppShell(
+    vm: MainViewModel,
+    windowSize: WindowSizeClass,
+    effectiveThemeMode: com.pulse.player.data.settings.ThemeMode? = null
+) {
     val expandedPlayer by vm.nowPlayingOpen.collectAsStateWithLifecycle()
     val screen by vm.screen.collectAsStateWithLifecycle()
     val activeHomeTab by vm.activeHomeTab.collectAsStateWithLifecycle()
@@ -77,7 +97,15 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val rawThemeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val themeScheduleConfig by vm.themeScheduleConfig.collectAsStateWithLifecycle()
+    val themeMode = effectiveThemeMode ?: remember(rawThemeMode, themeScheduleConfig) {
+        com.pulse.player.data.settings.ThemeScheduleEvaluator.resolveEffectiveMode(
+            rawThemeMode,
+            themeScheduleConfig,
+            java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        )
+    }
     val skinId by vm.skinId.collectAsStateWithLifecycle()
     val wallpaperPath by vm.wallpaperPath.collectAsStateWithLifecycle()
     val frostedBlurIntensity by vm.frostedBlurIntensity.collectAsStateWithLifecycle()
@@ -105,6 +133,51 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
     val navForward by vm.navForward.collectAsStateWithLifecycle()
     val guessSongOpen by vm.guessSongOpen.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
+    val motionScale = LocalMotionScale.current
+    val transitionStyle = LocalTransitionStyle.current
+    val defaultStartTab by vm.defaultStartTab.collectAsStateWithLifecycle()
+    val shakeSensitivity by vm.shakeToShuffleSensitivity.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val appCtx = LocalContext.current
+    val shellHaptics = LocalHapticFeedback.current
+    var appliedInitialStartTab by remember { mutableStateOf(false) }
+
+    LaunchedEffect(defaultStartTab, homeTabsList) {
+        if (!appliedInitialStartTab && defaultStartTab.isNotBlank()) {
+            appliedInitialStartTab = true
+            vm.selectHomeTab(defaultStartTab)
+        }
+    }
+
+    val shakeController = remember(appCtx) {
+        ShakeShuffleController(appCtx) {
+            shellHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (vm.player.queue.value.size > 1) {
+                vm.shuffleUpcomingQueue()
+                vm.snackbarMessage.value = "Shuffled queue on shake"
+            } else {
+                vm.shuffleAll()
+                vm.snackbarMessage.value = "Shuffled library on shake"
+            }
+        }
+    }
+    DisposableEffect(lifecycleOwner, shakeController, shakeSensitivity) {
+        val observer = LifecycleEventObserver { _, event ->
+            val fg = event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_START
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                shakeController.updateRegistration(false)
+            } else if (fg) {
+                shakeController.setSensitivity(shakeSensitivity, true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val currentlyFg = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        shakeController.setSensitivity(shakeSensitivity, currentlyFg)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            shakeController.release()
+        }
+    }
 
     LaunchedEffect(Unit) {
         ErrorDispatcher.events.collect { err ->
@@ -233,29 +306,40 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                 AnimatedContent(
                                     targetState = screen,
                                     transitionSpec = {
-                                        if (reducedMotion) {
-                                            fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-                                        } else if (navForward) {
-                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 6 })
-                                                .togetherWith(fadeOut(tween(190, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { -it / 12 })
-                                        } else {
-                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 })
-                                                .togetherWith(fadeOut(tween(190, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 12 })
+                                        val enterMs = (240f * motionScale).roundToInt().coerceAtLeast(0)
+                                        val exitMs = (190f * motionScale).roundToInt().coerceAtLeast(0)
+                                        when {
+                                            reducedMotion || motionScale <= 0f || transitionStyle == NavTransitionStyle.NONE ->
+                                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                            transitionStyle == NavTransitionStyle.FADE ->
+                                                fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) togetherWith
+                                                    fadeOut(tween(exitMs, easing = FastOutSlowInEasing))
+                                            transitionStyle == NavTransitionStyle.ZOOM ->
+                                                (fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(enterMs)))
+                                                    .togetherWith(fadeOut(tween(exitMs, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 1.03f, animationSpec = tween(exitMs)))
+                                            navForward ->
+                                                (fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(enterMs, easing = FastOutSlowInEasing)) { it / 6 })
+                                                    .togetherWith(fadeOut(tween(exitMs, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(exitMs, easing = FastOutSlowInEasing)) { -it / 12 })
+                                            else ->
+                                                (fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(enterMs, easing = FastOutSlowInEasing)) { -it / 6 })
+                                                    .togetherWith(fadeOut(tween(exitMs, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(exitMs, easing = FastOutSlowInEasing)) { it / 12 })
                                         }
                                     },
                                     label = "screen"
                                 ) { s ->
                                     when (s) {
-                                        Screen.Home -> HomeTabsScreen(
-                                            vm = vm,
-                                            onMenu = { scope.launch { drawer.open() } },
-                                            showMenu = !wide
-                                        )
-                                        Screen.Settings -> SettingsScreen(vm)
-                                        Screen.Equalizer -> EqualizerScreen(vm)
+                                        Screen.Home -> WithScreenAccent(if (activeHomeTab.equals("For you", ignoreCase = true)) "home" else "library") {
+                                            HomeTabsScreen(
+                                                vm = vm,
+                                                onMenu = { scope.launch { drawer.open() } },
+                                                showMenu = !wide
+                                            )
+                                        }
+                                        Screen.Settings -> WithScreenAccent("settings") { SettingsScreen(vm) }
+                                        Screen.Equalizer -> WithScreenAccent("player") { EqualizerScreen(vm) }
                                         Screen.Recap -> RecapScreen(vm)
-                                        Screen.SkinTheme -> SkinThemeScreen(vm)
-                                        Screen.PlayerTheme -> PlayerCustomizeScreen(vm)
+                                        Screen.SkinTheme -> WithScreenAccent("settings") { SkinThemeScreen(vm) }
+                                        Screen.PlayerTheme -> WithScreenAccent("player") { PlayerCustomizeScreen(vm) }
                                         Screen.Backup -> BackupScreen(vm)
                                         Screen.Search -> SearchScreen(vm)
                                         Screen.Duplicates -> DuplicatesScreen(vm)
@@ -266,8 +350,9 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
                                         Screen.GenresAndMetadata -> GenresAndMetadataScreen(vm)
                                         Screen.Transcribe -> TranscribeScreen(vm)
                                         Screen.GenerateMusic -> GenerateMusicScreen(vm)
-                                        Screen.Customize -> PlayerCustomizeScreen(vm)
-                                        is Screen.Detail -> {
+                                        Screen.Customize -> WithScreenAccent("player") { PlayerCustomizeScreen(vm) }
+                                        Screen.PersonalizationHub -> WithScreenAccent("settings") { PersonalizationHubScreen(vm) }
+                                        is Screen.Detail -> WithScreenAccent("library") {
                                             if (dock) {
                                                 Row(Modifier.fillMaxSize()) {
                                                     Box(Modifier.weight(0.92f).fillMaxHeight()) {
@@ -382,7 +467,7 @@ fun AppShell(vm: MainViewModel, windowSize: WindowSizeClass) {
             enter = if (reducedMotion) fadeIn(tween(120)) else slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240, easing = FastOutSlowInEasing)),
             exit = if (reducedMotion) fadeOut(tween(100)) else slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180, easing = FastOutSlowInEasing))
         ) {
-            NowPlayingScreen(vm)
+            WithScreenAccent("player") { NowPlayingScreen(vm) }
         }
 
         AnimatedVisibility(

@@ -123,10 +123,12 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
         }
     }
 
-    val artRadius = when (coverShape) {
-        "CIRCLE", "VINYL_DISC" -> 140.dp
-        "SQUARE" -> 4.dp
-        "POSTER" -> 12.dp
+    val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+    val isVinylArt = npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.VINYL || coverShape == "VINYL_DISC"
+    val artRadius = when {
+        npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.CIRCLE || isVinylArt || coverShape == "CIRCLE" -> 140.dp
+        npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.SQUARE || coverShape == "SQUARE" -> 4.dp
+        coverShape == "POSTER" -> 12.dp
         else -> cornerRadiusDp.coerceIn(8, 28).dp
     }
 
@@ -343,7 +345,30 @@ fun PlayerThemeHost(vm: MainViewModel, s: PlaybackUiState, glowColor: Color = Ma
                         }
                     }
                 }
-                else -> if (artworkGlow && coverShape == "ROUNDED") {
+                else -> if (isVinylArt) {
+                    val discSize = (stageSize - 16.dp).coerceAtLeast(132.dp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Artwork(
+                            uri = s.artworkUri,
+                            size = discSize,
+                            radius = discSize / 2,
+                            px = 512,
+                            modifier = Modifier.border(8.dp, Color.Black.copy(alpha = 0.80f), CircleShape)
+                        )
+                        Box(
+                            Modifier
+                                .size((discSize * 0.72f))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        )
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.background)
+                                .border(2.dp, glowColor.copy(alpha = 0.75f), CircleShape)
+                        )
+                    }
+                } else if (artworkGlow && npStyle.artworkShape == com.pulse.player.data.settings.NpArtworkShape.ROUNDED && coverShape == "ROUNDED") {
                     GlowArtwork(uri = s.artworkUri, size = stageSize, glow = glowColor)
                 } else {
                     Artwork(

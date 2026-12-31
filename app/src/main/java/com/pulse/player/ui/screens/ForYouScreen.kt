@@ -182,7 +182,7 @@ fun ForYouScreen(vm: MainViewModel) {
                 .widthIn(max = 1040.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
         ) {
             if (audioPermissionDenied) {
                 item(key = "perm_banner") {

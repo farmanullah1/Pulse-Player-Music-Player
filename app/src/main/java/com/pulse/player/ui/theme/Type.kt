@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.pulse.player.R
 import com.pulse.player.data.settings.FontStylePreset
+import com.pulse.player.data.settings.LetterSpacingPreset
 
 val SpaceGroteskFamily = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
@@ -65,7 +66,11 @@ val TabularMono = TextStyle(
     fontFeatureSettings = "tnum"
 )
 
-fun pulseTypography(preset: FontStylePreset = FontStylePreset.MODERN): Typography {
+fun pulseTypography(
+    preset: FontStylePreset = FontStylePreset.MODERN,
+    fontScale: Float = 1.0f,
+    letterSpacingPreset: LetterSpacingPreset = LetterSpacingPreset.NORMAL
+): Typography {
     val displayFamily = when (preset) {
         FontStylePreset.MODERN -> SpaceGroteskFamily
         FontStylePreset.EDITORIAL -> FrauncesFamily
@@ -81,112 +86,151 @@ fun pulseTypography(preset: FontStylePreset = FontStylePreset.MODERN): Typograph
         FontStylePreset.EDITORIAL -> DmSansFamily
         FontStylePreset.MODERN -> PlusJakartaSansFamily
     }
+    val s = fontScale.coerceIn(0.85f, 1.30f)
+    val ls = letterSpacingPreset.deltaEm
+
+    fun scaled(style: TextStyle): TextStyle {
+        val nextSize = (style.fontSize.value * s).sp
+        val nextLine = (style.lineHeight.value * s).sp
+        val nextTrack = (style.letterSpacing.value + ls * style.fontSize.value).sp
+        return style.copy(fontSize = nextSize, lineHeight = nextLine, letterSpacing = nextTrack)
+    }
 
     return Typography(
-        displayLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 44.sp,
-            lineHeight = 50.sp,
-            letterSpacing = (-0.75).sp
+        displayLarge = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 44.sp,
+                lineHeight = 50.sp,
+                letterSpacing = (-0.75).sp
+            )
         ),
-        displayMedium = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 36.sp,
-            lineHeight = 42.sp,
-            letterSpacing = (-0.4).sp
+        displayMedium = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 36.sp,
+                lineHeight = 42.sp,
+                letterSpacing = (-0.4).sp
+            )
         ),
-        displaySmall = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.25).sp
+        displaySmall = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
+                letterSpacing = (-0.25).sp
+            )
         ),
-        headlineLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            letterSpacing = (-0.3).sp
+        headlineLarge = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.3).sp
+            )
         ),
-        headlineMedium = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            letterSpacing = (-0.2).sp
+        headlineMedium = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                letterSpacing = (-0.2).sp
+            )
         ),
-        headlineSmall = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 21.sp,
-            lineHeight = 27.sp,
-            letterSpacing = (-0.1).sp
+        headlineSmall = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                lineHeight = 27.sp,
+                letterSpacing = (-0.1).sp
+            )
         ),
-        titleLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            letterSpacing = (-0.1).sp
+        titleLarge = scaled(
+            TextStyle(
+                fontFamily = displayFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                letterSpacing = (-0.1).sp
+            )
         ),
-        titleMedium = TextStyle(
-            fontFamily = labelFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
-            letterSpacing = 0.05.sp
+        titleMedium = scaled(
+            TextStyle(
+                fontFamily = labelFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.05.sp
+            )
         ),
-        titleSmall = TextStyle(
-            fontFamily = labelFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.1.sp
+        titleSmall = scaled(
+            TextStyle(
+                fontFamily = labelFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.1.sp
+            )
         ),
-        bodyLarge = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-            letterSpacing = 0.1.sp
+        bodyLarge = scaled(
+            TextStyle(
+                fontFamily = bodyFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 16.sp,
+                lineHeight = 24.sp,
+                letterSpacing = 0.1.sp
+            )
         ),
-        bodyMedium = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.12.sp
+        bodyMedium = scaled(
+            TextStyle(
+                fontFamily = bodyFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.12.sp
+            )
         ),
-        bodySmall = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            letterSpacing = 0.15.sp
+        bodySmall = scaled(
+            TextStyle(
+                fontFamily = bodyFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                letterSpacing = 0.15.sp
+            )
         ),
-        labelLarge = TextStyle(
-            fontFamily = labelFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            letterSpacing = 0.15.sp
+        labelLarge = scaled(
+            TextStyle(
+                fontFamily = labelFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                letterSpacing = 0.15.sp
+            )
         ),
-        labelMedium = TextStyle(
-            fontFamily = labelFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.35.sp
+        labelMedium = scaled(
+            TextStyle(
+                fontFamily = labelFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.35.sp
+            )
         ),
-        labelSmall = TextStyle(
-            fontFamily = labelFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            letterSpacing = 0.45.sp
+        labelSmall = scaled(
+            TextStyle(
+                fontFamily = labelFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.45.sp
+            )
         )
     )
 }

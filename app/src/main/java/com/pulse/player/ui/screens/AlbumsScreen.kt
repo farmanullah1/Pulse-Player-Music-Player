@@ -62,12 +62,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.settings.AlbumsLayoutStyle
+import com.pulse.player.data.settings.ArtworkRadiusMode
 import com.pulse.player.library.AlbumJourneyCalc
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.UnifiedFilterBar
 import com.pulse.player.ui.components.pressScale
 import com.pulse.player.ui.theme.LocalAlbumGridColumns
+import com.pulse.player.ui.theme.LocalScreenLayoutConfig
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.computeAlbumStatsMap
 import com.pulse.player.ui.util.formatTotalDurationCompact
@@ -88,6 +91,7 @@ fun AlbumsScreen(vm: MainViewModel) {
         vm.player.state
     }.collectAsStateWithLifecycle()
     val preferredCols = LocalAlbumGridColumns.current
+    val screenLayout = LocalScreenLayoutConfig.current
     val bottomPad = LocalBottomOverlayPadding.current
     var filterQuery by rememberSaveable { mutableStateOf("") }
 
@@ -192,7 +196,18 @@ fun AlbumsScreen(vm: MainViewModel) {
                 .fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
-            val effectiveCols = if (maxWidth >= 600.dp) (preferredCols + 2).coerceAtMost(6) else preferredCols.coerceIn(2, 4)
+            val isListMode = screenLayout.albumsLayoutStyle == AlbumsLayoutStyle.LIST
+            val effectiveCols = when {
+                isListMode -> 1
+                maxWidth >= 600.dp -> (preferredCols + 2).coerceAtMost(6)
+                else -> preferredCols.coerceIn(2, 4)
+            }
+            val artCornerDp = when (screenLayout.artworkRadiusMode) {
+                ArtworkRadiusMode.MATCH_GLOBAL -> 14.dp
+                ArtworkRadiusMode.SHARP -> 4.dp
+                ArtworkRadiusMode.ROUNDED -> 18.dp
+                ArtworkRadiusMode.CIRCLE -> 999.dp
+            }
 
             LazyVerticalGrid(
                 state = vm.lazyGridStateFor("albums"),
@@ -249,18 +264,17 @@ fun AlbumsScreen(vm: MainViewModel) {
                             parts.joinToString(" · ")
                         }
 
+                        val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = isPinned)
+                        val cardShape = MaterialTheme.shapes.large
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(
-                                width = if (isPinned) 1.5.dp else 1.dp,
-                                color = if (isPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            ),
+                            shape = cardShape,
+                            color = cardSpec.containerColor,
+                            border = cardSpec.border,
+                            tonalElevation = cardSpec.elevation,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .pressScale()
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(cardShape)
                                 .clickable { vm.go(Screen.Detail("album", album.name)) }
                         ) {
                             Box(
@@ -273,7 +287,65 @@ fun AlbumsScreen(vm: MainViewModel) {
                                     )
                                 )
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                if (isListMode) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Artwork(
+                                            uri = album.artUri,
+                                            size = 64.dp,
+                                            radius = artCornerDp.coerceAtMost(32.dp),
+                                            px = 256
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            if (screenLayout.albumsShowMetadata) {
+                                                Text(album.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(metaLine, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = { vm.playAlbum(album.name, shuffle = false) },
+                                                modifier = Modifier.size(48.dp).testTag("album_play_${album.name}")
+                                            ) {
+                                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play ${album.name}", tint = MaterialTheme.colorScheme.primary)
+                                            }
+                                            IconButton(
+                                                onClick = { vm.togglePinnedAlbum(album.name) },
+                                                modifier = Modifier.size(48.dp).testTag("album_pin_${album.name}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                                    contentDescription = if (isPinned) "Unpin ${album.name}" else "Pin ${album.name}",
+                                                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Box {
+                                                IconButton(
+                                                    onClick = { menuOpen = true },
+                                                    modifier = Modifier.size(48.dp).testTag("album_menu_${album.name}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.MoreVert,
+                                                        contentDescription = "Album options for ${album.name}",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                AlbumOverflowMenu(
+                                                    expanded = menuOpen,
+                                                    onDismiss = { menuOpen = false },
+                                                    albumName = album.name,
+                                                    isPinned = isPinned,
+                                                    vm = vm
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else Column(modifier = Modifier.padding(10.dp)) {
                                     Box(modifier = Modifier.fillMaxWidth()) {
                                         Artwork(
                                             uri = album.artUri,
@@ -284,11 +356,35 @@ fun AlbumsScreen(vm: MainViewModel) {
                                                 .border(
                                                     1.dp,
                                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                                                    RoundedCornerShape(14.dp)
+                                                    RoundedCornerShape(artCornerDp.coerceAtMost(24.dp))
                                                 ),
-                                            radius = 14.dp,
+                                            radius = artCornerDp.coerceAtMost(75.dp),
                                             px = 384
                                         )
+                                        if (screenLayout.albumsLayoutStyle == AlbumsLayoutStyle.OVERLAY) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .clip(RoundedCornerShape(artCornerDp.coerceAtMost(24.dp)))
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            0f to Color.Transparent,
+                                                            0.52f to Color.Transparent,
+                                                            1f to Color.Black.copy(alpha = 0.78f)
+                                                        )
+                                                    )
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(start = 10.dp, end = 42.dp, bottom = 8.dp)
+                                            ) {
+                                                Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+                                                if (screenLayout.albumsShowMetadata) {
+                                                    Text(album.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                                                }
+                                            }
+                                        }
                                         if (isPinned) {
                                             Surface(
                                                 shape = CircleShape,
@@ -333,29 +429,33 @@ fun AlbumsScreen(vm: MainViewModel) {
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = album.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = album.artist,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = metaLine,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    if (screenLayout.albumsLayoutStyle != AlbumsLayoutStyle.OVERLAY) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = album.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (screenLayout.albumsShowMetadata) {
+                                            Text(
+                                                text = album.artist,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = metaLine,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                     val completion = albumCompletionMap[albumKey] ?: 0f
                                     Spacer(Modifier.height(5.dp))
                                     LinearProgressIndicator(
@@ -413,45 +513,13 @@ fun AlbumsScreen(vm: MainViewModel) {
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            DropdownMenu(
+                                            AlbumOverflowMenu(
                                                 expanded = menuOpen,
-                                                onDismissRequest = { menuOpen = false }
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Play Album") },
-                                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        vm.playAlbum(album.name, shuffle = false)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("Shuffle Album") },
-                                                    leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        vm.playAlbum(album.name, shuffle = true)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("Queue Next") },
-                                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        vm.queueAlbumNext(album.name)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(if (isPinned) "Unpin Album" else "Pin Album") },
-                                                    leadingIcon = {
-                                                        Icon(if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null)
-                                                    },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        vm.togglePinnedAlbum(album.name)
-                                                    }
-                                                )
-                                            }
+                                                onDismiss = { menuOpen = false },
+                                                albumName = album.name,
+                                                isPinned = isPinned,
+                                                vm = vm
+                                            )
                                         }
                                     }
                                 }
@@ -461,5 +529,54 @@ fun AlbumsScreen(vm: MainViewModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AlbumOverflowMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    albumName: String,
+    isPinned: Boolean,
+    vm: MainViewModel
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss
+    ) {
+        DropdownMenuItem(
+            text = { Text("Play Album") },
+            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
+            onClick = {
+                onDismiss()
+                vm.playAlbum(albumName, shuffle = false)
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("Shuffle Album") },
+            leadingIcon = { Icon(Icons.Rounded.Shuffle, null) },
+            onClick = {
+                onDismiss()
+                vm.playAlbum(albumName, shuffle = true)
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("Queue Next") },
+            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+            onClick = {
+                onDismiss()
+                vm.queueAlbumNext(albumName)
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(if (isPinned) "Unpin Album" else "Pin Album") },
+            leadingIcon = {
+                Icon(if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null)
+            },
+            onClick = {
+                onDismiss()
+                vm.togglePinnedAlbum(albumName)
+            }
+        )
     }
 }

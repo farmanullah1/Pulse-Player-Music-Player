@@ -13,6 +13,7 @@ sealed interface Screen {
     data object Transcribe : Screen
     data object GenerateMusic : Screen
     data object Customize : Screen
+    data object PersonalizationHub : Screen
     data object ExcludedFolders : Screen
     data object RecycleBin : Screen
     data object ErrorLog : Screen

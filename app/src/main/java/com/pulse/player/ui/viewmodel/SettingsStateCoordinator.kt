@@ -6,12 +6,26 @@ import androidx.palette.graphics.Palette
 import com.pulse.player.data.db.PulseDb
 import com.pulse.player.data.db.TrackWithFav
 import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.settings.AlbumsLayoutStyle
+import com.pulse.player.data.settings.AnimationSpeedPreset
+import com.pulse.player.data.settings.ArtistsLayoutStyle
 import com.pulse.player.data.settings.ArtworkGestureAction
+import com.pulse.player.data.settings.ArtworkRadiusMode
+import com.pulse.player.data.settings.BottomBarStyle
 import com.pulse.player.data.settings.BottomNavLabelMode
+import com.pulse.player.data.settings.CardSurfaceStyle
+import com.pulse.player.data.settings.ChromeConfig
+import com.pulse.player.data.settings.ColorEngineConfig
 import com.pulse.player.data.settings.ColorSource
+import com.pulse.player.data.settings.CustomizationProfile
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.GlassBorderStyle
 import com.pulse.player.data.settings.HapticStrength
+import com.pulse.player.data.settings.HexColorCodec
+import com.pulse.player.data.settings.IconStylePreset
+import com.pulse.player.data.settings.LetterSpacingPreset
+import com.pulse.player.data.settings.LookPresetCodec
+import com.pulse.player.data.settings.LookPresetSnapshot
 import com.pulse.player.data.settings.LyricsAlignment
 import com.pulse.player.data.settings.LyricsDimLevel
 import com.pulse.player.data.settings.LyricsLineSpacing
@@ -19,16 +33,29 @@ import com.pulse.player.data.settings.LyricsTextSize
 import com.pulse.player.data.settings.MiniPlayerExtraAction
 import com.pulse.player.data.settings.MiniPlayerProgressPos
 import com.pulse.player.data.settings.MiniPlayerStyle
+import com.pulse.player.data.settings.NavTransitionStyle
+import com.pulse.player.data.settings.NpArtworkShape
+import com.pulse.player.data.settings.NpBackgroundStyle
+import com.pulse.player.data.settings.NpPlayButtonShape
+import com.pulse.player.data.settings.PlaylistsLayoutStyle
 import com.pulse.player.data.settings.SavedStudioPreset
+import com.pulse.player.data.settings.ScreenLayoutConfig
 import com.pulse.player.data.settings.SeekStylePreset
 import com.pulse.player.data.settings.SettingsStore
+import com.pulse.player.data.settings.ShakeSensitivity
 import com.pulse.player.data.settings.ShareCardTheme
+import com.pulse.player.data.settings.SpacingScalePreset
 import com.pulse.player.data.settings.StudioPresetCodec
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.ThemeScheduleConfig
+import com.pulse.player.data.settings.TopBarStyle
+import com.pulse.player.data.settings.TrackRowDensity
 import com.pulse.player.data.settings.TrackSwipeAction
+import com.pulse.player.data.settings.TypographyComfortConfig
 import com.pulse.player.data.settings.VisualizerStyle
 import com.pulse.player.data.settings.WidgetLayoutStyle
 import com.pulse.player.data.settings.WidgetOpacityPreset
+import java.util.UUID
 import com.pulse.player.playback.PlaybackEngine
 import com.pulse.player.playback.PlayerController
 import com.pulse.player.playback.toTrack
@@ -136,12 +163,198 @@ class SettingsStateCoordinator(
     val frostedBlurIntensity: StateFlow<Float> = settings.frostedBlurIntensity.stateIn(scope, SharingStarted.Eagerly, 0.72f)
     val frostedTintAlpha: StateFlow<Float> = settings.frostedTintAlpha.stateIn(scope, SharingStarted.Eagerly, 0.22f)
     val frostedGlobalChrome: StateFlow<Boolean> = settings.frostedGlobalChrome.stateIn(scope, SharingStarted.Eagerly, true)
+    val defaultStartTab: StateFlow<String> = settings.defaultStartTab.stateIn(scope, SharingStarted.Eagerly, "For you")
+    val heroGreetingName: StateFlow<String> = settings.heroGreetingName.stateIn(scope, SharingStarted.Eagerly, "")
+    val cardSurfaceStyle: StateFlow<CardSurfaceStyle> = settings.cardSurfaceStyle.stateIn(scope, SharingStarted.Eagerly, CardSurfaceStyle.ELEVATED)
+    val trackRowDensity: StateFlow<TrackRowDensity> = settings.trackRowDensity.stateIn(scope, SharingStarted.Eagerly, TrackRowDensity.BALANCED)
+    val showRowAlbum: StateFlow<Boolean> = settings.showRowAlbum.stateIn(scope, SharingStarted.Eagerly, true)
+    val showRowDuration: StateFlow<Boolean> = settings.showRowDuration.stateIn(scope, SharingStarted.Eagerly, true)
+    val showRowCodecBadge: StateFlow<Boolean> = settings.showRowCodecBadge.stateIn(scope, SharingStarted.Eagerly, true)
+    val showRowArtwork: StateFlow<Boolean> = settings.showRowArtwork.stateIn(scope, SharingStarted.Eagerly, true)
+    val showRowFavorite: StateFlow<Boolean> = settings.showRowFavorite.stateIn(scope, SharingStarted.Eagerly, true)
+    val npArtworkShape: StateFlow<NpArtworkShape> = settings.npArtworkShape.stateIn(scope, SharingStarted.Eagerly, NpArtworkShape.ROUNDED)
+    val npPlayButtonShape: StateFlow<NpPlayButtonShape> = settings.npPlayButtonShape.stateIn(scope, SharingStarted.Eagerly, NpPlayButtonShape.CIRCLE)
+    val npBackgroundStyle: StateFlow<NpBackgroundStyle> = settings.npBackgroundStyle.stateIn(scope, SharingStarted.Eagerly, NpBackgroundStyle.BLURRED_ART)
+    val animationSpeedPreset: StateFlow<AnimationSpeedPreset> = settings.animationSpeedPreset.stateIn(scope, SharingStarted.Eagerly, AnimationSpeedPreset.NORMAL)
+    val navTransitionStyle: StateFlow<NavTransitionStyle> = settings.navTransitionStyle.stateIn(scope, SharingStarted.Eagerly, NavTransitionStyle.FADE)
+    val shakeToShuffleSensitivity: StateFlow<ShakeSensitivity> = settings.shakeToShuffleSensitivity.stateIn(scope, SharingStarted.Eagerly, ShakeSensitivity.OFF)
+    val colorEngineConfig: StateFlow<ColorEngineConfig> = settings.customization.colorEngineConfig.stateIn(scope, SharingStarted.Eagerly, ColorEngineConfig())
+    val themeScheduleConfig: StateFlow<ThemeScheduleConfig> = settings.customization.themeScheduleConfig.stateIn(scope, SharingStarted.Eagerly, ThemeScheduleConfig())
+    val chromeConfig: StateFlow<ChromeConfig> = settings.customization.chromeConfig.stateIn(scope, SharingStarted.Eagerly, ChromeConfig())
+    val screenLayoutConfig: StateFlow<ScreenLayoutConfig> = settings.customization.screenLayoutConfig.stateIn(scope, SharingStarted.Eagerly, ScreenLayoutConfig())
+    val typographyComfortConfig: StateFlow<TypographyComfortConfig> = settings.customization.typographyComfortConfig.stateIn(scope, SharingStarted.Eagerly, TypographyComfortConfig())
+    val savedCustomizationProfiles: StateFlow<List<CustomizationProfile>> = settings.customization.savedProfiles.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val artworkAccent = MutableStateFlow(PulseColors.StudioAmber)
     val artworkPalette = MutableStateFlow(ArtworkPalette.Default)
 
     fun setFrostedBlurIntensity(value: Float) = scope.launch { settings.setFrostedBlurIntensity(value) }
     fun setFrostedTintAlpha(value: Float) = scope.launch { settings.setFrostedTintAlpha(value) }
     fun setFrostedGlobalChrome(enabled: Boolean) = scope.launch { settings.setFrostedGlobalChrome(enabled) }
+    fun setDefaultStartTab(tab: String) = scope.launch { settings.setDefaultStartTab(tab) }
+    fun setHomeTabsSafe(tabs: List<String>) = scope.launch { settings.setHomeTabsSafe(tabs) }
+    fun setHeroGreetingName(name: String) = scope.launch { settings.setHeroGreetingName(name) }
+    fun setCardSurfaceStyle(style: CardSurfaceStyle) = scope.launch { settings.setCardSurfaceStyle(style) }
+    fun setTrackRowDensity(density: TrackRowDensity) = scope.launch { settings.setTrackRowDensity(density) }
+    fun setShowRowAlbum(show: Boolean) = scope.launch { settings.setShowRowAlbum(show) }
+    fun setShowRowDuration(show: Boolean) = scope.launch { settings.setShowRowDuration(show) }
+    fun setShowRowCodecBadge(show: Boolean) = scope.launch { settings.setShowRowCodecBadge(show) }
+    fun setShowRowArtwork(show: Boolean) = scope.launch { settings.setShowRowArtwork(show) }
+    fun setShowRowFavorite(show: Boolean) = scope.launch { settings.setShowRowFavorite(show) }
+    fun setNpArtworkShape(shape: NpArtworkShape) = scope.launch { settings.setNpArtworkShape(shape) }
+    fun setNpPlayButtonShape(shape: NpPlayButtonShape) = scope.launch { settings.setNpPlayButtonShape(shape) }
+    fun setNpBackgroundStyle(style: NpBackgroundStyle) = scope.launch { settings.setNpBackgroundStyle(style) }
+    fun setAnimationSpeedPreset(preset: AnimationSpeedPreset) = scope.launch { settings.setAnimationSpeedPreset(preset) }
+    fun setNavTransitionStyle(style: NavTransitionStyle) = scope.launch { settings.setNavTransitionStyle(style) }
+    fun setShakeToShuffleSensitivity(sensitivity: ShakeSensitivity) = scope.launch { settings.setShakeToShuffleSensitivity(sensitivity) }
+
+    // Extended Color Engine & Schedule setters
+    fun setSecondarySeedColor(argb: Int) = scope.launch { settings.customization.setSecondarySeedColor(argb) }
+    fun setColorVibrancy(v: Float) = scope.launch { settings.customization.setColorVibrancy(v) }
+    fun setSurfaceTintStrength(v: Float) = scope.launch { settings.customization.setSurfaceTintStrength(v) }
+    fun setHighContrastText(enabled: Boolean) = scope.launch { settings.customization.setHighContrastText(enabled) }
+    fun setScreenAccentOverride(screenKey: String, argb: Int?) = scope.launch { settings.customization.setScreenAccentOverride(screenKey, argb) }
+    fun setWallpaperBlur(v: Float) = scope.launch { settings.customization.setWallpaperBlur(v) }
+    fun setWallpaperDim(v: Float) = scope.launch { settings.customization.setWallpaperDim(v) }
+    fun setThemeScheduleEnabled(enabled: Boolean) = scope.launch { settings.customization.setThemeScheduleEnabled(enabled) }
+    fun setThemeDayStartHour(hour: Int) = scope.launch { settings.customization.setThemeDayStartHour(hour) }
+    fun setThemeNightStartHour(hour: Int) = scope.launch { settings.customization.setThemeNightStartHour(hour) }
+    fun setThemeDayMode(mode: ThemeMode) = scope.launch { settings.customization.setThemeDayMode(mode) }
+    fun setThemeNightMode(mode: ThemeMode) = scope.launch { settings.customization.setThemeNightMode(mode) }
+
+    // Chrome setters
+    fun setBottomBarStyle(style: BottomBarStyle) = scope.launch { settings.customization.setBottomBarStyle(style) }
+    fun setSwipeTabsEnabled(enabled: Boolean) = scope.launch { settings.customization.setSwipeTabsEnabled(enabled) }
+    fun setTopBarStyle(style: TopBarStyle) = scope.launch { settings.customization.setTopBarStyle(style) }
+    fun setHeaderShortcutOrder(order: List<String>) = scope.launch { settings.customization.setHeaderShortcutOrder(order) }
+    fun setHeaderShortcutVisible(id: String, visible: Boolean) = scope.launch { settings.customization.setHeaderShortcutVisible(id, visible) }
+
+    // Per-screen setters
+    fun setSongsShowAlphaScroller(show: Boolean) = scope.launch { settings.customization.setSongsShowAlphaScroller(show) }
+    fun setAlbumsLayoutStyle(style: AlbumsLayoutStyle) = scope.launch { settings.customization.setAlbumsLayoutStyle(style) }
+    fun setAlbumsShowMetadata(show: Boolean) = scope.launch { settings.customization.setAlbumsShowMetadata(show) }
+    fun setArtistsLayoutStyle(style: ArtistsLayoutStyle) = scope.launch { settings.customization.setArtistsLayoutStyle(style) }
+    fun setArtistsGridColumns(cols: Int) = scope.launch { settings.customization.setArtistsGridColumns(cols) }
+    fun setPlaylistsLayoutStyle(style: PlaylistsLayoutStyle) = scope.launch { settings.customization.setPlaylistsLayoutStyle(style) }
+    fun setPlaylistsShowMeta(show: Boolean) = scope.launch { settings.customization.setPlaylistsShowMeta(show) }
+    fun setFoldersShowTrackCount(show: Boolean) = scope.launch { settings.customization.setFoldersShowTrackCount(show) }
+    fun setArtworkRadiusMode(mode: ArtworkRadiusMode) = scope.launch { settings.customization.setArtworkRadiusMode(mode) }
+
+    // Typography & comfort setters
+    fun setFontScale(scale: Float) = scope.launch { settings.customization.setFontScale(scale) }
+    fun setLetterSpacingPreset(preset: LetterSpacingPreset) = scope.launch { settings.customization.setLetterSpacingPreset(preset) }
+    fun setUppercaseSectionLabels(enabled: Boolean) = scope.launch { settings.customization.setUppercaseSectionLabels(enabled) }
+    fun setIconStylePreset(preset: IconStylePreset) = scope.launch { settings.customization.setIconStylePreset(preset) }
+    fun setSpacingScalePreset(preset: SpacingScalePreset) = scope.launch { settings.customization.setSpacingScalePreset(preset) }
+    fun setKeepScreenOnNowPlaying(enabled: Boolean) = scope.launch { settings.customization.setKeepScreenOnNowPlaying(enabled) }
+    fun setLyricsBeatGlow(enabled: Boolean) = scope.launch { settings.customization.setLyricsBeatGlow(enabled) }
+
+    // Section resets
+    fun resetLayoutDefaults() = scope.launch { settings.resetLayoutDefaults() }
+    fun resetCardStyleDefaults() = scope.launch { settings.resetCardStyleDefaults() }
+    fun resetNowPlayingStyleDefaults() = scope.launch { settings.resetNowPlayingStyleDefaults() }
+    fun resetMotionDefaults() = scope.launch { settings.resetMotionDefaults() }
+    fun resetColorEngineDefaults() = scope.launch { settings.customization.resetColorEngineDefaults() }
+    fun resetChromeDefaults() = scope.launch { settings.customization.resetChromeDefaults() }
+    fun resetScreenLayoutsDefaults() = scope.launch { settings.customization.resetScreenLayoutsDefaults() }
+    fun resetTypographyDefaults() = scope.launch { settings.customization.resetTypographyDefaults() }
+    fun resetAllVisualDefaults() = scope.launch { settings.resetAllVisualDefaults() }
+
+    // Profile CRUD
+    fun captureCustomizationProfile(id: String = UUID.randomUUID().toString().take(12), name: String): CustomizationProfile {
+        val code = LookPresetCodec.encode(captureLookPreset())
+        val hex = HexColorCodec.toHexRgb(if (seedColor.value != 0) seedColor.value else 0xFFF5A623.toInt())
+        return CustomizationProfile(
+            id = id,
+            name = name,
+            updatedAtMs = System.currentTimeMillis(),
+            themeMode = themeMode.value,
+            skinId = skinId.value,
+            colorSource = colorSource.value,
+            seedColor = seedColor.value,
+            accentHexPreview = hex,
+            lookCode = code
+        )
+    }
+    fun upsertCustomizationProfile(profile: CustomizationProfile) = scope.launch { settings.customization.upsertProfile(profile) }
+    fun renameCustomizationProfile(id: String, newName: String) = scope.launch { settings.customization.renameProfile(id, newName) }
+    fun deleteCustomizationProfile(id: String) = scope.launch { settings.customization.deleteProfile(id) }
+    fun duplicateCustomizationProfile(sourceId: String) = scope.launch {
+        settings.customization.duplicateProfile(sourceId, UUID.randomUUID().toString().take(12), System.currentTimeMillis())
+    }
+
+    fun captureLookPreset(): LookPresetSnapshot {
+        val ce = colorEngineConfig.value
+        val sc = themeScheduleConfig.value
+        val ch = chromeConfig.value
+        val sl = screenLayoutConfig.value
+        val tc = typographyComfortConfig.value
+        return LookPresetSnapshot(
+            cornerRadiusDp = cornerRadiusDp.value,
+            cardSurfaceStyle = cardSurfaceStyle.value,
+            trackRowDensity = trackRowDensity.value,
+            showRowAlbum = showRowAlbum.value,
+            showRowDuration = showRowDuration.value,
+            showRowCodecBadge = showRowCodecBadge.value,
+            showRowArtwork = showRowArtwork.value,
+            showRowFavorite = showRowFavorite.value,
+            npArtworkShape = npArtworkShape.value,
+            npPlayButtonShape = npPlayButtonShape.value,
+            npBackgroundStyle = npBackgroundStyle.value,
+            animationSpeed = animationSpeedPreset.value,
+            navTransitionStyle = navTransitionStyle.value,
+            shakeSensitivity = shakeToShuffleSensitivity.value,
+            heroGreetingName = heroGreetingName.value,
+            homeTabs = homeTabsList.value,
+            defaultStartTab = defaultStartTab.value,
+            forYouOrder = forYouSectionOrder.value,
+            hiddenForYouSections = hiddenForYouSections.value.toList(),
+            themeMode = themeMode.value,
+            skinId = skinId.value,
+            colorSource = colorSource.value,
+            seedColor = seedColor.value,
+            secondarySeedColor = ce.secondarySeedColor,
+            colorVibrancy = ce.colorVibrancy,
+            surfaceTintStrength = ce.surfaceTintStrength,
+            highContrastText = ce.highContrastText,
+            screenAccentOverrides = ce.screenAccentOverrides,
+            wallpaperBlur = ce.wallpaperBlur,
+            wallpaperDim = ce.wallpaperDim,
+            scheduleEnabled = sc.enabled,
+            dayStartHour = sc.dayStartHour,
+            nightStartHour = sc.nightStartHour,
+            dayMode = sc.dayMode,
+            nightMode = sc.nightMode,
+            bottomBarStyle = ch.bottomBarStyle,
+            bottomNavLabelMode = bottomNavLabelMode.value,
+            swipeTabsEnabled = ch.swipeTabsEnabled,
+            topBarStyle = ch.topBarStyle,
+            headerShortcutOrder = ch.headerShortcutOrder,
+            hiddenHeaderShortcuts = ch.hiddenHeaderShortcuts,
+            songsShowAlphaScroller = sl.songsShowAlphabetScroller,
+            albumsLayoutStyle = sl.albumsLayoutStyle,
+            albumsShowMetadata = sl.albumsShowMetadata,
+            albumGridColumns = albumGridColumns.value,
+            artistsLayoutStyle = sl.artistsLayoutStyle,
+            artistsGridColumns = sl.artistsGridColumns,
+            playlistsLayoutStyle = sl.playlistsLayoutStyle,
+            playlistsShowMeta = sl.playlistsShowMeta,
+            foldersShowTrackCount = sl.foldersShowTrackCount,
+            artworkRadiusMode = sl.artworkRadiusMode,
+            fontStyle = fontStyle.value,
+            fontScale = tc.fontScale,
+            letterSpacing = tc.letterSpacing,
+            uppercaseSectionLabels = tc.uppercaseSectionLabels,
+            iconStyle = tc.iconStyle,
+            spacingScale = tc.spacingScale,
+            keepScreenOnNowPlaying = tc.keepScreenOnNowPlaying,
+            lyricsBeatGlow = tc.lyricsBeatGlow,
+            seekStyle = seekStyle.value
+        )
+    }
+
+    fun applyLookPreset(snapshot: LookPresetSnapshot) = scope.launch {
+        settings.applyLookPresetSnapshot(snapshot)
+    }
 
     fun setSmartShuffleEnabled(enabled: Boolean) = scope.launch {
         settings.setSmartShuffleEnabled(enabled)

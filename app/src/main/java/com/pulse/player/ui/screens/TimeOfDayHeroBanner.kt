@@ -42,6 +42,7 @@ import com.pulse.player.library.DayGreetingPlanner
 import com.pulse.player.library.DaySlot
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.Artwork
+import com.pulse.player.ui.theme.LocalHeroGreetingName
 import com.pulse.player.ui.theme.Pulse
 import java.time.LocalTime
 
@@ -105,8 +106,12 @@ internal fun TimeOfDayHeroBanner(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
+                    val customName = LocalHeroGreetingName.current
+                    val greetingTitle = remember(model.slot.greeting, customName) {
+                        if (customName.isNotBlank()) "${model.slot.greeting}, $customName" else model.slot.greeting
+                    }
                     Text(
-                        text = model.slot.greeting,
+                        text = greetingTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,

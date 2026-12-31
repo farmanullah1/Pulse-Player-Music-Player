@@ -22,13 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,8 +54,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulse.player.data.settings.CardSurfaceStyle
 import com.pulse.player.ui.components.glassBorderBrush
 import com.pulse.player.ui.components.glassTopSheen
+import com.pulse.player.ui.theme.LocalCardStyle
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -67,18 +73,46 @@ internal enum class SettingsCategory(val label: String) {
 
 @Composable
 internal fun SettingsSectionCard(content: @Composable ColumnScope.() -> Unit) {
+    val cardStyle = LocalCardStyle.current
+    val shape = MaterialTheme.shapes.large
+    val (bg, border, elevation) = when (cardStyle) {
+        CardSurfaceStyle.ELEVATED -> Triple(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            BorderStroke(1.dp, glassBorderBrush(accentWeight = 0.22f)),
+            4.dp
+        )
+        CardSurfaceStyle.OUTLINED -> Triple(
+            MaterialTheme.colorScheme.surface,
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            0.dp
+        )
+        CardSurfaceStyle.FLAT -> Triple(
+            MaterialTheme.colorScheme.surfaceContainer,
+            null,
+            0.dp
+        )
+        CardSurfaceStyle.TONAL_GLASS -> Triple(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)),
+            0.dp
+        )
+    }
+    val comfort = com.pulse.player.ui.theme.LocalTypographyComfort.current
+    val itemGap = (10f * comfort.spacingScale.multiplier).dp
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, glassBorderBrush(accentWeight = 0.22f))
+        shape = shape,
+        color = bg,
+        border = border,
+        tonalElevation = elevation,
+        shadowElevation = elevation
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassTopSheen(strength = 0.5f)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .then(if (cardStyle == CardSurfaceStyle.TONAL_GLASS || cardStyle == CardSurfaceStyle.ELEVATED) Modifier.glassTopSheen(strength = 0.45f) else Modifier)
+                .padding((16f * comfort.spacingScale.multiplier).coerceIn(12f, 20f).dp),
+            verticalArrangement = Arrangement.spacedBy(itemGap),
             content = content
         )
     }
@@ -91,9 +125,10 @@ internal fun SettingsRowDivider() {
 
 @Composable
 fun SettingsSectionHeader(title: String) {
+    val uppercase = com.pulse.player.ui.theme.LocalTypographyComfort.current.uppercaseSectionLabels
     Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
+        text = if (uppercase) title.uppercase() else title,
+        style = if (uppercase) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
@@ -243,62 +278,124 @@ fun SettingsActionRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeTabsDialog(
     homeTabsList: List<String>,
-    onApply: (List<String>) -> Unit,
+    defaultStartTab: String = homeTabsList.firstOrNull() ?: "For you",
+    onApply: (List<String>, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val allTabs = listOf("For you", "Songs", "Playlists", "Folders", "Albums", "Artists")
-    var currentSelection by remember(homeTabsList) { mutableStateOf(homeTabsList.toSet()) }
+    var visibleOrder by remember(homeTabsList) {
+        mutableStateOf(homeTabsList.filter { it in allTabs }.ifEmpty { listOf("For you") })
+    }
+    var selectedStartTab by remember(defaultStartTab, homeTabsList) {
+        mutableStateOf(
+            visibleOrder.firstOrNull { it.equals(defaultStartTab, ignoreCase = true) }
+                ?: visibleOrder.first()
+        )
+    }
+    val displayOrder = remember(visibleOrder) {
+        visibleOrder + allTabs.filterNot { it in visibleOrder }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Home Tabs Arrangement") },
+        title = { Text("Home Tabs & Start Tab") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Select which tabs appear on the home screen:",
+                    "Show, hide, reorder tabs, and pick which tab opens at launch:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                allTabs.forEach { tabName ->
-                    val isChecked = tabName in currentSelection
+                displayOrder.forEach { tabName ->
+                    val visIdx = visibleOrder.indexOf(tabName)
+                    val isChecked = visIdx >= 0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                currentSelection = if (isChecked) {
-                                    if (currentSelection.size > 1) currentSelection - tabName else currentSelection
-                                } else {
-                                    currentSelection + tabName
-                                }
-                            }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
                             checked = isChecked,
                             onCheckedChange = { check ->
-                                currentSelection = if (check) currentSelection + tabName else {
-                                    if (currentSelection.size > 1) currentSelection - tabName else currentSelection
+                                val next = if (check) {
+                                    visibleOrder + tabName
+                                } else {
+                                    if (visibleOrder.size > 1) visibleOrder - tabName else visibleOrder
+                                }
+                                visibleOrder = next
+                                if (next.none { it.equals(selectedStartTab, ignoreCase = true) }) {
+                                    selectedStartTab = next.first()
                                 }
                             }
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(tabName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            tabName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isChecked) {
+                            IconButton(
+                                enabled = visIdx > 0,
+                                onClick = {
+                                    val copy = visibleOrder.toMutableList()
+                                    copy.removeAt(visIdx)
+                                    copy.add(visIdx - 1, tabName)
+                                    visibleOrder = copy
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move $tabName up")
+                            }
+                            IconButton(
+                                enabled = visIdx < visibleOrder.lastIndex,
+                                onClick = {
+                                    val copy = visibleOrder.toMutableList()
+                                    copy.removeAt(visIdx)
+                                    copy.add(visIdx + 1, tabName)
+                                    visibleOrder = copy
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move $tabName down")
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Default Start Tab",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    visibleOrder.forEach { tabName ->
+                        FilterChip(
+                            selected = tabName.equals(selectedStartTab, ignoreCase = true),
+                            onClick = { selectedStartTab = tabName },
+                            label = { Text(tabName) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
                     }
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onApply(allTabs.filter { it in currentSelection }) },
+                onClick = { onApply(visibleOrder, selectedStartTab) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,

@@ -635,6 +635,14 @@ fun SeekBar(
 fun TransportRow(s: PlaybackUiState, p: PlayerController) {
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
+    val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+    val playShape = when (npStyle.playButtonShape) {
+        com.pulse.player.data.settings.NpPlayButtonShape.CIRCLE -> CircleShape
+        com.pulse.player.data.settings.NpPlayButtonShape.SQUIRCLE -> androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+        com.pulse.player.data.settings.NpPlayButtonShape.ROUNDED_SQUARE -> androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+        com.pulse.player.data.settings.NpPlayButtonShape.CAPSULE -> androidx.compose.foundation.shape.RoundedCornerShape(50)
+    }
+    val playWidth = if (npStyle.playButtonShape == com.pulse.player.data.settings.NpPlayButtonShape.CAPSULE) 96.dp else 76.dp
     val playInteraction = remember { MutableInteractionSource() }
     val isPlayPressed by playInteraction.collectIsPressedAsState()
     val playScale by animateFloatAsState(
@@ -683,8 +691,9 @@ fun TransportRow(s: PlaybackUiState, p: PlayerController) {
                 p.togglePlay()
             },
             interactionSource = playInteraction,
+            shape = playShape,
             modifier = Modifier
-                .size(76.dp)
+                .size(width = playWidth, height = 76.dp)
                 .graphicsLayer {
                     scaleX = playScale
                     scaleY = playScale

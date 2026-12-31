@@ -21,6 +21,7 @@ class SettingsStore internal constructor(
     constructor(ctx: Context) : this(ctx.dataStore, SecureApiKeyStore(ctx.applicationContext))
 
     private val K = SettingsKeys
+    val customization = CustomizationStore(store)
     private val keyMigrationMutex = Mutex()
     @Volatile
     private var legacyKeyMigrated = false
@@ -733,10 +734,191 @@ class SettingsStore internal constructor(
         it[K.frostedGlobalChrome] = enabled
     }
 
+    val defaultStartTab: Flow<String> = store.data.map { prefs ->
+        val visible = parseHomeTabs(prefs[K.homeTabs])
+        val raw = prefs[K.defaultStartTab]?.trim().orEmpty()
+        visible.firstOrNull { it.equals(raw, ignoreCase = true) } ?: visible.first()
+    }
+    val heroGreetingName: Flow<String> = store.data.map { prefs ->
+        PersonalizationSanitizer.sanitizeGreetingName(prefs[K.heroGreetingName].orEmpty())
+    }
+    val cardSurfaceStyle: Flow<CardSurfaceStyle> = store.data.map { prefs ->
+        CardSurfaceStyle.fromId(prefs[K.cardSurfaceStyle])
+    }
+    val trackRowDensity: Flow<TrackRowDensity> = store.data.map { prefs ->
+        TrackRowDensity.fromId(prefs[K.trackRowDensity])
+    }
+    val showRowAlbum: Flow<Boolean> = store.data.map { it[K.showRowAlbum] ?: true }
+    val showRowDuration: Flow<Boolean> = store.data.map { it[K.showRowDuration] ?: true }
+    val showRowCodecBadge: Flow<Boolean> = store.data.map { it[K.showRowCodecBadge] ?: true }
+    val showRowArtwork: Flow<Boolean> = store.data.map { it[K.showRowArtwork] ?: true }
+    val showRowFavorite: Flow<Boolean> = store.data.map { it[K.showRowFavorite] ?: true }
+    val npArtworkShape: Flow<NpArtworkShape> = store.data.map { prefs ->
+        NpArtworkShape.fromId(prefs[K.playerCoverShape])
+    }
+    val npPlayButtonShape: Flow<NpPlayButtonShape> = store.data.map { prefs ->
+        NpPlayButtonShape.fromId(prefs[K.npPlayButtonShape])
+    }
+    val npBackgroundStyle: Flow<NpBackgroundStyle> = store.data.map { prefs ->
+        NpBackgroundStyle.fromId(prefs[K.npBackgroundStyle])
+    }
+    val animationSpeedPreset: Flow<AnimationSpeedPreset> = store.data.map { prefs ->
+        AnimationSpeedPreset.fromId(prefs[K.animationSpeedPreset])
+    }
+    val navTransitionStyle: Flow<NavTransitionStyle> = store.data.map { prefs ->
+        NavTransitionStyle.fromId(prefs[K.navTransitionStyle])
+    }
+    val shakeToShuffleSensitivity: Flow<ShakeSensitivity> = store.data.map { prefs ->
+        ShakeSensitivity.fromId(prefs[K.shakeToShuffleSensitivity])
+    }
+
+    suspend fun setDefaultStartTab(tab: String) = store.edit { prefs ->
+        val visible = parseHomeTabs(prefs[K.homeTabs])
+        val resolved = visible.firstOrNull { it.equals(tab.trim(), ignoreCase = true) } ?: visible.first()
+        prefs[K.defaultStartTab] = resolved
+    }
+
+    suspend fun setHomeTabsSafe(tabs: List<String>) = store.edit { prefs ->
+        val cleaned = tabs.map { it.trim() }.filter { it in DEFAULT_HOME_TABS }.distinct()
+            .ifEmpty { listOf("For you") }
+        prefs[K.homeTabs] = cleaned.joinToString(",")
+        val currentStart = prefs[K.defaultStartTab]?.trim().orEmpty()
+        if (cleaned.none { it.equals(currentStart, ignoreCase = true) }) {
+            prefs[K.defaultStartTab] = cleaned.first()
+        }
+    }
+
+    suspend fun setHeroGreetingName(name: String) = store.edit {
+        val clean = PersonalizationSanitizer.sanitizeGreetingName(name)
+        if (clean.isEmpty()) it.remove(K.heroGreetingName) else it[K.heroGreetingName] = clean
+    }
+
+    suspend fun setCardSurfaceStyle(style: CardSurfaceStyle) = store.edit { it[K.cardSurfaceStyle] = style.id }
+    suspend fun setTrackRowDensity(density: TrackRowDensity) = store.edit { it[K.trackRowDensity] = density.id }
+    suspend fun setShowRowAlbum(show: Boolean) = store.edit { it[K.showRowAlbum] = show }
+    suspend fun setShowRowDuration(show: Boolean) = store.edit { it[K.showRowDuration] = show }
+    suspend fun setShowRowCodecBadge(show: Boolean) = store.edit { it[K.showRowCodecBadge] = show }
+    suspend fun setShowRowArtwork(show: Boolean) = store.edit { it[K.showRowArtwork] = show }
+    suspend fun setShowRowFavorite(show: Boolean) = store.edit { it[K.showRowFavorite] = show }
+    suspend fun setNpArtworkShape(shape: NpArtworkShape) = store.edit { it[K.playerCoverShape] = shape.id }
+    suspend fun setNpPlayButtonShape(shape: NpPlayButtonShape) = store.edit { it[K.npPlayButtonShape] = shape.id }
+    suspend fun setNpBackgroundStyle(style: NpBackgroundStyle) = store.edit { it[K.npBackgroundStyle] = style.id }
+    suspend fun setAnimationSpeedPreset(preset: AnimationSpeedPreset) = store.edit { it[K.animationSpeedPreset] = preset.id }
+    suspend fun setNavTransitionStyle(style: NavTransitionStyle) = store.edit { it[K.navTransitionStyle] = style.id }
+    suspend fun setShakeToShuffleSensitivity(sensitivity: ShakeSensitivity) = store.edit {
+        it[K.shakeToShuffleSensitivity] = sensitivity.id
+    }
+
+    suspend fun resetLayoutDefaults() = store.edit {
+        it.remove(K.homeTabs)
+        it.remove(K.defaultStartTab)
+        it.remove(K.forYouOrder)
+        it.remove(K.hiddenForYouSections)
+        it.remove(K.heroGreetingName)
+    }
+
+    suspend fun resetCardStyleDefaults() = store.edit {
+        it.remove(K.cornerRadius)
+        it.remove(K.cardSurfaceStyle)
+        it.remove(K.trackRowDensity)
+        it.remove(K.showRowAlbum)
+        it.remove(K.showRowDuration)
+        it.remove(K.showRowCodecBadge)
+        it.remove(K.showRowArtwork)
+        it.remove(K.showRowFavorite)
+    }
+
+    suspend fun resetNowPlayingStyleDefaults() = store.edit {
+        it.remove(K.playerCoverShape)
+        it.remove(K.npPlayButtonShape)
+        it.remove(K.npBackgroundStyle)
+    }
+
+    suspend fun resetMotionDefaults() = store.edit {
+        it.remove(K.animationSpeedPreset)
+        it.remove(K.navTransitionStyle)
+        it.remove(K.shakeToShuffleSensitivity)
+    }
+
+    suspend fun resetAllVisualDefaults() = store.edit {
+        it.remove(K.homeTabs)
+        it.remove(K.defaultStartTab)
+        it.remove(K.forYouOrder)
+        it.remove(K.hiddenForYouSections)
+        it.remove(K.heroGreetingName)
+        it.remove(K.cornerRadius)
+        it.remove(K.cardSurfaceStyle)
+        it.remove(K.trackRowDensity)
+        it.remove(K.showRowAlbum)
+        it.remove(K.showRowDuration)
+        it.remove(K.showRowCodecBadge)
+        it.remove(K.showRowArtwork)
+        it.remove(K.showRowFavorite)
+        it.remove(K.playerCoverShape)
+        it.remove(K.npPlayButtonShape)
+        it.remove(K.npBackgroundStyle)
+        it.remove(K.animationSpeedPreset)
+        it.remove(K.navTransitionStyle)
+        it.remove(K.shakeToShuffleSensitivity)
+    }.also { customization.resetExtendedAllDefaults() }
+
+    suspend fun applyLookPresetSnapshot(snapshot: LookPresetSnapshot) = store.edit { prefs ->
+        prefs[K.cornerRadius] = PersonalizationSanitizer.clampCornerRadius(snapshot.cornerRadiusDp)
+        prefs[K.cardSurfaceStyle] = snapshot.cardSurfaceStyle.id
+        prefs[K.trackRowDensity] = snapshot.trackRowDensity.id
+        prefs[K.showRowAlbum] = snapshot.showRowAlbum
+        prefs[K.showRowDuration] = snapshot.showRowDuration
+        prefs[K.showRowCodecBadge] = snapshot.showRowCodecBadge
+        prefs[K.showRowArtwork] = snapshot.showRowArtwork
+        prefs[K.showRowFavorite] = snapshot.showRowFavorite
+        prefs[K.playerCoverShape] = snapshot.npArtworkShape.id
+        prefs[K.npPlayButtonShape] = snapshot.npPlayButtonShape.id
+        prefs[K.npBackgroundStyle] = snapshot.npBackgroundStyle.id
+        prefs[K.animationSpeedPreset] = snapshot.animationSpeed.id
+        prefs[K.navTransitionStyle] = snapshot.navTransitionStyle.id
+        prefs[K.shakeToShuffleSensitivity] = snapshot.shakeSensitivity.id
+        val cleanGreeting = PersonalizationSanitizer.sanitizeGreetingName(snapshot.heroGreetingName)
+        if (cleanGreeting.isEmpty()) prefs.remove(K.heroGreetingName) else prefs[K.heroGreetingName] = cleanGreeting
+        if (snapshot.homeTabs.isNotEmpty()) {
+            val cleanedTabs = snapshot.homeTabs.mapNotNull { raw ->
+                DEFAULT_HOME_TABS.firstOrNull { it.equals(raw.trim(), ignoreCase = true) }
+            }.distinct().ifEmpty { DEFAULT_HOME_TABS }
+            prefs[K.homeTabs] = cleanedTabs.joinToString(",")
+            val start = cleanedTabs.firstOrNull { it.equals(snapshot.defaultStartTab.trim(), ignoreCase = true) }
+                ?: cleanedTabs.first()
+            prefs[K.defaultStartTab] = start
+        } else {
+            val currentVisible = parseHomeTabs(prefs[K.homeTabs])
+            val start = currentVisible.firstOrNull { it.equals(snapshot.defaultStartTab.trim(), ignoreCase = true) }
+                ?: currentVisible.first()
+            prefs[K.defaultStartTab] = start
+        }
+        if (snapshot.forYouOrder.isNotEmpty()) {
+            val cleanedOrder = snapshot.forYouOrder.filter { it in DEFAULT_FOR_YOU_SECTIONS }.distinct()
+            val fullOrder = cleanedOrder + DEFAULT_FOR_YOU_SECTIONS.filterNot { it in cleanedOrder }
+            prefs[K.forYouOrder] = fullOrder.joinToString(",")
+        }
+        prefs[K.hiddenForYouSections] = snapshot.hiddenForYouSections.filter { it in DEFAULT_FOR_YOU_SECTIONS }.toSet()
+    }.also { customization.applyV2Fields(snapshot) }
+
+    private fun parseHomeTabs(csv: String?): List<String> {
+        val raw = csv?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }
+        return if (!raw.isNullOrEmpty()) raw else DEFAULT_HOME_TABS
+    }
+
     fun sortFor(screen: String, raw: Map<String, Any?>?): Pair<String, Int> =
         SettingsJsonCodecs.sortFor(screen, raw)
 
     companion object {
+        val DEFAULT_HOME_TABS: List<String> = listOf(
+            "For you",
+            "Songs",
+            "Playlists",
+            "Folders",
+            "Albums",
+            "Artists"
+        )
+
         val DEFAULT_FOR_YOU_SECTIONS: List<String> = listOf(
             "resume",
             "actions",

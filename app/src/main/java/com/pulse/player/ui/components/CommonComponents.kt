@@ -541,10 +541,11 @@ fun SectionHeader(
     action: String? = null,
     onAction: () -> Unit = {}
 ) {
+    val uppercaseLabels = com.pulse.player.ui.theme.LocalTypographyComfort.current.uppercaseSectionLabels
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text,
-            style = MaterialTheme.typography.titleLarge,
+            if (uppercaseLabels) text.uppercase(Locale.getDefault()) else text,
+            style = if (uppercaseLabels) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -570,6 +571,63 @@ fun SectionHeader(
                 Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+data class PulseCardSurfaceSpec(
+    val containerColor: androidx.compose.ui.graphics.Color,
+    val border: BorderStroke?,
+    val elevation: androidx.compose.ui.unit.Dp
+)
+
+@Composable
+fun pulseCardStyleSpec(isPinned: Boolean = false): PulseCardSurfaceSpec {
+    val cardStyle = com.pulse.player.ui.theme.LocalCardStyle.current
+    val cs = MaterialTheme.colorScheme
+    return when (cardStyle) {
+        com.pulse.player.data.settings.CardSurfaceStyle.ELEVATED -> PulseCardSurfaceSpec(
+            containerColor = cs.surfaceContainerHigh,
+            border = BorderStroke(
+                width = if (isPinned) 1.5.dp else 1.dp,
+                color = if (isPinned) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.52f)
+            ),
+            elevation = 2.dp
+        )
+        com.pulse.player.data.settings.CardSurfaceStyle.OUTLINED -> PulseCardSurfaceSpec(
+            containerColor = cs.surface,
+            border = BorderStroke(
+                width = if (isPinned) 1.5.dp else 1.dp,
+                color = if (isPinned) cs.primary else cs.outline.copy(alpha = 0.68f)
+            ),
+            elevation = 0.dp
+        )
+        com.pulse.player.data.settings.CardSurfaceStyle.FLAT -> PulseCardSurfaceSpec(
+            containerColor = cs.surfaceContainer,
+            border = if (isPinned) BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.7f)) else null,
+            elevation = 0.dp
+        )
+        com.pulse.player.data.settings.CardSurfaceStyle.TONAL_GLASS -> PulseCardSurfaceSpec(
+            containerColor = cs.primaryContainer.copy(alpha = 0.24f),
+            border = BorderStroke(
+                width = if (isPinned) 1.5.dp else 1.dp,
+                color = cs.primary.copy(alpha = if (isPinned) 0.72f else 0.28f)
+            ),
+            elevation = 0.dp
+        )
+    }
+}
+
+@Composable
+fun resolveArtworkRadiusDp(
+    defaultDp: androidx.compose.ui.unit.Dp,
+    sizeDp: androidx.compose.ui.unit.Dp
+): androidx.compose.ui.unit.Dp {
+    val mode = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.artworkRadiusMode
+    return when (mode) {
+        com.pulse.player.data.settings.ArtworkRadiusMode.MATCH_GLOBAL -> defaultDp
+        com.pulse.player.data.settings.ArtworkRadiusMode.SHARP -> 4.dp
+        com.pulse.player.data.settings.ArtworkRadiusMode.ROUNDED -> 16.dp.coerceAtMost(sizeDp / 2f)
+        com.pulse.player.data.settings.ArtworkRadiusMode.CIRCLE -> sizeDp / 2f
     }
 }
 

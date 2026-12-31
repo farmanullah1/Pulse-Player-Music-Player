@@ -7,7 +7,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.PowerManager
+import android.view.WindowManager
 import android.graphics.Color as AndroidColor
+import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.ThemeScheduleEvaluator
 import com.pulse.player.ui.screens.AppShell
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.PulseTheme
@@ -87,6 +90,71 @@ class MainActivity : ComponentActivity() {
             val hapticStrength by vm.hapticStrength.collectAsStateWithLifecycle()
             val seekStepSeconds by vm.seekStepSeconds.collectAsStateWithLifecycle()
             val doubleTapSeekEnabled by vm.doubleTapSeekEnabled.collectAsStateWithLifecycle()
+            val cardSurfaceStyle by vm.cardSurfaceStyle.collectAsStateWithLifecycle()
+            val trackRowDensity by vm.trackRowDensity.collectAsStateWithLifecycle()
+            val showRowAlbum by vm.showRowAlbum.collectAsStateWithLifecycle()
+            val showRowDuration by vm.showRowDuration.collectAsStateWithLifecycle()
+            val showRowCodecBadge by vm.showRowCodecBadge.collectAsStateWithLifecycle()
+            val showRowArtwork by vm.showRowArtwork.collectAsStateWithLifecycle()
+            val showRowFavorite by vm.showRowFavorite.collectAsStateWithLifecycle()
+            val npArtworkShape by vm.npArtworkShape.collectAsStateWithLifecycle()
+            val npPlayButtonShape by vm.npPlayButtonShape.collectAsStateWithLifecycle()
+            val npBackgroundStyle by vm.npBackgroundStyle.collectAsStateWithLifecycle()
+            val animationSpeedPreset by vm.animationSpeedPreset.collectAsStateWithLifecycle()
+            val navTransitionStyle by vm.navTransitionStyle.collectAsStateWithLifecycle()
+            val heroGreetingName by vm.heroGreetingName.collectAsStateWithLifecycle()
+            val colorEngineConfig by vm.colorEngineConfig.collectAsStateWithLifecycle()
+            val themeScheduleConfig by vm.themeScheduleConfig.collectAsStateWithLifecycle()
+            val chromeConfig by vm.chromeConfig.collectAsStateWithLifecycle()
+            val screenLayoutConfig by vm.screenLayoutConfig.collectAsStateWithLifecycle()
+            val typographyComfortConfig by vm.typographyComfortConfig.collectAsStateWithLifecycle()
+            val nowPlayingOpen by vm.nowPlayingOpen.collectAsStateWithLifecycle()
+            var currentHour by remember { mutableStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+            LaunchedEffect(themeScheduleConfig.enabled) {
+                if (themeScheduleConfig.enabled) {
+                    while (true) {
+                        currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                        delay(60_000L)
+                    }
+                }
+            }
+            val effectiveThemeMode = remember(themeMode, themeScheduleConfig, currentHour) {
+                ThemeScheduleEvaluator.resolveEffectiveMode(themeMode, themeScheduleConfig, currentHour)
+            }
+            DisposableEffect(nowPlayingOpen, typographyComfortConfig.keepScreenOnNowPlaying) {
+                if (nowPlayingOpen && typographyComfortConfig.keepScreenOnNowPlaying) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            val trackRowConfig = remember(
+                trackRowDensity,
+                showRowAlbum,
+                showRowDuration,
+                showRowCodecBadge,
+                showRowArtwork,
+                showRowFavorite
+            ) {
+                com.pulse.player.data.settings.TrackRowConfig(
+                    density = trackRowDensity,
+                    showAlbum = showRowAlbum,
+                    showDuration = showRowDuration,
+                    showCodecBadge = showRowCodecBadge,
+                    showArtwork = showRowArtwork,
+                    showFavorite = showRowFavorite
+                )
+            }
+            val nowPlayingStyleConfig = remember(npArtworkShape, npPlayButtonShape, npBackgroundStyle) {
+                com.pulse.player.data.settings.NowPlayingStyleConfig(
+                    artworkShape = npArtworkShape,
+                    playButtonShape = npPlayButtonShape,
+                    backgroundStyle = npBackgroundStyle
+                )
+            }
             val powerManager = remember { getSystemService(PowerManager::class.java) }
             var powerSaveMode by remember { mutableStateOf(powerManager?.isPowerSaveMode == true) }
             DisposableEffect(powerManager) {
@@ -108,7 +176,7 @@ class MainActivity : ComponentActivity() {
             val activeSkin = Skins.firstOrNull { it.id == skinId } ?: Skins[0]
 
             val systemDark = isSystemInDarkTheme()
-            val isDark = when (themeMode) {
+            val isDark = when (effectiveThemeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT  -> false
                 else             -> true
@@ -130,7 +198,7 @@ class MainActivity : ComponentActivity() {
             }
 
             PulseTheme(
-                mode = themeMode,
+                mode = effectiveThemeMode,
                 skin = activeSkin,
                 reducedMotion = reducedMotion,
                 accent = Pulse.StudioAmber,
@@ -147,9 +215,19 @@ class MainActivity : ComponentActivity() {
                 filmGrainEnabled = filmGrainEnabled,
                 hapticStrength = hapticStrength,
                 seekStepSeconds = seekStepSeconds,
-                doubleTapSeekEnabled = doubleTapSeekEnabled
+                doubleTapSeekEnabled = doubleTapSeekEnabled,
+                cardSurfaceStyle = cardSurfaceStyle,
+                trackRowConfig = trackRowConfig,
+                nowPlayingStyle = nowPlayingStyleConfig,
+                motionScale = animationSpeedPreset.scale,
+                transitionStyle = navTransitionStyle,
+                heroGreetingName = heroGreetingName,
+                colorEngine = colorEngineConfig,
+                chromeConfig = chromeConfig,
+                screenLayoutConfig = screenLayoutConfig,
+                typographyComfort = typographyComfortConfig
             ) {
-                AppShell(vm = vm, windowSize = windowSize)
+                AppShell(vm = vm, windowSize = windowSize, effectiveThemeMode = effectiveThemeMode)
             }
         }
 

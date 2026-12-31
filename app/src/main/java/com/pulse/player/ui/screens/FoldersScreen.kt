@@ -322,18 +322,22 @@ fun FoldersScreen(vm: MainViewModel) {
                 }
             } else {
                 items(visibleTreeSubfolders, key = { "tree_${it.path}" }, contentType = { "folder" }) { node ->
+                    val showFolderCount = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.foldersShowTrackCount
                     val folderItem = FolderItem(path = node.path, name = node.name, count = node.totalCount)
                     val durMs = remember(node.path, folderDurationMap) { recursiveFolderDurationMs(node.path, folderDurationMap) }
                     val durLabel = if (durMs > 0L) " · ${formatTotalDurationCompact(durMs)}" else ""
                     val isPinned = node.path in pinnedFolders
-                    FolderNodeRow(
-                        folder = folderItem,
-                        isPinned = isPinned,
-                        subtitle = if (node.directCount > 0 && node.directCount != node.totalCount) {
+                    val nodeSubtitle = if (showFolderCount) {
+                        if (node.directCount > 0 && node.directCount != node.totalCount) {
                             "${node.totalCount} songs (${node.directCount} direct)$durLabel · ${node.path}"
                         } else {
                             "${node.totalCount} songs$durLabel · ${node.path}"
-                        },
+                        }
+                    } else node.path
+                    FolderNodeRow(
+                        folder = folderItem,
+                        isPinned = isPinned,
+                        subtitle = nodeSubtitle,
                         onClick = { vm.navigateFolderTree(node.path) },
                         onTogglePin = {
                             haptics.tick()
@@ -377,13 +381,14 @@ fun FoldersScreen(vm: MainViewModel) {
                 }
             } else {
                 items(visibleFlatFolders, key = { it.path }, contentType = { "folder" }) { folder ->
+                    val showFolderCount = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.foldersShowTrackCount
                     val durMs = folderDurationMap[folder.path.trimEnd('/')] ?: 0L
                     val durLabel = if (durMs > 0L) " · ${formatTotalDurationCompact(durMs)}" else ""
                     val isPinned = folder.path in pinnedFolders
                     FolderNodeRow(
                         folder = folder,
                         isPinned = isPinned,
-                        subtitle = "${folder.count} songs$durLabel · ${folder.path}",
+                        subtitle = if (showFolderCount) "${folder.count} songs$durLabel · ${folder.path}" else folder.path,
                         onClick = { vm.go(Screen.Detail("folder", folder.path)) },
                         onTogglePin = {
                             haptics.tick()

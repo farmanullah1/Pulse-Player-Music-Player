@@ -73,8 +73,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pulse.player.playback.Track
+import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.theme.LocalListDensity
 import com.pulse.player.ui.theme.LocalReducedMotion
+import com.pulse.player.ui.theme.LocalTrackRowConfig
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.findMatchRanges
 import kotlinx.coroutines.launch
@@ -198,18 +200,24 @@ fun TrackRow(
     val pastThreshold = abs(effectiveOffset) >= 135f
     val badgeScale by animateFloatAsState(if (pastThreshold) 1.08f else 0.96f, label = "swipe_badge")
 
-    val density = LocalListDensity.current
-    val vPad = when (density) {
-        0 -> 5.dp
-        2 -> 12.dp
-        else -> 8.dp
+    val rowConfig = LocalTrackRowConfig.current
+    val vPad = rowConfig.density.verticalPaddingDp.dp
+    val artSize = rowConfig.density.artworkSizeDp.dp
+    val subtitle = remember(t.artist, t.album, rowConfig.showAlbum) {
+        if (rowConfig.showAlbum && t.album.isNotBlank()) "${t.artist} · ${t.album}" else t.artist
     }
-    val artSize = when (density) {
-        0 -> 44.dp
-        2 -> 58.dp
-        else -> 52.dp
+    val durationLabel = remember(t.durationMs) {
+        if (t.durationMs > 0L) formatTime(t.durationMs) else null
     }
-    val subtitle = remember(t.artist, t.album) { "${t.artist} · ${t.album}" }
+    val codecLabel = remember(t.codec, t.uri) {
+        val raw = t.codec.trim()
+        when {
+            raw.isNotEmpty() -> raw.uppercase().take(4)
+            t.uri.lowercase().endsWith(".flac") -> "FLAC"
+            t.uri.lowercase().endsWith(".wav") -> "WAV"
+            else -> null
+        }
+    }
     val formattedDate = remember(t.dateAddedMs) { if (t.dateAddedMs > 0) formatDate(t.dateAddedMs) else null }
     val accessibilityState = remember(current, playing, selected, t.isFavorite, rating, hasNote) {
         buildList {
@@ -384,25 +392,34 @@ fun TrackRow(
                 )
                 Spacer(Modifier.width(7.dp))
             }
-            val artCornerShape = remember { RoundedCornerShape(10.dp) }
-            Box(
-                modifier = if (current) {
-                    Modifier.border(1.5.dp, glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.72f), artCornerShape)
-                } else Modifier
-            ) {
-                Artwork(t.uri, artSize, radius = 10.dp, px = 128)
-                if (current) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(0.45f), artCornerShape),
-                        Alignment.Center
-                    ) {
-                        PlayingBars(active = playing)
+            if (rowConfig.showArtwork) {
+                val artRadiusMode = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.artworkRadiusMode
+                val artRadiusDp = when (artRadiusMode) {
+                    com.pulse.player.data.settings.ArtworkRadiusMode.MATCH_GLOBAL -> 10.dp
+                    com.pulse.player.data.settings.ArtworkRadiusMode.SHARP -> 3.dp
+                    com.pulse.player.data.settings.ArtworkRadiusMode.ROUNDED -> 14.dp
+                    com.pulse.player.data.settings.ArtworkRadiusMode.CIRCLE -> artSize / 2
+                }
+                val artCornerShape = remember(artRadiusDp) { RoundedCornerShape(artRadiusDp) }
+                Box(
+                    modifier = if (current) {
+                        Modifier.border(1.5.dp, glassBorderBrush(accent = MaterialTheme.colorScheme.primary, accentWeight = 0.72f), artCornerShape)
+                    } else Modifier
+                ) {
+                    Artwork(t.uri, artSize, radius = artRadiusDp, px = 128)
+                    if (current) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(0.45f), artCornerShape),
+                            Alignment.Center
+                        ) {
+                            PlayingBars(active = playing)
+                        }
                     }
                 }
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (highlightQuery.isBlank()) {
                     Text(
@@ -518,7 +535,41 @@ fun TrackRow(
                         )
                     }
                 }
-                if (formattedDate != null) {
+                if (rowConfig.showCodecBadge && codecLabel != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.82f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = codecLabel,
+                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+                if (rowConfig.showFavorite && t.isFavorite) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = "Favourite track",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(14.dp)
+                    )
+                }
+                if (rowConfig.showDuration && durationLabel != null) {
+                    Text(
+                        text = durationLabel,
+                        style = MaterialTheme.typography.bodySmall.merge(TabularMono),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                        modifier = Modifier.padding(end = if (formattedDate != null) 6.dp else 0.dp)
+                    )
+                } else if (formattedDate != null) {
                     Text(
                         text = formattedDate,
                         style = MaterialTheme.typography.bodySmall.merge(TabularMono),

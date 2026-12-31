@@ -66,12 +66,24 @@ internal fun PlaybackControls(
             )
         }
 
+        val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+        val playShape = when (npStyle.playButtonShape) {
+            com.pulse.player.data.settings.NpPlayButtonShape.CIRCLE -> CircleShape
+            com.pulse.player.data.settings.NpPlayButtonShape.SQUIRCLE -> androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            com.pulse.player.data.settings.NpPlayButtonShape.ROUNDED_SQUARE -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            com.pulse.player.data.settings.NpPlayButtonShape.CAPSULE -> androidx.compose.foundation.shape.RoundedCornerShape(50)
+        }
+        val playWidth = if (npStyle.playButtonShape == com.pulse.player.data.settings.NpPlayButtonShape.CAPSULE) {
+            playButtonSize + 20.dp
+        } else {
+            playButtonSize
+        }
         FilledIconButton(
             onClick = onPlayPauseClick,
             modifier = Modifier
-                .size(playButtonSize)
+                .size(width = playWidth, height = playButtonSize)
                 .testTag("play_pause_button"),
-            shape = CircleShape,
+            shape = playShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = Color.White.copy(alpha = 0.16f),
                 contentColor = Color.White

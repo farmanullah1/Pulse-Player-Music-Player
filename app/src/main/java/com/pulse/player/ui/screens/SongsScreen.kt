@@ -431,13 +431,14 @@ fun SongsScreen(vm: MainViewModel) {
                     key = { _, t -> t.id },
                     contentType = { _, _ -> "track" }
                 ) { index, track ->
+                    val showAlpha = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.songsShowAlphabetScroller
                     TrackRow(
                         t = track,
                         current = track.id == currentMediaId,
                         playing = isPlaying,
                         selected = track.id in selected,
                         selectMode = selectMode,
-                        trailingExtraPadding = if (alphabetIndex.size > 1) 22.dp else 0.dp,
+                        trailingExtraPadding = if (showAlpha && alphabetIndex.size > 1) 22.dp else 0.dp,
                         highlightQuery = filterQuery,
                         rating = trackRatings[track.id] ?: 0,
                         hasNote = !trackNotes[track.id].isNullOrBlank(),
@@ -457,11 +458,13 @@ fun SongsScreen(vm: MainViewModel) {
             }
         }
 
-        AlphaScroller(
-            firstIndex = alphabetIndex,
-            listState = listState,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
+        if (com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.songsShowAlphabetScroller) {
+            AlphaScroller(
+                firstIndex = alphabetIndex,
+                listState = listState,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
 
         if (selectMode) {
             BulkSelectionBar(

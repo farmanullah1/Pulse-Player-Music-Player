@@ -31,6 +31,7 @@ class NavigationStateCoordinator(
     val settingsSearchQuery = MutableStateFlow("")
     val settingsCategoryName = MutableStateFlow("ALL")
     val customizeSelectedTab = MutableStateFlow(0)
+    val customizationHubTab = MutableStateFlow(0)
     val backupSelectedTab = MutableStateFlow(0)
 
     private val listStates = object : LinkedHashMap<String, LazyListState>(16, 0.75f, true) {
@@ -88,6 +89,7 @@ class NavigationStateCoordinator(
         Screen.Transcribe -> "Transcribe"
         Screen.GenerateMusic -> "Music Studio"
         Screen.Customize -> "Custom Player Studio"
+        Screen.PersonalizationHub -> "Personalization Hub"
         Screen.ExcludedFolders -> "Excluded Folders"
         Screen.RecycleBin -> "Recycle Bin"
         Screen.ErrorLog -> "Error Log"

@@ -27,6 +27,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -34,14 +35,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.pulse.player.data.settings.CardSurfaceStyle
+import com.pulse.player.data.settings.ChromeConfig
+import com.pulse.player.data.settings.ColorEngineConfig
+import com.pulse.player.data.settings.ColorMath
 import com.pulse.player.data.settings.ColorSource
 import com.pulse.player.data.settings.FontStylePreset
 import com.pulse.player.data.settings.GlassBorderStyle
 import com.pulse.player.data.settings.HapticStrength
+import com.pulse.player.data.settings.NavTransitionStyle
+import com.pulse.player.data.settings.NowPlayingStyleConfig
+import com.pulse.player.data.settings.ScreenLayoutConfig
 import com.pulse.player.data.settings.ThemeMode
+import com.pulse.player.data.settings.TrackRowConfig
+import com.pulse.player.data.settings.TypographyComfortConfig
 import com.pulse.player.ui.themes.MountainSunset
 import com.pulse.player.ui.themes.StarField
 import com.pulse.player.ui.themes.WavesCanvas
@@ -66,6 +77,16 @@ val LocalFilmGrainEnabled = staticCompositionLocalOf { true }
 val LocalHapticStrength = staticCompositionLocalOf { HapticStrength.LIGHT }
 val LocalSeekStepSeconds = staticCompositionLocalOf { 10 }
 val LocalDoubleTapSeekEnabled = staticCompositionLocalOf { true }
+val LocalCardStyle = staticCompositionLocalOf { CardSurfaceStyle.ELEVATED }
+val LocalTrackRowConfig = staticCompositionLocalOf { TrackRowConfig() }
+val LocalNowPlayingStyle = staticCompositionLocalOf { NowPlayingStyleConfig() }
+val LocalMotionScale = staticCompositionLocalOf { 1.0f }
+val LocalTransitionStyle = staticCompositionLocalOf { NavTransitionStyle.FADE }
+val LocalHeroGreetingName = staticCompositionLocalOf { "" }
+val LocalColorEngineConfig = staticCompositionLocalOf { ColorEngineConfig() }
+val LocalChromeConfig = staticCompositionLocalOf { ChromeConfig() }
+val LocalScreenLayoutConfig = staticCompositionLocalOf { ScreenLayoutConfig() }
+val LocalTypographyComfort = staticCompositionLocalOf { TypographyComfortConfig() }
 
 // ─── Dynamic color scheme builder ─────────────────────────────────────────────
 
@@ -94,46 +115,57 @@ private fun buildColorScheme(
     dark: Boolean,
     amoled: Boolean,
     accent: Color,
-    skin: Skin
+    skin: Skin,
+    colorEngine: ColorEngineConfig = ColorEngineConfig()
 ): ColorScheme {
-    val bg = when {
+    val tintStrength = colorEngine.surfaceTintStrength.coerceIn(0f, 1f) * 0.22f
+    val rawBg = when {
         amoled -> Color.Black
         dark -> Pulse.Bg
         else -> skin.lightColors.firstOrNull() ?: Color(0xFFF7F6FA)
     }
-    val surface = when {
+    val bg = if (amoled || tintStrength <= 0.001f) rawBg else lerp(rawBg, accent, tintStrength * 0.55f)
+    val rawSurface = when {
         amoled -> Color(0xFF0D0E12)
         dark -> Pulse.Surface
         else -> Color.White
     }
-    val surfaceVariant = when {
+    val surface = if (tintStrength <= 0.001f) rawSurface else lerp(rawSurface, accent, tintStrength * 0.65f)
+    val rawSurfaceVariant = when {
         amoled -> Color(0xFF16181F)
         dark -> Pulse.Elevated
         else -> skin.lightColors.lastOrNull() ?: Color(0xFFEEEAF7)
     }
+    val surfaceVariant = if (tintStrength <= 0.001f) rawSurfaceVariant else lerp(rawSurfaceVariant, accent, tintStrength * 0.7f)
     val onPrimary = if (accent.luminance() > 0.56f) Color(0xFF0A0D12) else Color.White
+    val customSecondary = colorEngine.secondarySeedColor.takeIf { it != 0 }?.let {
+        normalizeAccentForMode(Color(ColorMath.applyVibrancy(it, colorEngine.colorVibrancy)), dark)
+    }
+    val highContrast = colorEngine.highContrastText
 
     return if (dark) {
-        val primaryContainer = lerp(surfaceVariant, accent, 0.28f)
-        val secondary = lerp(accent, Pulse.Violet, 0.35f)
+        val primaryContainer = lerp(surfaceVariant, accent, if (highContrast) 0.34f else 0.28f)
+        val secondary = customSecondary ?: lerp(accent, Pulse.Violet, 0.35f)
         val tertiary = lerp(accent, Pulse.Mint, 0.45f)
+        val hiText = if (highContrast) Color.White else Pulse.TextHi
+        val midText = if (highContrast) Color(0xFFDDE2EE) else Pulse.TextMid
         darkColorScheme(
             primary = accent,
             onPrimary = onPrimary,
             primaryContainer = primaryContainer,
-            onPrimaryContainer = Pulse.TextHi,
+            onPrimaryContainer = hiText,
             secondary = secondary,
             onSecondary = if (secondary.luminance() > 0.56f) Color(0xFF0A0D12) else Color.White,
             secondaryContainer = lerp(surfaceVariant, secondary, 0.24f),
-            onSecondaryContainer = Pulse.TextHi,
+            onSecondaryContainer = hiText,
             tertiary = tertiary,
             onTertiary = if (tertiary.luminance() > 0.56f) Color(0xFF0A0D12) else Color.White,
             tertiaryContainer = lerp(surfaceVariant, tertiary, 0.24f),
-            onTertiaryContainer = Pulse.TextHi,
+            onTertiaryContainer = hiText,
             background = bg,
-            onBackground = Pulse.TextHi,
+            onBackground = hiText,
             surface = surface,
-            onSurface = Pulse.TextHi,
+            onSurface = hiText,
             surfaceVariant = surfaceVariant,
             surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0C0D12),
             surfaceContainerLow = if (amoled) Color(0xFF090A0D) else Color(0xFF15171E),
@@ -143,12 +175,12 @@ private fun buildColorScheme(
             surfaceBright = if (amoled) Color(0xFF252832) else Color(0xFF2E3240),
             surfaceDim = bg,
             surfaceTint = accent,
-            onSurfaceVariant = Pulse.TextMid,
-            inverseSurface = Pulse.TextHi,
+            onSurfaceVariant = midText,
+            inverseSurface = hiText,
             inverseOnSurface = Color(0xFF14151B),
             inversePrimary = lerp(accent, Color.Black, 0.35f),
-            outline = if (amoled) Color(0xFF343846) else Pulse.Outline,
-            outlineVariant = if (amoled) Color(0xFF222530) else Color(0xFF2A2E3B),
+            outline = if (highContrast) Color(0xFF6B7388) else if (amoled) Color(0xFF343846) else Pulse.Outline,
+            outlineVariant = if (highContrast) Color(0xFF454B5E) else if (amoled) Color(0xFF222530) else Color(0xFF2A2E3B),
             scrim = Color.Black,
             error = Pulse.Error,
             onError = Color(0xFF1D0209),
@@ -156,26 +188,28 @@ private fun buildColorScheme(
             onErrorContainer = Color(0xFFFFD9DF)
         )
     } else {
-        val primaryContainer = lerp(Color.White, accent, 0.16f)
-        val secondary = lerp(accent, Color(0xFF4A3D8F), 0.3f)
+        val primaryContainer = lerp(Color.White, accent, if (highContrast) 0.22f else 0.16f)
+        val secondary = customSecondary ?: lerp(accent, Color(0xFF4A3D8F), 0.3f)
         val tertiary = lerp(accent, Color(0xFF007955), 0.4f)
+        val lightOn = if (highContrast) Color(0xFF05040A) else Color(0xFF181523)
+        val lightMid = if (highContrast) Color(0xFF2A2538) else Color(0xFF524C63)
         lightColorScheme(
             primary = accent,
             onPrimary = onPrimary,
             primaryContainer = primaryContainer,
-            onPrimaryContainer = Color(0xFF141122),
+            onPrimaryContainer = lightOn,
             secondary = secondary,
-            onSecondary = Color.White,
+            onSecondary = if (secondary.luminance() > 0.56f) Color(0xFF0A0D12) else Color.White,
             secondaryContainer = lerp(Color.White, secondary, 0.14f),
-            onSecondaryContainer = Color(0xFF1A1625),
+            onSecondaryContainer = lightOn,
             tertiary = tertiary,
             onTertiary = Color.White,
             tertiaryContainer = lerp(Color.White, tertiary, 0.16f),
             onTertiaryContainer = Color(0xFF0C2019),
             background = bg,
-            onBackground = Color(0xFF181523),
+            onBackground = lightOn,
             surface = surface,
-            onSurface = Color(0xFF181523),
+            onSurface = lightOn,
             surfaceVariant = surfaceVariant,
             surfaceContainerLowest = Color.White,
             surfaceContainerLow = lerp(bg, Color.White, 0.5f),
@@ -185,12 +219,12 @@ private fun buildColorScheme(
             surfaceBright = Color.White,
             surfaceDim = surfaceVariant,
             surfaceTint = accent,
-            onSurfaceVariant = Color(0xFF524C63),
+            onSurfaceVariant = lightMid,
             inverseSurface = Color(0xFF22202E),
             inverseOnSurface = Color(0xFFF5F4FA),
             inversePrimary = lerp(accent, Color.White, 0.35f),
-            outline = Color(0xFFC9C0DF),
-            outlineVariant = Color(0xFFE3DDF0),
+            outline = if (highContrast) Color(0xFF6B6280) else Color(0xFFC9C0DF),
+            outlineVariant = if (highContrast) Color(0xFFABA2BE) else Color(0xFFE3DDF0),
             scrim = Color.Black,
             error = Color(0xFFC62846),
             onError = Color.White,
@@ -222,6 +256,16 @@ fun PulseTheme(
     hapticStrength: HapticStrength = HapticStrength.LIGHT,
     seekStepSeconds: Int = 10,
     doubleTapSeekEnabled: Boolean = true,
+    cardSurfaceStyle: CardSurfaceStyle = CardSurfaceStyle.ELEVATED,
+    trackRowConfig: TrackRowConfig = TrackRowConfig(),
+    nowPlayingStyle: NowPlayingStyleConfig = NowPlayingStyleConfig(),
+    motionScale: Float = 1.0f,
+    transitionStyle: NavTransitionStyle = NavTransitionStyle.FADE,
+    heroGreetingName: String = "",
+    colorEngine: ColorEngineConfig = ColorEngineConfig(),
+    chromeConfig: ChromeConfig = ChromeConfig(),
+    screenLayoutConfig: ScreenLayoutConfig = ScreenLayoutConfig(),
+    typographyComfort: TypographyComfortConfig = TypographyComfortConfig(),
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -232,8 +276,8 @@ fun PulseTheme(
     }
     val amoled = mode == ThemeMode.AMOLED
 
-    // Resolve accent color cleanly for the active light/dark polarity
-    val rawAccentTarget: Color = when (colorSource) {
+    // Resolve accent color cleanly for the active light/dark polarity + vibrancy
+    val baseAccentTarget: Color = when (colorSource) {
         ColorSource.PULSE_PALETTE  -> if (dark) skin.accentDark else skin.accentLight
         ColorSource.ARTWORK_DRIVEN -> normalizeAccentForMode(artworkAccent, dark)
         ColorSource.CUSTOM_SEED    -> {
@@ -241,6 +285,10 @@ fun PulseTheme(
             normalizeAccentForMode(base, dark)
         }
         ColorSource.MATERIAL_YOU   -> if (dark) skin.accentDark else skin.accentLight
+    }
+    val rawAccentTarget: Color = remember(baseAccentTarget, colorEngine.colorVibrancy) {
+        if (kotlin.math.abs(colorEngine.colorVibrancy - 1f) < 0.02f) baseAccentTarget
+        else Color(ColorMath.applyVibrancy(baseAccentTarget.toArgb(), colorEngine.colorVibrancy))
     }
     val rawAccent by animateColorAsState(
         targetValue = rawAccentTarget,
@@ -268,7 +316,7 @@ fun PulseTheme(
                 dynamic
             }
         }
-        else -> buildColorScheme(dark = dark, amoled = amoled, accent = rawAccent, skin = skin)
+        else -> buildColorScheme(dark = dark, amoled = amoled, accent = rawAccent, skin = skin, colorEngine = colorEngine)
     }
 
     val resolvedAccent by animateColorAsState(
@@ -308,7 +356,13 @@ fun PulseTheme(
     }
 
     val radius = cornerRadiusDp.coerceIn(0, 32)
-    val typography = remember(fontStyle) { pulseTypography(fontStyle) }
+    val typography = remember(fontStyle, typographyComfort.fontScale, typographyComfort.letterSpacing) {
+        pulseTypography(
+            preset = fontStyle,
+            fontScale = typographyComfort.fontScale,
+            letterSpacingPreset = typographyComfort.letterSpacing
+        )
+    }
 
     CompositionLocalProvider(
         LocalReducedMotion provides reducedMotion,
@@ -325,7 +379,17 @@ fun PulseTheme(
         LocalFilmGrainEnabled provides filmGrainEnabled,
         LocalHapticStrength provides hapticStrength,
         LocalSeekStepSeconds provides seekStepSeconds,
-        LocalDoubleTapSeekEnabled provides doubleTapSeekEnabled
+        LocalDoubleTapSeekEnabled provides doubleTapSeekEnabled,
+        LocalCardStyle provides cardSurfaceStyle,
+        LocalTrackRowConfig provides trackRowConfig,
+        LocalNowPlayingStyle provides nowPlayingStyle,
+        LocalMotionScale provides (if (reducedMotion) 0f else motionScale),
+        LocalTransitionStyle provides transitionStyle,
+        LocalHeroGreetingName provides heroGreetingName,
+        LocalColorEngineConfig provides colorEngine,
+        LocalChromeConfig provides chromeConfig,
+        LocalScreenLayoutConfig provides screenLayoutConfig,
+        LocalTypographyComfort provides typographyComfort
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -468,13 +532,18 @@ fun AppBackground(
                         }
                     }
                     bmp?.takeIf { !it.isRecycled }?.let { bitmap ->
+                        val colorEngine = LocalColorEngineConfig.current
+                        val blurDp = (colorEngine.wallpaperBlur.coerceIn(0f, 1f) * 24f).dp
+                        val dimAlpha = colorEngine.wallpaperDim.coerceIn(0.10f, 0.85f)
                         Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (blurDp > 0.dp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(blurDp) else Modifier),
                             contentScale = ContentScale.Crop
                         )
-                        val scrimColor = if (dark) Color.Black.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.65f)
+                        val scrimColor = if (dark) Color.Black.copy(alpha = dimAlpha) else Color.White.copy(alpha = (dimAlpha + 0.08f).coerceAtMost(0.88f))
                         Box(Modifier.fillMaxSize().background(scrimColor))
                     }
                 }
@@ -505,4 +574,33 @@ private fun decodeSampledWallpaper(path: String, maxDimPx: Int): Bitmap? {
         }
         BitmapFactory.decodeFile(path, opts)
     }.getOrNull()
+}
+
+/**
+ * Applies an optional per-screen accent override ("home", "library", "player", "settings")
+ * inside MaterialTheme.colorScheme and LocalAccent without altering the rest of the app.
+ */
+@Composable
+fun WithScreenAccent(
+    screenKey: String,
+    content: @Composable () -> Unit
+) {
+    val engine = LocalColorEngineConfig.current
+    val dark = LocalDarkTheme.current
+    val overrideArgb = engine.screenAccentOverrides[screenKey.lowercase()]
+    if (overrideArgb == null || overrideArgb == 0) {
+        content()
+        return
+    }
+    val base = MaterialTheme.colorScheme
+    val vibrant = ColorMath.applyVibrancy(overrideArgb, engine.colorVibrancy)
+    val accent = remember(vibrant, dark) { normalizeAccentForMode(Color(vibrant), dark) }
+    val onPrimary = if (accent.luminance() > 0.56f) Color(0xFF0A0D12) else Color.White
+    val container = lerp(if (dark) base.surfaceVariant else Color.White, accent, if (dark) 0.28f else 0.16f)
+    val patched = remember(base, accent, onPrimary, container) {
+        base.copy(primary = accent, onPrimary = onPrimary, primaryContainer = container, surfaceTint = accent)
+    }
+    CompositionLocalProvider(LocalAccent provides accent) {
+        MaterialTheme(colorScheme = patched, content = content)
+    }
 }

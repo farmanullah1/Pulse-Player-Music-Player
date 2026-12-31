@@ -176,18 +176,40 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
     val abStartFrac = s.abLoopStartMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
     val abEndFrac = s.abLoopEndMs?.takeIf { s.durationMs > 0L }?.let { (it.toFloat() / s.durationMs).coerceIn(0f, 1f) }
 
+    val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+    val backdropBrush = when (npStyle.backgroundStyle) {
+        com.pulse.player.data.settings.NpBackgroundStyle.SOLID_AMOLED ->
+            Brush.verticalGradient(listOf(Color.Black, Color.Black))
+        com.pulse.player.data.settings.NpBackgroundStyle.MESH_GRADIENT ->
+            Brush.linearGradient(
+                listOf(
+                    artworkAccent.copy(alpha = 0.34f),
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+                    Color.Black.copy(alpha = 0.65f)
+                )
+            )
+        com.pulse.player.data.settings.NpBackgroundStyle.AMBIENT_GLOW ->
+            Brush.radialGradient(
+                listOf(
+                    artworkAccent.copy(alpha = 0.38f),
+                    artworkAccent.copy(alpha = 0.14f),
+                    Color.Black.copy(alpha = 0.72f)
+                )
+            )
+        com.pulse.player.data.settings.NpBackgroundStyle.BLURRED_ART ->
+            Brush.verticalGradient(
+                listOf(
+                    artworkAccent.copy(alpha = backdropBlur.coerceIn(0f, 1f) * 0.14f),
+                    Color.Black.copy(alpha = ((backdropDim - 0.15f).coerceIn(0f, 0.7f) * 0.55f))
+                )
+            )
+    }
     AuroraBackground(accent = artworkAccent, modifier = Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            artworkAccent.copy(alpha = backdropBlur.coerceIn(0f, 1f) * 0.14f),
-                            Color.Black.copy(alpha = ((backdropDim - 0.15f).coerceIn(0f, 0.7f) * 0.55f))
-                        )
-                    )
-                )
+                .background(backdropBrush)
         )
         val reducedMotion = LocalReducedMotion.current
         BoxWithConstraints(

@@ -412,7 +412,7 @@ fun MiniPlayer(
                                             }
                                         )
                                     },
-                                radius = if (artworkSpin) 23.dp else 12.dp,
+                                radius = resolveArtworkRadiusDp(if (artworkSpin) 23.dp else 12.dp, 46.dp),
                                 px = 128
                             )
                             Spacer(Modifier.width(10.dp))

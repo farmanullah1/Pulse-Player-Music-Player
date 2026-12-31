@@ -290,30 +290,72 @@ private fun SplitPlayerBackdrop(
     val blurRadiusDp = (clampedBlur * 44f).dp
     val clampedDim = (if (backdropDim.isFinite()) backdropDim else 0.55f).coerceIn(0.15f, 0.85f)
 
-    Box(modifier = modifier) {
-        AtmosphericBackground(modifier = Modifier.fillMaxSize()) {}
+    val npStyle = com.pulse.player.ui.theme.LocalNowPlayingStyle.current
+    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val secondary = androidx.compose.material3.MaterialTheme.colorScheme.secondary
+    val tertiary = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
 
-        Crossfade(
-            targetState = artworkBitmap,
-            animationSpec = tween(450),
-            label = "split-artwork-backdrop"
-        ) { bmp ->
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1f else (1f - clampedBlur * 0.28f),
-                    modifier = Modifier
+    Box(modifier = modifier) {
+        when (npStyle.backgroundStyle) {
+            com.pulse.player.data.settings.NpBackgroundStyle.SOLID_AMOLED -> {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            }
+            com.pulse.player.data.settings.NpBackgroundStyle.MESH_GRADIENT -> {
+                Box(
+                    Modifier
                         .fillMaxSize()
-                        .then(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadiusDp > 0.5.dp) {
-                                Modifier.blur(blurRadiusDp, BlurredEdgeTreatment.Rectangle)
-                            } else {
-                                Modifier
-                            }
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.42f),
+                                    tertiary.copy(alpha = 0.28f),
+                                    secondary.copy(alpha = 0.24f),
+                                    Color(0xFF07080B)
+                                )
+                            )
                         )
                 )
+            }
+            com.pulse.player.data.settings.NpBackgroundStyle.AMBIENT_GLOW -> {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.45f),
+                                    Color(0xFF0A0B0F)
+                                )
+                            )
+                        )
+                )
+            }
+            com.pulse.player.data.settings.NpBackgroundStyle.BLURRED_ART -> {
+                AtmosphericBackground(modifier = Modifier.fillMaxSize()) {}
+
+                Crossfade(
+                    targetState = artworkBitmap,
+                    animationSpec = tween(450),
+                    label = "split-artwork-backdrop"
+                ) { bmp ->
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1f else (1f - clampedBlur * 0.28f),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadiusDp > 0.5.dp) {
+                                        Modifier.blur(blurRadiusDp, BlurredEdgeTreatment.Rectangle)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        )
+                    }
+                }
             }
         }
 

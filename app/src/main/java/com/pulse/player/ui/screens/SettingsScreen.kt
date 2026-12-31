@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,7 @@ fun SettingsScreen(vm: MainViewModel) {
     val missingCount by vm.missingCount.collectAsStateWithLifecycle()
     val crossfadeSeconds by vm.crossfadeSeconds.collectAsStateWithLifecycle()
     val homeTabsList by vm.homeTabsList.collectAsStateWithLifecycle()
+    val defaultStartTab by vm.defaultStartTab.collectAsStateWithLifecycle()
     val sleepFadeSec by vm.sleepFadeSec.collectAsStateWithLifecycle()
     val excludedFolders by vm.excludedFolders.collectAsStateWithLifecycle()
     val hiddenFavorites by vm.hiddenFavorites.collectAsStateWithLifecycle()
@@ -124,10 +126,19 @@ fun SettingsScreen(vm: MainViewModel) {
     val showAppearance = matchesSection(
         SettingsCategory.APPEARANCE,
         "appearance", "theme mode", "dark", "light", "amoled", "system",
-        "typography", "font", "density", "compact", "comfortable",
-        "album grid", "columns", "animation", "intensity", "visualizer", "spectrum",
-        "bars", "wave", "circle", "dots", "party mode", "mini player",
-        "skin", "wallpaper", "player layout", "customize", "home tabs", "reduced motion"
+        "typography", "font", "density", "compact", "comfortable", "balanced", "spacious",
+        "album grid", "columns", "animation", "intensity", "speed", "transition", "slide", "fade", "zoom",
+        "shake", "shake to shuffle", "visualizer", "spectrum", "bars", "wave", "circle", "dots",
+        "party mode", "mini player", "skin", "wallpaper", "player layout", "customize",
+        "home tabs", "bottom tabs", "start tab", "reorder", "hide", "for you sections",
+        "greeting", "hero", "name", "corner radius", "roundness", "card style", "elevated", "outlined",
+        "flat", "tonal glass", "row badge", "codec", "duration", "album name", "artwork shape",
+        "vinyl", "square", "play button", "squircle", "capsule", "background style", "mesh gradient",
+        "look code", "preset code", "export", "import", "reset defaults", "personalization", "reduced motion",
+        "customization center", "hex", "hsl", "schedule", "auto theme", "wallpaper", "blur", "dim",
+        "floating pill", "bottom bar", "top bar", "header shortcuts", "swipe tabs", "font scale",
+        "high contrast", "letter spacing", "uppercase", "icon style", "spacing", "profiles",
+        "albums layout", "artists grid", "playlists grid", "keep screen on", "beat glow", "vibrancy", "tint"
     )
     val showLibrary = matchesSection(
         SettingsCategory.LIBRARY,
@@ -285,7 +296,7 @@ fun SettingsScreen(vm: MainViewModel) {
                     .widthIn(max = 880.dp)
                     .fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomInset + 20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
             ) {
                 if (selectedCategory == SettingsCategory.ALL && normalizedQuery.isEmpty()) {
                     item(key = "quick_essentials") {
@@ -296,6 +307,13 @@ fun SettingsScreen(vm: MainViewModel) {
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            SettingsNavRow(
+                                title = "Customization Center",
+                                icon = Icons.Rounded.Tune,
+                                badge = "8 Studios",
+                                onClick = { vm.openCustomizationTab(0) }
+                            )
+                            SettingsRowDivider()
                             SettingsNavRow(
                                 title = "Custom Player Studio",
                                 icon = Icons.Rounded.DashboardCustomize,
@@ -310,10 +328,7 @@ fun SettingsScreen(vm: MainViewModel) {
                                 title = "Theme Polarity",
                                 icon = Icons.Rounded.Palette,
                                 badge = themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                onClick = {
-                                    vm.customizeSelectedTab.value = 0
-                                    vm.go(Screen.Customize)
-                                }
+                                onClick = { vm.openCustomizationTab(0) }
                             )
                             SettingsRowDivider()
                             SettingsNavRow(
@@ -425,8 +440,10 @@ fun SettingsScreen(vm: MainViewModel) {
     if (showHomeTabsDialog) {
         HomeTabsDialog(
             homeTabsList = homeTabsList,
-            onApply = { ordered ->
-                vm.setHomeTabs(ordered)
+            defaultStartTab = defaultStartTab,
+            onApply = { ordered, startTab ->
+                vm.setHomeTabsSafe(ordered)
+                vm.setDefaultStartTab(startTab)
                 showHomeTabsDialog = false
             },
             onDismiss = { showHomeTabsDialog = false }

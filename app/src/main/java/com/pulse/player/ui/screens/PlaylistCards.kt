@@ -83,11 +83,23 @@ fun SystemPlaylistCard(
     val accent = if (isDark) baseAccent else lerp(baseAccent, MaterialTheme.colorScheme.onSurface, 0.22f)
     val tintAlpha = if (isDark) 0.22f else 0.14f
 
+    val cardShape = MaterialTheme.shapes.large
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = false)
+    val effectiveBorder = cardSpec.border ?: BorderStroke(
+        1.dp,
+        Brush.linearGradient(
+            listOf(
+                accent.copy(alpha = if (isDark) 0.48f else 0.36f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+        )
+    )
+
     Box(
         modifier = modifier
             .height(110.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clip(cardShape)
+            .background(cardSpec.containerColor)
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -97,17 +109,9 @@ fun SystemPlaylistCard(
                     )
                 )
             )
-            .border(
-                BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = if (isDark) 0.48f else 0.36f),
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        )
-                    )
-                ),
-                RoundedCornerShape(22.dp)
+            .then(
+                if (com.pulse.player.ui.theme.LocalCardStyle.current == com.pulse.player.data.settings.CardSurfaceStyle.FLAT) Modifier
+                else Modifier.border(effectiveBorder, cardShape)
             )
             .pressScale()
             .clickable(onClick = onClick)
@@ -289,6 +293,8 @@ internal fun CustomPlaylistRowCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = isPinned)
+    val artRadius = com.pulse.player.ui.components.resolveArtworkRadiusDp(13.dp, 48.dp)
     Surface(
         onClick = onOpen,
         modifier = Modifier
@@ -296,12 +302,10 @@ internal fun CustomPlaylistRowCard(
             .padding(horizontal = 16.dp)
             .pressScale()
             .testTag("custom_playlist_card_${playlist.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(
-            if (isPinned) 1.5.dp else 1.dp,
-            if (isPinned) primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        )
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation
     ) {
         Row(
             modifier = Modifier
@@ -319,7 +323,7 @@ internal fun CustomPlaylistRowCard(
             PlaylistCollageArtwork(
                 coverUris = coverUris,
                 size = 48.dp,
-                radius = 13.dp,
+                radius = artRadius,
                 px = 160
             )
             Spacer(Modifier.width(14.dp))
