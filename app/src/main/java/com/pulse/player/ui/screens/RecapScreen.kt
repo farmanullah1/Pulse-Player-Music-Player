@@ -427,7 +427,7 @@ fun RecapScreen(vm: MainViewModel) {
                     .widthIn(max = 880.dp)
                     .fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
             ) {
                 item(key = "hero_recap_card") {
                     RecapHeroCard(

@@ -315,23 +315,6 @@ fun SettingsScreen(vm: MainViewModel) {
                             )
                             SettingsRowDivider()
                             SettingsNavRow(
-                                title = "Custom Player Studio",
-                                icon = Icons.Rounded.DashboardCustomize,
-                                badge = playerLayout.displayName,
-                                onClick = {
-                                    vm.customizeSelectedTab.value = 0
-                                    vm.go(Screen.Customize)
-                                }
-                            )
-                            SettingsRowDivider()
-                            SettingsNavRow(
-                                title = "Theme Polarity",
-                                icon = Icons.Rounded.Palette,
-                                badge = themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                onClick = { vm.openCustomizationTab(0) }
-                            )
-                            SettingsRowDivider()
-                            SettingsNavRow(
                                 title = "Equalizer & Sound Effects",
                                 icon = Icons.Rounded.Equalizer,
                                 badge = if (fxStatus.eqSupported && fxStatus.sessionId > 0) "Active" else "Standby",

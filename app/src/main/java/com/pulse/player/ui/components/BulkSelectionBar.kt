@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +41,7 @@ fun BulkSelectionBar(
     onFavorite: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayNow: (() -> Unit)? = null,
     onMoveToRecycleBin: (() -> Unit)? = null
 ) {
     val hasSelection = selectedCount > 0
@@ -82,6 +84,21 @@ fun BulkSelectionBar(
                         contentDescription = "Select all",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
+                }
+                if (onPlayNow != null) {
+                    IconButton(
+                        onClick = onPlayNow,
+                        enabled = hasSelection,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bulk_play_now")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play selected now",
+                            tint = if (hasSelection) activeTint else disabledTint
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onAddToPlaylist,

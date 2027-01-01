@@ -160,7 +160,8 @@ enum class WidgetLayoutStyle(
 ) {
     STANDARD("standard", "Standard"),
     ARTWORK_FOCUS("artwork_focus", "Artwork Focus"),
-    COMPACT("compact", "Compact");
+    COMPACT("compact", "Compact"),
+    QUICK_MIXES("quick_mixes", "Quick Mixes");
 
     companion object {
         fun fromId(raw: String?): WidgetLayoutStyle =

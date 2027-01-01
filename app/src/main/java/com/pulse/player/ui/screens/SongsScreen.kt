@@ -467,9 +467,14 @@ fun SongsScreen(vm: MainViewModel) {
         }
 
         if (selectMode) {
+            val allVisibleIds = displayTracks.map { it.id }
+            val allSelected = allVisibleIds.isNotEmpty() && allVisibleIds.all { it in selected }
             BulkSelectionBar(
                 selectedCount = selected.size,
-                onSelectAll = { vm.selectAll(displayTracks.map { it.id }) },
+                onSelectAll = {
+                    if (allSelected) vm.clearSelect() else vm.selectAll(allVisibleIds)
+                },
+                onPlayNow = { vm.playSelectedNow() },
                 onAddToPlaylist = { vm.openBatchAddToPlaylist() },
                 onBatchEditTags = { vm.openBatchTagEditor() },
                 onPlayNext = { vm.playSelectedNext() },

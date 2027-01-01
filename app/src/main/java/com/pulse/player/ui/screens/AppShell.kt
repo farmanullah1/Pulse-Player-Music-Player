@@ -239,12 +239,28 @@ fun AppShell(
     }
 
     val widgetCtx = LocalContext.current
+    val widgetCornerRadius by vm.cornerRadiusDp.collectAsStateWithLifecycle()
     val widgetPrimary = MaterialTheme.colorScheme.primary
+    val widgetOnPrimary = MaterialTheme.colorScheme.onPrimary
+    val widgetPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val widgetOnPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val widgetSurface = MaterialTheme.colorScheme.surfaceContainerHigh
     val widgetOnSurface = MaterialTheme.colorScheme.onSurface
     val widgetOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val widgetTrackBg = MaterialTheme.colorScheme.surfaceVariant
-    LaunchedEffect(widgetPrimary, widgetSurface, widgetOnSurface, widgetOnSurfaceVariant, widgetTrackBg, skinId, themeMode) {
+    LaunchedEffect(
+        widgetPrimary,
+        widgetOnPrimary,
+        widgetPrimaryContainer,
+        widgetOnPrimaryContainer,
+        widgetSurface,
+        widgetOnSurface,
+        widgetOnSurfaceVariant,
+        widgetTrackBg,
+        widgetCornerRadius,
+        skinId,
+        themeMode
+    ) {
         WidgetStateStore.writeWidgetThemeColors(
             ctx = widgetCtx,
             primaryArgb = widgetPrimary.toArgb(),
@@ -252,7 +268,11 @@ fun AppShell(
             onSurfaceArgb = widgetOnSurface.toArgb(),
             onSurfaceVariantArgb = widgetOnSurfaceVariant.toArgb(),
             trackBgArgb = widgetTrackBg.toArgb(),
-            scope = scope
+            scope = scope,
+            onPrimaryArgb = widgetOnPrimary.toArgb(),
+            primaryContainerArgb = widgetPrimaryContainer.toArgb(),
+            onPrimaryContainerArgb = widgetOnPrimaryContainer.toArgb(),
+            cornerRadiusDp = widgetCornerRadius
         )
     }
 

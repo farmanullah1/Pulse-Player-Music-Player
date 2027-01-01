@@ -151,13 +151,15 @@ internal fun RecapHeroCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RecapBadgesSection(badges: List<String>) {
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("recap_badges_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

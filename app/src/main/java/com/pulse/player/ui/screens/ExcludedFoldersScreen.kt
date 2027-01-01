@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulse.player.data.scan.isFolderExcluded
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.Pulse
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.isSuggestedNoisyFolder
@@ -173,11 +174,13 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (hiddenFavorites.isNotEmpty()) {
-                    item(key = "hidden_favorites_banner") {
+                    item(key = "hidden_favorites_banner", contentType = "banner") {
+                        val cardSpec = pulseCardStyleSpec()
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, Pulse.Coral.copy(alpha = 0.45f))
+                            color = cardSpec.containerColor,
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(cardSpec.border?.width ?: 1.dp, Pulse.Coral.copy(alpha = 0.45f)),
+                            tonalElevation = cardSpec.elevation
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -314,15 +317,17 @@ fun ExcludedFoldersScreen(vm: MainViewModel) {
                     }
                 }
 
-                items(filteredExcluded, key = { it }) { folderPath ->
+                items(filteredExcluded, key = { it }, contentType = { "excluded_folder" }) { folderPath ->
                     val hiddenFavCount = hiddenFavorites.count {
                         isFolderExcluded(it.folderPath, folderPath)
                     }
+                    val cardSpec = pulseCardStyleSpec()
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        shape = MaterialTheme.shapes.large,
+                        color = cardSpec.containerColor,
+                        border = cardSpec.border,
+                        tonalElevation = cardSpec.elevation
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),

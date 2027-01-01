@@ -85,6 +85,7 @@ import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.PulseTopBar
 import com.pulse.player.ui.components.errorSeverityColor
 import com.pulse.player.ui.components.errorStatusColor
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.LocalPulseTokens
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
@@ -201,9 +202,15 @@ fun ErrorLogScreen(vm: MainViewModel) {
         )
 
         // Summary counters + privacy badge
+        val summaryCardSpec = pulseCardStyleSpec()
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
+            color = summaryCardSpec.containerColor,
+            shape = MaterialTheme.shapes.large,
+            border = summaryCardSpec.border,
+            tonalElevation = summaryCardSpec.elevation,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
             Row(
                 modifier = Modifier

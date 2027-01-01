@@ -147,7 +147,7 @@ fun EqualizerScreen(vm: MainViewModel) {
                 .widthIn(max = 880.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomInset + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
         ) {
             item(key = "active_output_device_card") {
                 val activeRule = deviceDspRules[currentDevice.key]

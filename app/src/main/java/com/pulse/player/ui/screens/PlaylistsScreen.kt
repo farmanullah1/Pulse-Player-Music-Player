@@ -1,9 +1,12 @@
 package com.pulse.player.ui.screens
 
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Commute
 import androidx.compose.material.icons.rounded.Favorite
@@ -72,6 +76,7 @@ import com.pulse.player.ui.util.sortWithPinnedPaths
 import com.pulse.player.ui.viewmodel.EntitySortMode
 import com.pulse.player.ui.viewmodel.MainViewModel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlaylistsScreen(vm: MainViewModel) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -91,8 +96,22 @@ fun PlaylistsScreen(vm: MainViewModel) {
 
     val ctx = LocalContext.current
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var pendingBatchDelete by remember { mutableStateOf(false) }
     var mergeSource by remember { mutableStateOf<PlaylistEntity?>(null) }
     var playlistFilterQuery by rememberSaveable { mutableStateOf("") }
+    var selectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    BackHandler(enabled = selectMode) {
+        selectMode = false
+        selectedIds = emptySet()
+    }
+
+    fun togglePlaylistSelect(id: Long) {
+        val next = if (id in selectedIds) selectedIds - id else selectedIds + id
+        selectedIds = next
+        selectMode = next.isNotEmpty() || selectMode
+    }
 
     val importM3uLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -132,17 +151,45 @@ fun PlaylistsScreen(vm: MainViewModel) {
         ) {
             item(key = "playlists_header", contentType = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (playlistFilterQuery.isNotBlank()) {
-                            "${sortedPlaylists.size} of ${playlists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
-                        } else {
-                            "${sortedPlaylists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
-                        },
-                        style = MaterialTheme.typography.titleMedium.merge(TabularMono),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (playlistFilterQuery.isNotBlank()) {
+                                "${sortedPlaylists.size} of ${playlists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
+                            } else {
+                                "${sortedPlaylists.size} Custom · ${customSmartPlaylists.size} Smart Rules"
+                            },
+                            style = MaterialTheme.typography.titleMedium.merge(TabularMono),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (sortedPlaylists.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    if (selectMode) {
+                                        selectMode = false
+                                        selectedIds = emptySet()
+                                    } else {
+                                        selectMode = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("playlists_select_mode_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Checklist,
+                                    contentDescription = if (selectMode) "Exit playlist selection" else "Select playlists",
+                                    tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = playlistFilterQuery,
                         onValueChange = { playlistFilterQuery = it },
@@ -519,10 +566,13 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             rowItems.forEach { playlist ->
+                                val isSelected = playlist.id in selectedIds
                                 val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
                                     .collectAsStateWithLifecycle(initialValue = emptyList())
                                 val totalDurationMs = remember(plTracks) { plTracks.sumOf { it.durationMs.coerceAtLeast(0L) } }
-                                val subtitle = if (showMeta) {
+                                val subtitle = if (selectMode && isSelected) {
+                                    "Selected"
+                                } else if (showMeta) {
                                     buildString {
                                         append("${plTracks.size} ${if (plTracks.size == 1) "song" else "songs"}")
                                         if (totalDurationMs > 0L) {
@@ -535,10 +585,16 @@ fun PlaylistsScreen(vm: MainViewModel) {
                                     title = playlist.name,
                                     subtitle = subtitle,
                                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                    gradient = listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer),
-                                    modifier = Modifier.weight(1f).testTag("playlist_grid_${playlist.id}")
+                                    gradient = if (isSelected) {
+                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
+                                    } else {
+                                        listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer)
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("playlist_grid_${playlist.id}"),
+                                    onLongClick = { togglePlaylistSelect(playlist.id) }
                                 ) {
-                                    vm.go(Screen.Detail("playlist", playlist.id.toString()))
+                                    if (selectMode) togglePlaylistSelect(playlist.id)
+                                    else vm.go(Screen.Detail("playlist", playlist.id.toString()))
                                 }
                             }
                             if (rowItems.size == 1) {
@@ -549,6 +605,7 @@ fun PlaylistsScreen(vm: MainViewModel) {
                 } else {
                     items(sortedPlaylists, key = { it.id }, contentType = { "custom_playlist" }) { playlist ->
                         val isPinned = playlist.id.toString() in pinnedPlaylists
+                        val isSelected = playlist.id in selectedIds
                         val plTracks by remember(playlist.id) { vm.playlistTracks(playlist.id) }
                             .collectAsStateWithLifecycle(initialValue = emptyList())
                         val coverUris = remember(plTracks) { plTracks.map { it.uri } }
@@ -560,7 +617,13 @@ fun PlaylistsScreen(vm: MainViewModel) {
                             totalDurationMs = if (showMeta) totalDurationMs else 0L,
                             isPinned = isPinned,
                             canMerge = playlists.size > 1,
-                            onOpen = { vm.go(Screen.Detail("playlist", playlist.id.toString())) },
+                            selectMode = selectMode,
+                            isSelected = isSelected,
+                            onOpen = {
+                                if (selectMode) togglePlaylistSelect(playlist.id)
+                                else vm.go(Screen.Detail("playlist", playlist.id.toString()))
+                            },
+                            onLongClick = { togglePlaylistSelect(playlist.id) },
                             onTogglePin = { vm.togglePinnedPlaylist(playlist) },
                             onShareCard = {
                                 vm.openMixShareCard(
@@ -580,16 +643,55 @@ fun PlaylistsScreen(vm: MainViewModel) {
             }
         }
 
-        FloatingActionButton(
-            onClick = { vm.createPlaylistOpen.value = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = bottomPad, end = 16.dp)
-                .testTag("new_playlist_fab"),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Icon(Icons.Rounded.Add, "New playlist")
+        if (selectMode) {
+            val allVisibleIds = sortedPlaylists.map { it.id }.toSet()
+            val allSelected = allVisibleIds.isNotEmpty() && selectedIds.containsAll(allVisibleIds)
+            val allSelectedPinned = selectedIds.isNotEmpty() && selectedIds.all { it.toString() in pinnedPlaylists }
+            PlaylistBulkSelectionBar(
+                selectedCount = selectedIds.size,
+                allPinned = allSelectedPinned,
+                onSelectAllToggle = {
+                    selectedIds = if (allSelected) emptySet() else allVisibleIds
+                },
+                onPlayNow = {
+                    vm.playPlaylists(selectedIds, queueOnly = false)
+                    selectMode = false
+                    selectedIds = emptySet()
+                },
+                onQueueNext = {
+                    vm.playPlaylists(selectedIds, queueOnly = true)
+                    selectMode = false
+                    selectedIds = emptySet()
+                },
+                onTogglePin = {
+                    vm.setPlaylistsPinned(selectedIds, pinned = !allSelectedPinned)
+                    selectMode = false
+                    selectedIds = emptySet()
+                },
+                onDelete = {
+                    if (selectedIds.isNotEmpty()) pendingBatchDelete = true
+                },
+                onClose = {
+                    selectMode = false
+                    selectedIds = emptySet()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 600.dp)
+                    .padding(bottom = bottomPad, start = 16.dp, end = 16.dp)
+            )
+        } else {
+            FloatingActionButton(
+                onClick = { vm.createPlaylistOpen.value = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = bottomPad, end = 16.dp)
+                    .testTag("new_playlist_fab"),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Rounded.Add, "New playlist")
+            }
         }
     }
 
@@ -601,6 +703,20 @@ fun PlaylistsScreen(vm: MainViewModel) {
                 vm.deletePlaylist(target.id)
                 vm.snackbarMessage.value = "Deleted playlist '${target.name}'"
                 pendingDelete = null
+            }
+        )
+    }
+
+    if (pendingBatchDelete) {
+        DeleteMultiplePlaylistsDialog(
+            count = selectedIds.size,
+            onDismiss = { pendingBatchDelete = false },
+            onConfirm = {
+                val idsToDelete = selectedIds.toList()
+                pendingBatchDelete = false
+                selectMode = false
+                selectedIds = emptySet()
+                vm.deletePlaylists(idsToDelete)
             }
         )
     }

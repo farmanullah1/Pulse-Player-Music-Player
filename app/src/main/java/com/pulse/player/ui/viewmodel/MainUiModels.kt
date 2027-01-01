@@ -71,11 +71,23 @@ data class LibraryFilterState(
     val favoritesOnly: Boolean = false,
     val hiResOnly: Boolean = false,
     val longOnly: Boolean = false,
+    val shortOnly: Boolean = false,
     val unplayedOnly: Boolean = false,
-    val topRatedOnly: Boolean = false
+    val topRatedOnly: Boolean = false,
+    val recentOnly: Boolean = false,
+    val withNotesOnly: Boolean = false
 ) {
     val activeCount: Int
-        get() = listOf(favoritesOnly, hiResOnly, longOnly, unplayedOnly, topRatedOnly).count { it }
+        get() = listOf(
+            favoritesOnly,
+            hiResOnly,
+            longOnly,
+            shortOnly,
+            unplayedOnly,
+            topRatedOnly,
+            recentOnly,
+            withNotesOnly
+        ).count { it }
 }
 
 @Immutable

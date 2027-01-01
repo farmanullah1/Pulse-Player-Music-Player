@@ -125,8 +125,11 @@ class LibraryBrowserCoordinator(
     fun toggleFilterFavorites() = filterState.update { it.copy(favoritesOnly = !it.favoritesOnly) }
     fun toggleFilterHiRes() = filterState.update { it.copy(hiResOnly = !it.hiResOnly) }
     fun toggleFilterLong() = filterState.update { it.copy(longOnly = !it.longOnly) }
+    fun toggleFilterShort() = filterState.update { it.copy(shortOnly = !it.shortOnly) }
     fun toggleFilterUnplayed() = filterState.update { it.copy(unplayedOnly = !it.unplayedOnly) }
     fun toggleFilterTopRated() = filterState.update { it.copy(topRatedOnly = !it.topRatedOnly) }
+    fun toggleFilterRecent() = filterState.update { it.copy(recentOnly = !it.recentOnly) }
+    fun toggleFilterWithNotes() = filterState.update { it.copy(withNotesOnly = !it.withNotesOnly) }
     fun resetFilters() { filterState.value = LibraryFilterState() }
 
     val trackRatings: StateFlow<Map<String, Int>> = db.trackMeta().observeRatedTick()
@@ -186,16 +189,26 @@ class LibraryBrowserCoordinator(
             uri.endsWith(".flac", true) || uri.endsWith(".wav", true) || uri.endsWith(".alac", true)
     }
 
-    val filteredTracks: StateFlow<List<Track>> = combine(tracks, filterState, neverPlayedIds, trackRatings) { list, filter, unplayed, ratings ->
+    val filteredTracks: StateFlow<List<Track>> = combine(
+        tracks,
+        filterState,
+        neverPlayedIds,
+        trackRatings,
+        trackNotes
+    ) { list, filter, unplayed, ratings, notes ->
         if (filter.activeCount == 0) {
             list
         } else {
+            val nowMs = System.currentTimeMillis()
             list.filter { t ->
-                (!filter.favoritesOnly || t.isFavorite) &&
-                    (!filter.hiResOnly || isHiResTrack(t)) &&
-                    (!filter.longOnly || t.durationMs >= 420_000L) &&
-                    (!filter.unplayedOnly || t.id in unplayed) &&
-                    (!filter.topRatedOnly || (ratings[t.id] ?: 0) >= 4)
+                matchesSmartFilter(
+                    track = t,
+                    filter = filter,
+                    unplayedIds = unplayed,
+                    ratings = ratings,
+                    notes = notes,
+                    nowMs = nowMs
+                )
             }
         }
     }.flowOn(Dispatchers.Default)
@@ -538,6 +551,38 @@ class LibraryBrowserCoordinator(
             return tracks.filter {
                 it.album.trim().ifBlank { "Unknown Album" }.equals(target, ignoreCase = true)
             }
+        }
+
+        const val LONG_TRACK_THRESHOLD_MS = 420_000L
+        const val SHORT_TRACK_THRESHOLD_MS = 120_000L
+        const val RECENT_WINDOW_MS = 30L * 24L * 60L * 60L * 1000L
+
+        fun isHiResAudioTrack(t: Track): Boolean {
+            val mime = t.mimeType.orEmpty()
+            val codec = t.codec
+            val uri = t.uri
+            return codec.equals("FLAC", true) || codec.equals("WAV", true) || codec.equals("ALAC", true) ||
+                mime.contains("flac", true) || mime.contains("wav", true) || mime.contains("alac", true) ||
+                uri.endsWith(".flac", true) || uri.endsWith(".wav", true) || uri.endsWith(".alac", true)
+        }
+
+        fun matchesSmartFilter(
+            track: Track,
+            filter: LibraryFilterState,
+            unplayedIds: Set<String>,
+            ratings: Map<String, Int>,
+            notes: Map<String, String>,
+            nowMs: Long
+        ): Boolean {
+            if (filter.favoritesOnly && !track.isFavorite) return false
+            if (filter.hiResOnly && !isHiResAudioTrack(track)) return false
+            if (filter.longOnly && track.durationMs < LONG_TRACK_THRESHOLD_MS) return false
+            if (filter.shortOnly && (track.durationMs <= 0L || track.durationMs >= SHORT_TRACK_THRESHOLD_MS)) return false
+            if (filter.unplayedOnly && track.id !in unplayedIds) return false
+            if (filter.topRatedOnly && (ratings[track.id] ?: 0) < 4) return false
+            if (filter.recentOnly && (track.dateAddedMs <= 0L || nowMs - track.dateAddedMs > RECENT_WINDOW_MS)) return false
+            if (filter.withNotesOnly && notes[track.id].isNullOrBlank()) return false
+            return true
         }
     }
 }

@@ -153,25 +153,22 @@ internal fun SettingsAppearanceSection(
 
         SettingsRowDivider()
         SettingsActionRow(
-            title = "Skin & Wallpaper",
-            subtitle = "${Skins.firstOrNull { it.id == skinId }?.name ?: "Studio Amber"} palette & backdrop",
+            title = "Colors, Skins & Wallpaper",
+            subtitle = "${Skins.firstOrNull { it.id == skinId }?.name ?: "Studio Amber"} · Custom Studio tab",
             icon = Icons.Rounded.Palette
-        ) { vm.go(Screen.SkinTheme) }
+        ) { vm.openCustomizationTab(0) }
         SettingsRowDivider()
         SettingsActionRow(
-            title = "Custom Player Studio",
-            subtitle = "${playerLayout.displayName} · ${PlayerLayoutMode.entries.size} layouts & style studio",
+            title = "Now Playing & Player Layouts",
+            subtitle = "${playerLayout.displayName} · ${PlayerLayoutMode.entries.size} layouts & Lyrics Pro",
             icon = Icons.Rounded.DashboardCustomize
-        ) {
-            vm.customizeSelectedTab.value = 0
-            vm.go(Screen.Customize)
-        }
+        ) { vm.openCustomizationTab(4) }
         SettingsRowDivider()
         SettingsActionRow(
-            title = "Home Tabs",
+            title = "Home Tabs & Navigation",
             subtitle = "Show, hide, or arrange library tabs ($homeTabsCount active)",
             icon = Icons.Rounded.ViewCarousel,
-            onClick = onOpenHomeTabsDialog
+            onClick = { vm.openCustomizationTab(1) }
         )
         SettingsRowDivider()
         SettingsSwitchRow(

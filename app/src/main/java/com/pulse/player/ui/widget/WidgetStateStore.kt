@@ -180,24 +180,37 @@ object WidgetStateStore {
         onSurfaceArgb: Int,
         onSurfaceVariantArgb: Int,
         trackBgArgb: Int,
-        scope: CoroutineScope
+        scope: CoroutineScope,
+        onPrimaryArgb: Int = 0xFFFFFFFF.toInt(),
+        primaryContainerArgb: Int = primaryArgb,
+        onPrimaryContainerArgb: Int = onSurfaceArgb,
+        cornerRadiusDp: Int = 24
     ) {
         val appCtx = ctx.applicationContext
         val prefs = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val clampedRadius = cornerRadiusDp.coerceIn(10, 28)
         val same = prefs.getBoolean("widget_colors_synced", false) &&
             prefs.getInt("widget_color_primary", 0) == primaryArgb &&
+            prefs.getInt("widget_color_on_primary", 0) == onPrimaryArgb &&
+            prefs.getInt("widget_color_primary_container", 0) == primaryContainerArgb &&
+            prefs.getInt("widget_color_on_primary_container", 0) == onPrimaryContainerArgb &&
             prefs.getInt("widget_color_surface", 0) == surfaceArgb &&
             prefs.getInt("widget_color_on_surface", 0) == onSurfaceArgb &&
             prefs.getInt("widget_color_on_surface_variant", 0) == onSurfaceVariantArgb &&
-            prefs.getInt("widget_color_track_bg", 0) == trackBgArgb
+            prefs.getInt("widget_color_track_bg", 0) == trackBgArgb &&
+            prefs.getInt("widget_corner_radius_dp", 24) == clampedRadius
         if (same) return
         prefs.edit()
             .putBoolean("widget_colors_synced", true)
             .putInt("widget_color_primary", primaryArgb)
+            .putInt("widget_color_on_primary", onPrimaryArgb)
+            .putInt("widget_color_primary_container", primaryContainerArgb)
+            .putInt("widget_color_on_primary_container", onPrimaryContainerArgb)
             .putInt("widget_color_surface", surfaceArgb)
             .putInt("widget_color_on_surface", onSurfaceArgb)
             .putInt("widget_color_on_surface_variant", onSurfaceVariantArgb)
             .putInt("widget_color_track_bg", trackBgArgb)
+            .putInt("widget_corner_radius_dp", clampedRadius)
             .apply()
         scope.launch(Dispatchers.IO) {
             runCatching { PlayerWidget().updateAll(appCtx) }

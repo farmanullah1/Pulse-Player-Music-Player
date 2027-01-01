@@ -794,6 +794,7 @@ internal fun CustomizeHomeWidgetCard(
                 val previewArtSize = when (layoutStyle) {
                     WidgetLayoutStyle.ARTWORK_FOCUS -> 52.dp
                     WidgetLayoutStyle.COMPACT -> 36.dp
+                    WidgetLayoutStyle.QUICK_MIXES -> 40.dp
                     WidgetLayoutStyle.STANDARD -> 44.dp
                 }
                 val previewCorner = if (layoutStyle == WidgetLayoutStyle.COMPACT) 16.dp else 20.dp
@@ -881,7 +882,30 @@ internal fun CustomizeHomeWidgetCard(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        if (showProgress) {
+                        if (layoutStyle == WidgetLayoutStyle.QUICK_MIXES) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Favourites", "All Songs", "Fresh Mix").forEachIndexed { idx, chip ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (idx == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = chip,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (idx == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (showProgress) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

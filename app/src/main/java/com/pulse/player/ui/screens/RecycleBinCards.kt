@@ -60,13 +60,15 @@ internal fun RecycleBinSummaryCard(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val error = MaterialTheme.colorScheme.error
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
         border = BorderStroke(
             1.dp,
             Brush.linearGradient(listOf(error.copy(alpha = 0.45f), primary.copy(alpha = 0.35f)))
         ),
+        tonalElevation = cardSpec.elevation,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

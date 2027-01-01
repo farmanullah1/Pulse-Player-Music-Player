@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.DecadeGroup
 import com.pulse.player.ui.util.LibraryHealthSummary
@@ -96,12 +97,14 @@ internal fun DecadesBrowserList(
                 }
             }
         } else {
-            items(decades, key = { it.decade }) { group ->
+            items(decades, key = { it.decade }, contentType = { "decade_card" }) { group ->
+                val cardSpec = pulseCardStyleSpec()
                 Surface(
                     onClick = { onSelectDecade(group) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    shape = MaterialTheme.shapes.large,
+                    color = cardSpec.containerColor,
+                    border = cardSpec.border,
+                    tonalElevation = cardSpec.elevation,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("decade_card_${group.decade}")
@@ -174,11 +177,13 @@ internal fun DecadeDrilldownList(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item(key = "decade_header") {
+        item(key = "decade_header", contentType = "decade_header") {
+            val cardSpec = pulseCardStyleSpec()
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                shape = MaterialTheme.shapes.large,
+                color = cardSpec.containerColor,
+                border = cardSpec.border,
+                tonalElevation = cardSpec.elevation,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -261,17 +266,20 @@ internal fun DecadeDrilldownList(
                 }
             }
         } else {
-            itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+            itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "decade_track" }) { idx, track ->
                 val yearLabel = if (track.year in 1900..2100) "${track.year}" else "No year"
                 val isSelected = track.id in selectedIds
+                val cardSpec = pulseCardStyleSpec()
                 Surface(
                     onClick = { if (selectMode) onToggleSelect(track.id) else onPlayTrack(idx) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                    ),
+                    shape = MaterialTheme.shapes.large,
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else cardSpec.containerColor,
+                    border = if (isSelected) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                    } else {
+                        cardSpec.border
+                    },
+                    tonalElevation = if (isSelected) 0.dp else cardSpec.elevation,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -324,10 +332,12 @@ internal fun LibraryHealthOverviewCard(
         health.healthScorePercent >= 60 -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.error
     }
+    val cardSpec = pulseCardStyleSpec()
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("library_health_card")

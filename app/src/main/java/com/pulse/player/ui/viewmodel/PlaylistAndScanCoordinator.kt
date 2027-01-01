@@ -284,6 +284,40 @@ class PlaylistAndScanCoordinator(
         }
     }
 
+    fun deletePlaylists(ids: Collection<Long>) = scope.launch(Dispatchers.IO) {
+        if (ids.isEmpty()) return@launch
+        val pinned = pinnedPlaylists.value
+        ids.forEach { id ->
+            db.playlists().delete(id)
+            val key = id.toString()
+            if (key in pinned) {
+                settings.togglePinnedPlaylist(key)
+            }
+        }
+        withContext(Dispatchers.Main) {
+            onSnackbar("Deleted ${ids.size} playlist(s)")
+        }
+    }
+
+    fun setPlaylistsPinned(ids: Collection<Long>, pinned: Boolean) = scope.launch(Dispatchers.IO) {
+        if (ids.isEmpty()) return@launch
+        val current = pinnedPlaylists.value
+        var changed = 0
+        ids.forEach { id ->
+            val key = id.toString()
+            val isPinned = key in current
+            if (isPinned != pinned) {
+                settings.togglePinnedPlaylist(key)
+                changed++
+            }
+        }
+        withContext(Dispatchers.Main) {
+            if (changed > 0) {
+                onSnackbar(if (pinned) "Pinned $changed playlist(s)" else "Unpinned $changed playlist(s)")
+            }
+        }
+    }
+
     fun clonePlaylist(source: PlaylistEntity) = scope.launch(Dispatchers.IO) {
         val existingNames = db.playlists().allPlaylistsOnce().mapTo(HashSet()) { it.name.lowercase() }
         var copyName = "${source.name} (Copy)"

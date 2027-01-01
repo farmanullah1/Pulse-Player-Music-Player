@@ -39,9 +39,13 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -157,10 +161,19 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
     val bookmarks by vm.bookmarksFor(s.mediaId).collectAsStateWithLifecycle(initialValue = emptyList())
     val bookmarkPositionsMs = remember(bookmarks) { bookmarks.map { it.positionMs } }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var landscapeLyricsFullScreen by rememberSaveable { mutableStateOf(false) }
     var bookmarkManagerOpen by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showLyrics) {
-        showLyrics = false
+    LaunchedEffect(showLyrics) {
+        if (!showLyrics) landscapeLyricsFullScreen = false
+    }
+
+    BackHandler(enabled = showLyrics || landscapeLyricsFullScreen) {
+        if (landscapeLyricsFullScreen) {
+            landscapeLyricsFullScreen = false
+        } else {
+            showLyrics = false
+        }
     }
 
     LaunchedEffect(s.mediaId) {
@@ -259,6 +272,18 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
                             SongLyricsSegment(showLyrics) { showLyrics = it }
                         }
                         Spacer(Modifier.weight(1f))
+                        if (showLyrics) {
+                            IconButton(
+                                onClick = { landscapeLyricsFullScreen = !landscapeLyricsFullScreen },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (landscapeLyricsFullScreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                    contentDescription = if (landscapeLyricsFullScreen) "Exit full-screen lyrics" else "Full-screen landscape lyrics",
+                                    tint = if (landscapeLyricsFullScreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         IconButton(onClick = { vm.openAudioControls() }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.Speed, "Audio & Loop Controls", tint = if (audioEffectsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         }
@@ -274,143 +299,213 @@ private fun StandardNowPlayingContent(vm: MainViewModel, s: PlaybackUiState) {
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    if (showLyrics && landscapeLyricsFullScreen) {
                         Column(
                             modifier = Modifier
-                                .weight(0.95f)
-                                .fillMaxHeight(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            StageWithDoubleTapFeedback(
+                            LyricsView(
                                 vm = vm,
-                                s = s,
-                                fav = fav,
-                                artworkAccent = artworkAccent,
-                                artworkTapAction = artworkTapAction,
-                                artworkLongPressAction = artworkLongPressAction,
-                                onToggleLyrics = { showLyrics = !showLyrics },
+                                mediaId = s.mediaId,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
                             )
-                            Spacer(Modifier.height(10.dp))
-                            AnimatedContent(
-                                targetState = s.mediaId ?: s.title,
-                                transitionSpec = {
-                                    if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                                    else fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                                },
-                                label = "np_title_wide"
-                            ) { _ ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        s.title.ifBlank { "No track selected" },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        s.artist.ifBlank { "Unknown artist" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = s.title.ifBlank { "No track selected" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = s.artist.ifBlank { "Unknown artist" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = vm.player::previous, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Rounded.SkipPrevious, "Previous track", tint = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    Surface(
+                                        onClick = vm.player::togglePlay,
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                contentDescription = if (s.isPlaying) "Pause" else "Play",
+                                                tint = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = vm.player::skip, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Rounded.SkipNext, "Next track", tint = MaterialTheme.colorScheme.onSurface)
+                                    }
                                 }
                             }
-                            NowPlayingStatusBadges(vm = vm, s = s, fav = fav, hiddenElements = hiddenElements, audioEffectsActive = audioEffectsActive)
                         }
-
-                        Column(
+                    } else {
+                        Row(
                             modifier = Modifier
-                                .weight(1.05f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = if (showLyrics) Arrangement.SpaceBetween else Arrangement.Center
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (showLyrics) {
-                                LyricsView(
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.92f)
+                                    .fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                StageWithDoubleTapFeedback(
                                     vm = vm,
-                                    mediaId = s.mediaId,
+                                    s = s,
+                                    fav = fav,
+                                    artworkAccent = artworkAccent,
+                                    artworkTapAction = artworkTapAction,
+                                    artworkLongPressAction = artworkLongPressAction,
+                                    onToggleLyrics = { showLyrics = !showLyrics },
                                     modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .heightIn(min = 160.dp, max = 340.dp)
+                                        .weight(1f)
                                         .fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(10.dp))
-                            } else if ("spectrum_visualizer" !in hiddenElements) {
-                                NowPlayingSpectrumVisualizer(
-                                    isPlaying = s.isPlaying,
-                                    enabled = spectrumEnabled,
-                                    style = visualizerStyle,
-                                    onCycleStyle = { vm.setVisualizerStyle(VisualizerStyle.next(visualizerStyle)) },
-                                    onToggleEnabled = { vm.setNowPlayingSpectrumEnabled(!spectrumEnabled) }
-                                )
-                                Spacer(Modifier.height(12.dp))
+                                AnimatedContent(
+                                    targetState = s.mediaId ?: s.title,
+                                    transitionSpec = {
+                                        if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        else fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                                    },
+                                    label = "np_title_wide"
+                                ) { _ ->
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            s.title.ifBlank { "No track selected" },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            s.artist.ifBlank { "Unknown artist" },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                NowPlayingStatusBadges(vm = vm, s = s, fav = fav, hiddenElements = hiddenElements, audioEffectsActive = audioEffectsActive)
                             }
 
-                            SeekBar(
-                                position = vm.player.position,
-                                duration = s.durationMs,
-                                isPlaying = s.isPlaying,
-                                trackKey = s.mediaId ?: "default",
-                                bufferedMs = s.bufferedMs,
-                                enabled = s.canScrub,
-                                seekStyle = seekStyle,
-                                onSelectStyle = vm::setSeekStyle,
-                                showLabels = "waveform_seek" !in hiddenElements,
-                                seekBarHeight = seekHeightDp,
-                                abStartFraction = abStartFrac,
-                                abEndFraction = abEndFrac,
-                                bookmarkPositionsMs = bookmarkPositionsMs,
-                                bookmarks = bookmarks,
-                                onManageBookmarks = { bookmarkManagerOpen = true },
-                                onSeek = vm.player::seekTo
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.08f)
+                                    .fillMaxHeight()
+                                    .let { mod -> if (showLyrics) mod else mod.verticalScroll(rememberScrollState()) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = if (showLyrics) Arrangement.SpaceBetween else Arrangement.Center
+                            ) {
+                                if (showLyrics) {
+                                    LyricsView(
+                                        vm = vm,
+                                        mediaId = s.mediaId,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                } else if ("spectrum_visualizer" !in hiddenElements) {
+                                    NowPlayingSpectrumVisualizer(
+                                        isPlaying = s.isPlaying,
+                                        enabled = spectrumEnabled,
+                                        style = visualizerStyle,
+                                        onCycleStyle = { vm.setVisualizerStyle(VisualizerStyle.next(visualizerStyle)) },
+                                        onToggleEnabled = { vm.setNowPlayingSpectrumEnabled(!spectrumEnabled) }
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                }
 
-                            Spacer(Modifier.height(10.dp))
-                            TransportRow(s = s, p = vm.player)
-                            Spacer(Modifier.height(10.dp))
+                                SeekBar(
+                                    position = vm.player.position,
+                                    duration = s.durationMs,
+                                    isPlaying = s.isPlaying,
+                                    trackKey = s.mediaId ?: "default",
+                                    bufferedMs = s.bufferedMs,
+                                    enabled = s.canScrub,
+                                    seekStyle = seekStyle,
+                                    onSelectStyle = vm::setSeekStyle,
+                                    showLabels = !showLyrics && "waveform_seek" !in hiddenElements,
+                                    seekBarHeight = if (showLyrics) 34.dp else seekHeightDp,
+                                    abStartFraction = abStartFrac,
+                                    abEndFraction = abEndFrac,
+                                    bookmarkPositionsMs = bookmarkPositionsMs,
+                                    bookmarks = bookmarks,
+                                    onManageBookmarks = { bookmarkManagerOpen = true },
+                                    onSeek = vm.player::seekTo
+                                )
 
-                            NowPlayingQuickActionsRow(
-                                vm = vm,
-                                s = s,
-                                fav = fav,
-                                showLyrics = showLyrics,
-                                audioEffectsActive = audioEffectsActive,
-                                customButtonOrder = customButtonOrder,
-                                hiddenElements = hiddenElements,
-                                onToggleLyrics = { showLyrics = !showLyrics }
-                            )
+                                Spacer(Modifier.height(if (showLyrics) 6.dp else 10.dp))
+                                TransportRow(s = s, p = vm.player)
+                                if (!showLyrics) {
+                                    Spacer(Modifier.height(10.dp))
+                                    NowPlayingQuickActionsRow(
+                                        vm = vm,
+                                        s = s,
+                                        fav = fav,
+                                        showLyrics = showLyrics,
+                                        audioEffectsActive = audioEffectsActive,
+                                        customButtonOrder = customButtonOrder,
+                                        hiddenElements = hiddenElements,
+                                        onToggleLyrics = { showLyrics = !showLyrics }
+                                    )
 
-                            if ("queue_preview" !in hiddenElements && nextTrack != null) {
-                                Spacer(Modifier.height(8.dp))
-                                Surface(
-                                    onClick = { vm.openQueue() },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                        Text("Up next: ${nextTrack.title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if ("queue_preview" !in hiddenElements && nextTrack != null) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Surface(
+                                            onClick = { vm.openQueue() },
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                                Text("Up next: ${nextTrack.title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
                                     }
                                 }
                             }

@@ -112,6 +112,7 @@ import com.pulse.player.ui.theme.LocalPowerSaveMode
 import com.pulse.player.ui.theme.LocalReducedMotion
 import com.pulse.player.ui.theme.LocalSeekStepSeconds
 import com.pulse.player.ui.theme.TabularMono
+import com.pulse.player.ui.util.LrcEditorHelpers
 import com.pulse.player.ui.util.findLyricMatchIndices
 import com.pulse.player.ui.util.rememberPulseHaptics
 import com.pulse.player.ui.util.shiftSyncedTimestamps
@@ -403,9 +404,42 @@ fun LyricsView(
                 onCancel = exitTapSync,
                 seekStepSeconds = seekStepSeconds,
                 onShiftAllMs = { deltaMs ->
-                    val shifted = shiftSyncedTimestamps(draftLines.toList(), deltaMs)
+                    val shifted = LrcEditorHelpers.shiftAllStampedTimestamps(draftLines.toList(), deltaMs)
                     draftLines.clear()
                     draftLines.addAll(shifted)
+                },
+                onNudgeLineMs = { idx, deltaMs ->
+                    val nudged = LrcEditorHelpers.nudgeLineTimestamp(draftLines.toList(), idx, deltaMs)
+                    draftLines.clear()
+                    draftLines.addAll(nudged)
+                },
+                onSeekToMs = { targetMs ->
+                    vm.player.seekTo(targetMs.coerceAtLeast(0L))
+                },
+                onEditLineText = { idx, text ->
+                    val updated = LrcEditorHelpers.updateLineText(draftLines.toList(), idx, text)
+                    draftLines.clear()
+                    draftLines.addAll(updated)
+                },
+                onAddLineAfter = { afterIdx, text ->
+                    val updated = LrcEditorHelpers.insertLineAfter(draftLines.toList(), afterIdx, text)
+                    draftLines.clear()
+                    draftLines.addAll(updated)
+                    if (updated.isNotEmpty()) {
+                        tapSyncCursor = (afterIdx + 1).coerceIn(0, updated.lastIndex)
+                    }
+                },
+                onDeleteLine = { idx ->
+                    val updated = LrcEditorHelpers.deleteLineAt(draftLines.toList(), idx)
+                    draftLines.clear()
+                    draftLines.addAll(updated)
+                    tapSyncCursor = if (updated.isEmpty()) 0 else tapSyncCursor.coerceIn(0, updated.lastIndex)
+                },
+                onSortByTimestamp = {
+                    val sorted = LrcEditorHelpers.sortLinesByTimestamp(draftLines.toList())
+                    draftLines.clear()
+                    draftLines.addAll(sorted)
+                    tapSyncCursor = tapSyncCursor.coerceIn(0, (sorted.size - 1).coerceAtLeast(0))
                 }
             )
         } else {

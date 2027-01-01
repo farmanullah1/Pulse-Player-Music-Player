@@ -78,10 +78,12 @@ internal fun ListeningStreakHeatmapCard(
             ?: calendarDays.lastOrNull()
     }
 
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("history_streak_heatmap_card")

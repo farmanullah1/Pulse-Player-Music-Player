@@ -390,6 +390,17 @@ interface TrackDao {
         }
     }
 
+    @Query("UPDATE tracks SET title = :title, normTitle = :normTitle WHERE id = :id")
+    suspend fun updateTitleOnly(id: String, title: String, normTitle: String)
+
+    @Transaction
+    suspend fun updateTitlesBatch(items: List<Triple<String, String, String>>) {
+        if (items.isEmpty()) return
+        items.forEach { (id, title, normTitle) ->
+            updateTitleOnly(id, title, normTitle)
+        }
+    }
+
     @Query(
         "SELECT t.id FROM tracks t " +
         "JOIN tracks_fts ON t.rowid = tracks_fts.rowid " +

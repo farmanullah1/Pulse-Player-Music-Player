@@ -167,24 +167,28 @@ fun TrackRow(
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val errorColor = MaterialTheme.colorScheme.error
-    val effectiveRight = rightSwipeConfig ?: onSwipeRightQueue?.let {
-        SwipeActionConfig(
-            icon = Icons.AutoMirrored.Rounded.QueueMusic,
-            label = "Play next",
-            tint = primaryColor,
-            accessibilityLabel = "Play next",
-            onSwipe = it
-        )
+    val effectiveRight = remember(rightSwipeConfig, onSwipeRightQueue, primaryColor) {
+        rightSwipeConfig ?: onSwipeRightQueue?.let {
+            SwipeActionConfig(
+                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                label = "Play next",
+                tint = primaryColor,
+                accessibilityLabel = "Play next",
+                onSwipe = it
+            )
+        }
     }
-    val effectiveLeft = leftSwipeConfig ?: onSwipeLeftFavorite?.let {
-        val favLabel = if (t.isFavorite) "Remove from favourites" else "Add to favourites"
-        SwipeActionConfig(
-            icon = Icons.Rounded.Favorite,
-            label = if (t.isFavorite) "Unfavourite" else "Favourite",
-            tint = errorColor,
-            accessibilityLabel = favLabel,
-            onSwipe = it
-        )
+    val effectiveLeft = remember(leftSwipeConfig, onSwipeLeftFavorite, t.isFavorite, errorColor) {
+        leftSwipeConfig ?: onSwipeLeftFavorite?.let {
+            val favLabel = if (t.isFavorite) "Remove from favourites" else "Add to favourites"
+            SwipeActionConfig(
+                icon = Icons.Rounded.Favorite,
+                label = if (t.isFavorite) "Unfavourite" else "Favourite",
+                tint = errorColor,
+                accessibilityLabel = favLabel,
+                onSwipe = it
+            )
+        }
     }
 
     val swipeEnabled = !selectMode && (effectiveRight != null || effectiveLeft != null)
@@ -394,11 +398,13 @@ fun TrackRow(
             }
             if (rowConfig.showArtwork) {
                 val artRadiusMode = com.pulse.player.ui.theme.LocalScreenLayoutConfig.current.artworkRadiusMode
-                val artRadiusDp = when (artRadiusMode) {
-                    com.pulse.player.data.settings.ArtworkRadiusMode.MATCH_GLOBAL -> 10.dp
-                    com.pulse.player.data.settings.ArtworkRadiusMode.SHARP -> 3.dp
-                    com.pulse.player.data.settings.ArtworkRadiusMode.ROUNDED -> 14.dp
-                    com.pulse.player.data.settings.ArtworkRadiusMode.CIRCLE -> artSize / 2
+                val artRadiusDp = remember(artRadiusMode, artSize) {
+                    when (artRadiusMode) {
+                        com.pulse.player.data.settings.ArtworkRadiusMode.MATCH_GLOBAL -> 10.dp
+                        com.pulse.player.data.settings.ArtworkRadiusMode.SHARP -> 3.dp
+                        com.pulse.player.data.settings.ArtworkRadiusMode.ROUNDED -> 14.dp
+                        com.pulse.player.data.settings.ArtworkRadiusMode.CIRCLE -> artSize / 2
+                    }
                 }
                 val artCornerShape = remember(artRadiusDp) { RoundedCornerShape(artRadiusDp) }
                 Box(

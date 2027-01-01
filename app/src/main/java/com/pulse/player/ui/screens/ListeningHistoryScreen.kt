@@ -182,7 +182,7 @@ fun ListeningHistoryScreen(vm: MainViewModel) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomInset + 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(com.pulse.player.ui.theme.LocalTypographyComfort.current.spacingScale.sectionGapDp.dp)
             ) {
                 item(key = "history_summary_and_import") {
                     HistorySummaryAndImportCard(

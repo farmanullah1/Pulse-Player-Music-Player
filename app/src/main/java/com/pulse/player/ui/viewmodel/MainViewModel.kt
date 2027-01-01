@@ -773,6 +773,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun retryPendingAudioWrite(req: PendingAudioWriteRequest) = c.tagEditor.retryPendingAudioWrite(req)
     fun updateTrackTags(id: String, title: String, artist: String, album: String, genre: String, year: Int, trackNumber: Int, writeToFile: Boolean = false, onDone: (() -> Unit)? = null) = c.tagEditor.updateTrackTags(id, title, artist, album, genre, year, trackNumber, writeToFile, onDone)
     fun batchUpdateTags(ids: List<String>, artist: String?, album: String?, genre: String?, year: Int?, onDone: (() -> Unit)? = null) = c.tagEditor.batchUpdateTags(ids, artist, album, genre, year, onDone)
+    fun batchUpdateTitles(updates: List<Pair<String, String>>) = c.tagEditor.batchUpdateTitles(updates) { previous ->
+        _snackbarActions.tryEmit(
+            SnackbarActionEvent(
+                message = "Cleaned ${updates.size} title${if (updates.size == 1) "" else "s"}",
+                actionLabel = "Undo",
+                onAction = {
+                    if (previous.isNotEmpty()) {
+                        c.tagEditor.batchUpdateTitles(previous) {
+                            snackbarMessage.value = "Restored ${previous.size} original title${if (previous.size == 1) "" else "s"}"
+                        }
+                    }
+                }
+            )
+        )
+    }
 
     // Library Browser
     val sortField: StateFlow<SortField> = c.browser.sortField
@@ -807,8 +822,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleFilterFavorites() = c.browser.toggleFilterFavorites()
     fun toggleFilterHiRes() = c.browser.toggleFilterHiRes()
     fun toggleFilterLong() = c.browser.toggleFilterLong()
+    fun toggleFilterShort() = c.browser.toggleFilterShort()
     fun toggleFilterUnplayed() = c.browser.toggleFilterUnplayed()
     fun toggleFilterTopRated() = c.browser.toggleFilterTopRated()
+    fun toggleFilterRecent() = c.browser.toggleFilterRecent()
+    fun toggleFilterWithNotes() = c.browser.toggleFilterWithNotes()
     fun resetFilters() = c.browser.resetFilters()
     fun isHiResTrack(t: Track): Boolean = c.browser.isHiResTrack(t)
     fun sortTrackList(list: List<Track>, field: SortField, asc: Boolean): List<Track> = c.browser.sortTrackList(list, field, asc)
@@ -851,6 +869,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createPlaylistWithTracks(name: String, trackIds: List<String>) = c.playlist.createPlaylistWithTracks(name, trackIds)
     fun renamePlaylist(id: Long, name: String) = c.playlist.renamePlaylist(id, name)
     fun deletePlaylist(id: Long) = c.playlist.deletePlaylist(id)
+    fun deletePlaylists(ids: Collection<Long>) = c.playlist.deletePlaylists(ids)
+    fun setPlaylistsPinned(ids: Collection<Long>, pinned: Boolean) = c.playlist.setPlaylistsPinned(ids, pinned)
     fun clonePlaylist(source: PlaylistEntity) = c.playlist.clonePlaylist(source)
     fun mergePlaylistInto(sourceId: Long, targetId: Long, sourceName: String, targetName: String) =
         c.playlist.mergePlaylistInto(sourceId, targetId, sourceName, targetName)
@@ -922,6 +942,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearQueueWithUndo() = c.queue.clearQueueWithUndo()
     fun moveQueueItemToNext(index: Int) = c.queue.moveQueueItemToNext(index)
     fun shuffleUpcomingQueue() = c.queue.shuffleUpcomingQueue()
+    fun reverseUpcomingQueueWithUndo() = c.queue.reverseUpcomingQueueWithUndo()
+    fun deduplicateUpcomingQueueWithUndo() = c.queue.deduplicateUpcomingQueueWithUndo()
+    fun queueSuggestedNext(track: com.pulse.player.playback.Track) = c.queue.queueSuggestedNext(track)
     fun shuffleSurpriseMix() = c.queue.shuffleSurpriseMix()
     fun playAlbum(albumName: String, shuffle: Boolean = false) = c.queue.playAlbum(albumName, shuffle)
     fun playPlaylistById(playlistId: Long, fallbackTogglePlay: Boolean = false) {
@@ -940,6 +963,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playFolder(folderPath: String, shuffle: Boolean = false, recursive: Boolean = folderViewTreeMode.value) = c.queue.playFolder(folderPath, shuffle, recursive)
     fun queueFolderNext(folderPath: String, recursive: Boolean = folderViewTreeMode.value) = c.queue.queueFolderNext(folderPath, recursive)
     fun playSelectedNext() = c.queue.playSelectedNext()
+    fun playSelectedNow() = c.queue.playSelectedNow()
+    fun playPlaylists(ids: Collection<Long>, queueOnly: Boolean = false) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val combined = LinkedHashMap<String, Track>()
+            ids.forEach { pid ->
+                playlistTracks(pid).first().forEach { t ->
+                    combined.putIfAbsent(t.id, t)
+                }
+            }
+            val list = combined.values.toList()
+            if (list.isEmpty()) {
+                snackbarMessage.value = "Selected playlist(s) have no songs yet"
+                return@launch
+            }
+            if (queueOnly) {
+                list.asReversed().forEach { playNext(it) }
+                snackbarMessage.value = "Queued ${list.size} song(s) from ${ids.size} playlist(s)"
+            } else {
+                playQueue(list, 0)
+                snackbarMessage.value = "Playing ${list.size} song(s) from ${ids.size} playlist(s)"
+            }
+        }
+    }
     fun currentPlayingTrack(): Track? = c.queue.currentPlayingTrack()
     fun shuffleAll() = c.queue.shuffleAll()
     fun shuffleFavorites() = c.queue.shuffleFavorites()

@@ -265,8 +265,7 @@ fun PulseDrawer(
                     )
                 )
                 val appearanceItems = buildList {
-                    add(DrawerItemData("Custom Player Studio", Icons.Rounded.DashboardCustomize, Screen.Customize))
-                    add(DrawerItemData("Skin Theme", Icons.Rounded.Palette, Screen.SkinTheme))
+                    add(DrawerItemData("Customization Center", Icons.Rounded.DashboardCustomize, Screen.PersonalizationHub, badge = "8"))
                     add(DrawerItemData("Monthly Recap", Icons.Rounded.History, Screen.Recap))
                     add(DrawerItemData("Listening History", Icons.Rounded.UploadFile, Screen.ListeningHistory))
                     add(DrawerItemData("Backup & Transfer", Icons.Rounded.Backup, Screen.Backup))

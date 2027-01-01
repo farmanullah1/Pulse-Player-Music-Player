@@ -1,6 +1,9 @@
 package com.pulse.player.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,16 +29,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -59,23 +66,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulse.player.data.scan.ArtworkLoader
+import com.pulse.player.data.scan.ArtworkOverrideStore
 import com.pulse.player.playback.Track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.BatchTagEditorSheet
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.formatTime
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.GenreGroup
 import com.pulse.player.ui.util.LibraryHealthSummary
+import com.pulse.player.ui.util.MetadataCleanupHelper
 import com.pulse.player.ui.util.MissingMetadataField
+import com.pulse.player.ui.util.TitleCleanupSuggestion
 import com.pulse.player.ui.util.computeLibraryHealth
 import com.pulse.player.ui.util.filterMissingMetadata
 import com.pulse.player.ui.util.filterTracksForCleanup
@@ -93,6 +110,8 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
     val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
     val bottomPad = LocalBottomOverlayPadding.current
     val haptics = rememberPulseHaptics()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Genres, 1 = Decades, 2 = Health & Tags
     var selectedGenreKey by remember { mutableStateOf<String?>(null) }
@@ -102,11 +121,45 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
     var selectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var batchEditorOpen by remember { mutableStateOf(false) }
+    var titleCleanupDialogOpen by remember { mutableStateOf(false) }
+    var clearCoversConfirmOpen by remember { mutableStateOf(false) }
+    var artworkOverrideCount by remember { mutableIntStateOf(0) }
     var detailTrackQuery by remember(selectedGenreKey, selectedDecadeKey, activeField, selectedTab) { mutableStateOf("") }
+
+    androidx.compose.runtime.LaunchedEffect(selectedTab) {
+        if (selectedTab == 2) {
+            artworkOverrideCount = withContext(Dispatchers.IO) { ArtworkOverrideStore.countOverrides(ctx) }
+        }
+    }
+
+    val batchCoverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { pickedUri ->
+        val targets = tracks.filter { it.id in selectedIds }
+        if (pickedUri != null && targets.isNotEmpty()) {
+            scope.launch {
+                var okCount = 0
+                targets.forEach { t ->
+                    if (ArtworkOverrideStore.saveOverride(ctx, t.id, t.uri, pickedUri).isSuccess) {
+                        okCount++
+                    }
+                }
+                artworkOverrideCount = withContext(Dispatchers.IO) { ArtworkOverrideStore.countOverrides(ctx) }
+                vm.snackbarMessage.value = if (okCount > 0) {
+                    "Updated cover art for $okCount track${if (okCount == 1) "" else "s"}"
+                } else {
+                    "Could not apply cover art"
+                }
+                selectMode = false
+                selectedIds = emptySet()
+            }
+        }
+    }
 
     val genreGroups = remember(tracks) { groupTracksByGenre(tracks) }
     val decadeGroups = remember(tracks) { groupTracksByDecade(tracks) }
     val libraryHealth = remember(tracks, trackRatings) { computeLibraryHealth(tracks, trackRatings) }
+    val titleSuggestions = remember(tracks) { MetadataCleanupHelper.findMessyTitleSuggestions(tracks) }
     val filteredGenres = remember(genreGroups, genreQuery) {
         val q = genreQuery.trim().lowercase()
         if (q.isEmpty()) genreGroups
@@ -293,6 +346,9 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
                             totalCount = visibleGenreTracks.size,
                             onSelectAll = { selectedIds = visibleGenreTracks.map { it.id }.toSet() },
                             onClear = { selectedIds = emptySet() },
+                            onSetBatchCover = {
+                                batchCoverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                             onEditBatch = { if (batchTargetTracks.isNotEmpty()) batchEditorOpen = true }
                         )
                     }
@@ -329,6 +385,9 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
                             totalCount = visibleDecadeTracks.size,
                             onSelectAll = { selectedIds = visibleDecadeTracks.map { it.id }.toSet() },
                             onClear = { selectedIds = emptySet() },
+                            onSetBatchCover = {
+                                batchCoverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                             onEditBatch = { if (batchTargetTracks.isNotEmpty()) batchEditorOpen = true }
                         )
                     }
@@ -397,6 +456,9 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
                             totalCount = visibleMissingTracks.size,
                             onSelectAll = { selectedIds = visibleMissingTracks.map { it.id }.toSet() },
                             onClear = { selectedIds = emptySet() },
+                            onSetBatchCover = {
+                                batchCoverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                             onEditBatch = { if (batchTargetTracks.isNotEmpty()) batchEditorOpen = true }
                         )
                     }
@@ -427,6 +489,30 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
                         onEditTrack = { track ->
                             haptics.tick()
                             vm.openTagEditor(track)
+                        },
+                        titleCleanupCount = titleSuggestions.size,
+                        onOpenTitleCleanup = {
+                            haptics.tick()
+                            titleCleanupDialogOpen = true
+                        },
+                        onSelectAllMissing = {
+                            haptics.tick()
+                            selectMode = true
+                            selectedIds = visibleMissingTracks.map { it.id }.toSet()
+                        },
+                        artworkOverrideCount = artworkOverrideCount,
+                        onRefreshArtworkCache = {
+                            haptics.confirm()
+                            scope.launch(Dispatchers.IO) {
+                                ArtworkLoader.clearDiskCache(ctx)
+                                withContext(Dispatchers.Main) {
+                                    vm.snackbarMessage.value = "Artwork cache refreshed"
+                                }
+                            }
+                        },
+                        onClearCustomCovers = {
+                            haptics.tick()
+                            clearCoversConfirmOpen = true
                         }
                     )
                 }
@@ -445,6 +531,59 @@ fun GenresAndMetadataScreen(vm: MainViewModel) {
             }
         )
     }
+
+    if (titleCleanupDialogOpen && titleSuggestions.isNotEmpty()) {
+        TitleCleanupPreviewDialog(
+            suggestions = titleSuggestions,
+            onDismiss = { titleCleanupDialogOpen = false },
+            onApply = { selectedUpdates ->
+                titleCleanupDialogOpen = false
+                if (selectedUpdates.isNotEmpty()) {
+                    vm.batchUpdateTitles(selectedUpdates)
+                }
+            }
+        )
+    }
+
+    if (clearCoversConfirmOpen) {
+        AlertDialog(
+            onDismissRequest = { clearCoversConfirmOpen = false },
+            title = { Text("Clear custom cover art?") },
+            text = {
+                Text(
+                    "This deletes all $artworkOverrideCount locally stored custom cover file(s) " +
+                        "(including custom covers assigned to tracks and generated sample covers). " +
+                        "Embedded audio artwork will be used instead."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        clearCoversConfirmOpen = false
+                        haptics.confirm()
+                        scope.launch {
+                            ArtworkOverrideStore.clearAllOverrides(ctx)
+                            artworkOverrideCount = withContext(Dispatchers.IO) {
+                                ArtworkOverrideStore.countOverrides(ctx)
+                            }
+                            vm.snackbarMessage.value = "Cleared custom cover art"
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.testTag("confirm_clear_custom_covers_button")
+                ) {
+                    Text("Clear All", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearCoversConfirmOpen = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -453,10 +592,11 @@ private fun BatchSelectionActionStrip(
     totalCount: Int,
     onSelectAll: () -> Unit,
     onClear: () -> Unit,
+    onSetBatchCover: () -> Unit,
     onEditBatch: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -482,6 +622,19 @@ private fun BatchSelectionActionStrip(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("metadata_select_all_button")
             ) {
                 Text(if (selectedCount == totalCount && totalCount > 0) "Clear" else "All")
+            }
+            IconButton(
+                onClick = onSetBatchCover,
+                enabled = selectedCount > 0,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("metadata_batch_cover_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = "Assign cover art to selected tracks",
+                    tint = if (selectedCount > 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.38f)
+                )
             }
             Button(
                 onClick = onEditBatch,
@@ -549,12 +702,14 @@ private fun GenresBrowserList(
                 )
             }
         } else {
-            items(genres, key = { it.key }) { genre ->
+            items(genres, key = { it.key }, contentType = { "genre_card" }) { genre ->
+                val cardSpec = pulseCardStyleSpec()
                 Surface(
                     onClick = { onSelectGenre(genre) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    shape = MaterialTheme.shapes.large,
+                    color = cardSpec.containerColor,
+                    border = cardSpec.border,
+                    tonalElevation = cardSpec.elevation,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("genre_card_${genre.key}")
@@ -741,18 +896,154 @@ private fun MissingMetadataList(
     onToggleSelect: (String) -> Unit,
     onSelectField: (MissingMetadataField) -> Unit,
     onPlayTrack: (Int) -> Unit,
-    onEditTrack: (Track) -> Unit
+    onEditTrack: (Track) -> Unit,
+    titleCleanupCount: Int = 0,
+    onOpenTitleCleanup: () -> Unit = {},
+    onSelectAllMissing: () -> Unit = {},
+    artworkOverrideCount: Int = 0,
+    onRefreshArtworkCache: () -> Unit = {},
+    onClearCustomCovers: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "library_health_overview") {
+        item(key = "library_health_overview", contentType = "overview") {
             LibraryHealthOverviewCard(
                 health = health,
                 onJumpToField = onSelectField
             )
+        }
+        item(key = "artwork_maintenance", contentType = "artwork_banner") {
+            val cardSpec = pulseCardStyleSpec()
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = cardSpec.containerColor,
+                border = cardSpec.border,
+                tonalElevation = cardSpec.elevation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("artwork_maintenance_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Artwork Maintenance",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (artworkOverrideCount > 0) {
+                                    "$artworkOverrideCount custom cover file(s) · Select tracks to batch assign cover art"
+                                } else {
+                                    "Refresh stale thumbnails or select tracks to batch assign cover art"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (artworkOverrideCount > 0) {
+                            TextButton(
+                                onClick = onClearCustomCovers,
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("clear_custom_covers_button")
+                            ) {
+                                Text("Clear Custom", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onRefreshArtworkCache,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("refresh_artwork_cache_button")
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Refresh", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        if (titleCleanupCount > 0) {
+            item(key = "smart_title_cleanup", contentType = "cleanup_banner") {
+                val cardSpec = pulseCardStyleSpec()
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = cardSpec.containerColor,
+                    border = BorderStroke(cardSpec.border?.width ?: 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    tonalElevation = cardSpec.elevation,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_title_cleanup_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoFixHigh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "$titleCleanupCount messy title${if (titleCleanupCount == 1) "" else "s"} found",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Strip underscores, (Official Audio), [HD], and extra spaces.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = onOpenTitleCleanup,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_title_cleanup_button")
+                        ) {
+                            Text("Review", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
         item(key = "missing_filter_chips") {
             Row(
@@ -824,6 +1115,16 @@ private fun MissingMetadataList(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (unfilteredMissingCount > 0 && !selectMode) {
+                        TextButton(
+                            onClick = onSelectAllMissing,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("metadata_select_all_missing_button")
+                        ) {
+                            Text("Select All", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -872,7 +1173,7 @@ private fun MissingMetadataList(
                 )
             }
         } else {
-            itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+            itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "cleanup_track" }) { idx, track ->
                 val hint = when (activeField) {
                     MissingMetadataField.ARTIST -> "Missing Artist · ${track.album.ifBlank { "No album" }}"
                     MissingMetadataField.ALBUM -> "Missing Album · ${track.artist.ifBlank { "Unknown artist" }}"
@@ -901,14 +1202,17 @@ private fun CleanupTrackRow(
     onClick: () -> Unit,
     onEdit: () -> Unit
 ) {
+    val cardSpec = pulseCardStyleSpec()
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        ),
+        shape = MaterialTheme.shapes.large,
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else cardSpec.containerColor,
+        border = if (isSelected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        } else {
+            cardSpec.border
+        },
+        tonalElevation = if (isSelected) 0.dp else cardSpec.elevation,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -995,4 +1299,118 @@ private fun EmptyLibraryCleanupCard(
             )
         }
     }
+}
+
+@Composable
+private fun TitleCleanupPreviewDialog(
+    suggestions: List<TitleCleanupSuggestion>,
+    onDismiss: () -> Unit,
+    onApply: (List<Pair<String, String>>) -> Unit
+) {
+    var checkedIds by remember(suggestions) {
+        mutableStateOf(suggestions.map { it.trackId }.toSet())
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Clean Messy Titles (${checkedIds.size}/${suggestions.size})",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Preview changes before applying. Undo is available afterwards.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            checkedIds = if (checkedIds.size == suggestions.size) emptySet()
+                            else suggestions.map { it.trackId }.toSet()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(if (checkedIds.size == suggestions.size) "None" else "All")
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(suggestions, key = { it.trackId }) { item ->
+                        val checked = item.trackId in checkedIds
+                        Surface(
+                            onClick = {
+                                checkedIds = if (checked) checkedIds - item.trackId else checkedIds + item.trackId
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = {
+                                        checkedIds = if (checked) checkedIds - item.trackId else checkedIds + item.trackId
+                                    }
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.oldTitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "→ ${item.newTitle}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val payload = suggestions.filter { it.trackId in checkedIds }.map { it.trackId to it.newTitle }
+                    onApply(payload)
+                },
+                enabled = checkedIds.isNotEmpty(),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("title_cleanup_apply_button")
+            ) {
+                Text("Clean ${checkedIds.size}", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Cancel")
+            }
+        }
+    )
 }

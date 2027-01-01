@@ -60,10 +60,12 @@ internal fun QueueTransitionLabCard(
     val tertiary = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)

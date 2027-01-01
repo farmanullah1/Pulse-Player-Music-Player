@@ -28,7 +28,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ShortText
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -217,6 +220,54 @@ fun UnifiedFilterBar(
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = filter.unplayedOnly,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            )
+        )
+
+        FilterChip(
+            selected = filter.shortOnly,
+            onClick = { vm.toggleFilterShort() },
+            leadingIcon = {
+                Icon(Icons.Rounded.ShortText, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            label = { Text("<2m") },
+            colors = chipColors,
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = filter.shortOnly,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            )
+        )
+
+        FilterChip(
+            selected = filter.recentOnly,
+            onClick = { vm.toggleFilterRecent() },
+            leadingIcon = {
+                Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            label = { Text("Recent 30d") },
+            colors = chipColors,
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = filter.recentOnly,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            )
+        )
+
+        FilterChip(
+            selected = filter.withNotesOnly,
+            onClick = { vm.toggleFilterWithNotes() },
+            leadingIcon = {
+                Icon(Icons.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            label = { Text("With Notes") },
+            colors = chipColors,
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = filter.withNotesOnly,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
             )
@@ -426,6 +477,27 @@ fun SortFilterBottomSheet(vm: MainViewModel) {
                     onClick = { vm.toggleFilterUnplayed() },
                     leadingIcon = { Icon(Icons.Rounded.HourglassEmpty, null, Modifier.size(16.dp)) },
                     label = { Text("Unplayed") },
+                    colors = sheetChipColors
+                )
+                FilterChip(
+                    selected = filter.shortOnly,
+                    onClick = { vm.toggleFilterShort() },
+                    leadingIcon = { Icon(Icons.Rounded.ShortText, null, Modifier.size(16.dp)) },
+                    label = { Text("Short (<2 min)") },
+                    colors = sheetChipColors
+                )
+                FilterChip(
+                    selected = filter.recentOnly,
+                    onClick = { vm.toggleFilterRecent() },
+                    leadingIcon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(16.dp)) },
+                    label = { Text("Added Last 30 Days") },
+                    colors = sheetChipColors
+                )
+                FilterChip(
+                    selected = filter.withNotesOnly,
+                    onClick = { vm.toggleFilterWithNotes() },
+                    leadingIcon = { Icon(Icons.Rounded.StickyNote2, null, Modifier.size(16.dp)) },
+                    label = { Text("Has Notes") },
                     colors = sheetChipColors
                 )
             }

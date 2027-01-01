@@ -33,6 +33,24 @@ object ArtworkOverrideStore {
         return (byUri.exists() && byUri.length() > 0L) || (byId.exists() && byId.length() > 0L)
     }
 
+    fun countOverrides(ctx: Context): Int {
+        val dir = File(ctx.filesDir, DIR_NAME)
+        if (!dir.exists()) return 0
+        return dir.listFiles()?.count { it.isFile && it.name.endsWith(".jpg") && it.length() > 0L } ?: 0
+    }
+
+    suspend fun clearAllOverrides(ctx: Context) = withContext(Dispatchers.IO) {
+        val dir = File(ctx.filesDir, DIR_NAME)
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".jpg")) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+        ArtworkLoader.clearDiskCache(ctx)
+    }
+
     suspend fun saveOverride(
         ctx: Context,
         trackId: String,

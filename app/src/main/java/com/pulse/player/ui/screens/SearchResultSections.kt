@@ -67,6 +67,7 @@ import com.pulse.player.ui.components.formatTime
 import com.pulse.player.ui.components.glassBorderBrush
 import com.pulse.player.ui.components.glassTopSheen
 import com.pulse.player.ui.components.pressScale
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.BookmarkSearchMatch
 import com.pulse.player.ui.util.LyricSearchMatch
@@ -312,13 +313,14 @@ internal fun LazyListScope.searchAlbumMatchesSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(albumMatches, key = { idx, album -> "${idx}_${album.name}" }) { _, album ->
+                    val cardSpec = pulseCardStyleSpec()
                     Column(
                         modifier = Modifier
                             .width(114.dp)
                             .pressScale()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.large)
+                            .background(cardSpec.containerColor)
+                            .let { m -> cardSpec.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }
                             .clickable { onOpenAlbum(album.name) }
                             .padding(7.dp)
                     ) {
@@ -365,12 +367,13 @@ internal fun LazyListScope.searchArtistMatchesSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(artistMatches, key = { idx, artist -> "${idx}_${artist.name}" }) { _, artist ->
+                    val cardSpec = pulseCardStyleSpec()
                     Row(
                         modifier = Modifier
                             .pressScale()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.large)
+                            .background(cardSpec.containerColor)
+                            .let { m -> cardSpec.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }
                             .clickable { onOpenArtist(artist.name) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -417,12 +420,13 @@ internal fun LazyListScope.searchFolderMatchesSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(folderMatches, key = { idx, folder -> "${idx}_${folder.path}" }) { _, folder ->
+                    val cardSpec = pulseCardStyleSpec()
                     Row(
                         modifier = Modifier
                             .pressScale()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.large)
+                            .background(cardSpec.containerColor)
+                            .let { m -> cardSpec.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }
                             .clickable { onOpenFolder(folder.path) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -538,13 +542,14 @@ internal fun LazyListScope.searchBookmarkMatchesSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 itemsIndexed(matches, key = { _, m -> "bm_${m.bookmarkId}" }) { _, match ->
+                    val cardSpec = pulseCardStyleSpec()
                     Row(
                         modifier = Modifier
                             .widthIn(min = 180.dp, max = 260.dp)
                             .pressScale()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.large)
+                            .background(cardSpec.containerColor)
+                            .let { m -> cardSpec.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }
                             .clickable { onJump(match) }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .testTag("search_bookmark_match_${match.bookmarkId}"),
@@ -596,14 +601,15 @@ internal fun LazyListScope.searchLyricMatchesSection(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
+            val cardSpec = pulseCardStyleSpec()
             matches.forEach { match ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScale()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.large)
+                        .background(cardSpec.containerColor)
+                        .let { m -> cardSpec.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }
                         .clickable { onJump(match) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("search_lyric_match_${match.track.id}"),
@@ -655,14 +661,15 @@ internal fun LazyListScope.searchTrackNoteMatchesSection(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
+            val cardSpec = pulseCardStyleSpec()
             matches.forEach { match ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScale()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.large)
+                        .background(cardSpec.containerColor)
+                        .border(cardSpec.border?.width ?: 1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.38f), MaterialTheme.shapes.large)
                         .clickable { onOpenNote(match) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("search_note_match_${match.track.id}"),

@@ -56,10 +56,12 @@ internal fun LazyListScope.quickTransferTabItems(
     onChooseMusicFolder: () -> Unit
 ) {
     item(key = "quick_transfer_overview") {
+        val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            color = cardSpec.containerColor,
+            shape = MaterialTheme.shapes.large,
+            border = cardSpec.border,
+            tonalElevation = cardSpec.elevation
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -26,9 +26,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +57,8 @@ import com.pulse.player.ui.components.BulkSelectionBar
 import com.pulse.player.ui.components.LocalBottomOverlayPadding
 import com.pulse.player.ui.components.TrackRow
 import com.pulse.player.ui.components.resolveTrackSwipeConfig
+import com.pulse.player.ui.util.MetadataCleanupHelper
+import com.pulse.player.ui.util.SearchQuickFilterState
 import com.pulse.player.ui.util.matchBookmarkNotes
 import com.pulse.player.ui.util.matchLyricSnippets
 import com.pulse.player.ui.util.matchTrackNotes
@@ -93,31 +98,35 @@ fun SearchScreen(vm: MainViewModel) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val allBookmarks by vm.allBookmarks.collectAsStateWithLifecycle(initialValue = emptyList())
     val allLyrics by vm.allLyrics.collectAsStateWithLifecycle(initialValue = emptyList())
-    var filterHiRes by remember { mutableStateOf(false) }
-    var filterFavoritesOnly by remember { mutableStateOf(false) }
-    var filterTopRated by remember { mutableStateOf(false) }
+    val recentlyPlayed by vm.recentlyPlayedTracks.collectAsStateWithLifecycle()
+    val topPlayed by vm.topPlayedTracks.collectAsStateWithLifecycle()
+    val lyricsTrackIds = remember(allLyrics) { allLyrics.mapTo(HashSet()) { it.trackId } }
+    val playedTrackIds = remember(recentlyPlayed, topPlayed) {
+        buildSet(recentlyPlayed.size + topPlayed.size) {
+            recentlyPlayed.forEach { add(it.id) }
+            topPlayed.forEach { add(it.id) }
+        }
+    }
+    var quickFilters by remember { mutableStateOf(SearchQuickFilterState()) }
 
-    val baseResults = if (query.isBlank() && scope != SearchScope.FAVORITES && (filterHiRes || filterFavoritesOnly || filterTopRated)) {
+    val baseResults = if (query.isBlank() && scope != SearchScope.FAVORITES && quickFilters.hasAnyActive) {
         allTracks
     } else {
         results
     }
 
-    val filteredResults = remember(baseResults, filterHiRes, filterFavoritesOnly, filterTopRated, trackRatings) {
-        if (!filterHiRes && !filterFavoritesOnly && !filterTopRated) {
+    val filteredResults = remember(baseResults, quickFilters, trackRatings, lyricsTrackIds, playedTrackIds) {
+        if (!quickFilters.hasAnyActive) {
             baseResults
         } else {
             baseResults.filter { t ->
-                val okFav = !filterFavoritesOnly || t.isFavorite
-                val okTop = !filterTopRated || (trackRatings[t.id] ?: 0) >= 4
-                val okHiRes = !filterHiRes || run {
-                    val c = t.codec.lowercase()
-                    val m = t.mimeType.orEmpty().lowercase()
-                    c.contains("flac") || c.contains("wav") || c.contains("alac") ||
-                        c.contains("aiff") || c.contains("dsd") || c.contains("ape") ||
-                        m.contains("flac") || m.contains("wav") || m.contains("x-flac") || m.contains("alac")
-                }
-                okFav && okTop && okHiRes
+                MetadataCleanupHelper.matchesSearchQuickFilters(
+                    track = t,
+                    state = quickFilters,
+                    rating = trackRatings[t.id] ?: 0,
+                    hasLyrics = t.id in lyricsTrackIds,
+                    hasBeenPlayed = t.id in playedTrackIds
+                )
             }
         }
     }
@@ -265,18 +274,31 @@ fun SearchScreen(vm: MainViewModel) {
                     ),
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
+                if (quickFilters.hasAnyActive) {
+                    AssistChip(
+                        onClick = {
+                            haptics.tick()
+                            quickFilters = SearchQuickFilterState()
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Reset (${quickFilters.activeCount})") },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("search_filter_reset")
+                    )
+                }
                 FilterChip(
-                    selected = filterHiRes,
+                    selected = quickFilters.hiResOnly,
                     onClick = {
                         haptics.tick()
-                        filterHiRes = !filterHiRes
+                        quickFilters = quickFilters.copy(hiResOnly = !quickFilters.hiResOnly)
                     },
                     leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Hi-Res") },
                     colors = chipColors,
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
-                        selected = filterHiRes,
+                        selected = quickFilters.hiResOnly,
                         borderColor = MaterialTheme.colorScheme.outlineVariant,
                         selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                     ),
@@ -285,17 +307,17 @@ fun SearchScreen(vm: MainViewModel) {
                         .testTag("search_filter_hires")
                 )
                 FilterChip(
-                    selected = filterFavoritesOnly,
+                    selected = quickFilters.favoritesOnly,
                     onClick = {
                         haptics.tick()
-                        filterFavoritesOnly = !filterFavoritesOnly
+                        quickFilters = quickFilters.copy(favoritesOnly = !quickFilters.favoritesOnly)
                     },
                     leadingIcon = { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Favourites") },
                     colors = chipColors,
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
-                        selected = filterFavoritesOnly,
+                        selected = quickFilters.favoritesOnly,
                         borderColor = MaterialTheme.colorScheme.outlineVariant,
                         selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                     ),
@@ -304,23 +326,98 @@ fun SearchScreen(vm: MainViewModel) {
                         .testTag("search_filter_favorites")
                 )
                 FilterChip(
-                    selected = filterTopRated,
+                    selected = quickFilters.topRatedOnly,
                     onClick = {
                         haptics.tick()
-                        filterTopRated = !filterTopRated
+                        quickFilters = quickFilters.copy(topRatedOnly = !quickFilters.topRatedOnly)
                     },
                     leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Top Rated") },
                     colors = chipColors,
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
-                        selected = filterTopRated,
+                        selected = quickFilters.topRatedOnly,
                         borderColor = MaterialTheme.colorScheme.outlineVariant,
                         selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("search_filter_top_rated")
+                )
+                FilterChip(
+                    selected = quickFilters.withLyricsOnly,
+                    onClick = {
+                        haptics.tick()
+                        quickFilters = quickFilters.copy(withLyricsOnly = !quickFilters.withLyricsOnly)
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Lyrics, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Lyrics") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = quickFilters.withLyricsOnly,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_lyrics")
+                )
+                FilterChip(
+                    selected = quickFilters.unplayedOnly,
+                    onClick = {
+                        haptics.tick()
+                        quickFilters = quickFilters.copy(unplayedOnly = !quickFilters.unplayedOnly)
+                    },
+                    label = { Text("Unplayed") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = quickFilters.unplayedOnly,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_unplayed")
+                )
+                FilterChip(
+                    selected = quickFilters.shortOnly,
+                    onClick = {
+                        haptics.tick()
+                        quickFilters = quickFilters.copy(shortOnly = !quickFilters.shortOnly, longOnly = false)
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("<2m") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = quickFilters.shortOnly,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_short")
+                )
+                FilterChip(
+                    selected = quickFilters.longOnly,
+                    onClick = {
+                        haptics.tick()
+                        quickFilters = quickFilters.copy(longOnly = !quickFilters.longOnly, shortOnly = false)
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("7m+") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = quickFilters.longOnly,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_filter_long")
                 )
                 SearchScope.entries.forEach { s ->
                     val isSelected = scope == s
@@ -358,7 +455,7 @@ fun SearchScreen(vm: MainViewModel) {
             val showBookmarks = scope == SearchScope.ALL && bookmarkMatches.isNotEmpty()
             val showLyrics = scope == SearchScope.ALL && lyricMatches.isNotEmpty()
             val showTrackNotes = scope == SearchScope.ALL && trackNoteMatches.isNotEmpty()
-            val hasActiveQuickFilter = filterHiRes || filterFavoritesOnly || filterTopRated
+            val hasActiveQuickFilter = quickFilters.hasAnyActive
             val hasAnyResults = filteredResults.isNotEmpty() || showArtists || showAlbums || showFolders || showBookmarks || showLyrics || showTrackNotes
 
             if (query.isBlank() && scope != SearchScope.FAVORITES && !hasActiveQuickFilter) {
@@ -477,11 +574,16 @@ fun SearchScreen(vm: MainViewModel) {
         }
 
         if (selectMode) {
+            val allVisibleSelected = filteredResults.isNotEmpty() && filteredResults.all { it.id in selected }
             BulkSelectionBar(
                 selectedCount = selected.size,
-                onSelectAll = { vm.selectAll(filteredResults.map { it.id }) },
+                onSelectAll = {
+                    if (allVisibleSelected) vm.clearSelect()
+                    else vm.selectAll(filteredResults.map { it.id })
+                },
                 onAddToPlaylist = { vm.openBatchAddToPlaylist() },
                 onBatchEditTags = { vm.openBatchTagEditor() },
+                onPlayNow = { vm.playSelectedNow() },
                 onPlayNext = { vm.playSelectedNext() },
                 onFavorite = { vm.favoriteSelected() },
                 onMoveToRecycleBin = { vm.moveSelectedToRecycleBin() },

@@ -11,6 +11,7 @@ import com.pulse.player.R
 enum class LauncherShortcutAction {
     SHUFFLE_ALL,
     SHUFFLE_FAVORITES,
+    SHUFFLE_RECENT,
     OPEN_SEARCH,
     RESUME_QUEUE,
     TILE_TOGGLE_PLAY,
@@ -22,6 +23,7 @@ enum class LauncherShortcutAction {
 object LauncherShortcutIntentParser {
     const val ACTION_SHUFFLE_ALL = "pulse.SHUFFLE_ALL"
     const val ACTION_SHUFFLE_FAVORITES = "pulse.SHUFFLE_FAVORITES"
+    const val ACTION_SHUFFLE_RECENT = "pulse.SHUFFLE_RECENT"
     const val ACTION_OPEN_SEARCH = "pulse.OPEN_SEARCH"
     const val ACTION_RESUME_QUEUE = "pulse.RESUME_QUEUE"
     const val ACTION_TILE_TOGGLE_PLAY = "pulse.TILE_TOGGLE_PLAY"
@@ -32,6 +34,7 @@ object LauncherShortcutIntentParser {
     fun parseAction(action: String?): LauncherShortcutAction? = when (action?.trim()) {
         ACTION_SHUFFLE_ALL -> LauncherShortcutAction.SHUFFLE_ALL
         ACTION_SHUFFLE_FAVORITES -> LauncherShortcutAction.SHUFFLE_FAVORITES
+        ACTION_SHUFFLE_RECENT -> LauncherShortcutAction.SHUFFLE_RECENT
         ACTION_OPEN_SEARCH -> LauncherShortcutAction.OPEN_SEARCH
         ACTION_RESUME_QUEUE -> LauncherShortcutAction.RESUME_QUEUE
         ACTION_TILE_TOGGLE_PLAY -> LauncherShortcutAction.TILE_TOGGLE_PLAY

@@ -205,6 +205,62 @@ class QueuePlaybackCoordinator(
         onSnackbar(if (count > 0) "Shuffled $count upcoming tracks" else "Need more upcoming tracks to shuffle")
     }
 
+    fun reverseUpcomingQueueWithUndo() {
+        val snapshot = player.queue.value.toList()
+        if (snapshot.isEmpty()) return
+        val curIdx = player.state.value.index.coerceIn(0, snapshot.lastIndex)
+        val prevUpcoming = if (curIdx < snapshot.lastIndex) snapshot.subList(curIdx + 1, snapshot.size).toList() else emptyList()
+        val reversed = com.pulse.player.ui.util.QueueEditHelpers.reverseUpcoming(snapshot, curIdx)
+        if (reversed.isEmpty()) {
+            onSnackbar("Need at least 2 upcoming tracks to reverse")
+            return
+        }
+        if (player.replaceUpcoming(reversed)) {
+            onSnackbarAction(
+                SnackbarActionEvent(
+                    message = "Reversed ${reversed.size} upcoming tracks",
+                    actionLabel = "Undo",
+                    onAction = { player.replaceUpcoming(prevUpcoming) }
+                )
+            )
+        }
+    }
+
+    fun deduplicateUpcomingQueueWithUndo() {
+        val snapshot = player.queue.value.toList()
+        if (snapshot.isEmpty()) return
+        val curIdx = player.state.value.index.coerceIn(0, snapshot.lastIndex)
+        val prevUpcoming = if (curIdx < snapshot.lastIndex) snapshot.subList(curIdx + 1, snapshot.size).toList() else emptyList()
+        val (cleaned, removedCount) = com.pulse.player.ui.util.QueueEditHelpers.deduplicateUpcoming(snapshot, curIdx)
+        if (removedCount <= 0) {
+            onSnackbar("No duplicate tracks in upcoming queue")
+            return
+        }
+        if (player.replaceUpcoming(cleaned)) {
+            onSnackbarAction(
+                SnackbarActionEvent(
+                    message = "Removed $removedCount duplicate track(s)",
+                    actionLabel = "Undo",
+                    onAction = { player.replaceUpcoming(prevUpcoming) }
+                )
+            )
+        }
+    }
+
+    fun queueSuggestedNext(track: Track) {
+        player.playNext(track)
+        onSnackbarAction(
+            SnackbarActionEvent(
+                message = "Added '${track.title}' up next",
+                actionLabel = "Undo",
+                onAction = {
+                    val idx = player.queue.value.indexOfFirst { it.id == track.id }
+                    if (idx >= 0) player.removeFromQueueWithUndo(idx)
+                }
+            )
+        )
+    }
+
     fun shuffleSurpriseMix() {
         val unplayed = neverPlayed.value
         val source = when {
@@ -269,6 +325,16 @@ class QueuePlaybackCoordinator(
         val items = tracks.value.filter { it.id in sel }
         items.asReversed().forEach { player.playNext(it) }
         onSnackbar("Queued ${items.size} selected track(s) next")
+        clearSelect()
+    }
+
+    fun playSelectedNow() {
+        val sel = selected.value
+        val items = tracks.value.filter { it.id in sel }
+        if (items.isNotEmpty()) {
+            player.playQueue(items, 0, shuffle = false)
+            onSnackbar("Playing ${items.size} selected track(s)")
+        }
         clearSelect()
     }
 
@@ -346,6 +412,18 @@ class QueuePlaybackCoordinator(
                     onOpenNowPlaying()
                 } else {
                     onSnackbar("No favourites yet")
+                }
+            }
+            LauncherShortcutAction.SHUFFLE_RECENT -> scope.launch {
+                val ready = tracks.value.ifEmpty {
+                    withTimeoutOrNull(4_000L) { tracks.first { it.isNotEmpty() } } ?: emptyList()
+                }
+                val recentMix = ready.sortedByDescending { it.dateAddedMs }.take(50)
+                if (recentMix.isNotEmpty()) {
+                    player.playQueue(recentMix.shuffled(Random(System.currentTimeMillis())), 0)
+                    onOpenNowPlaying()
+                } else {
+                    onSnackbar("No recent songs in library yet")
                 }
             }
             LauncherShortcutAction.RESUME_QUEUE,

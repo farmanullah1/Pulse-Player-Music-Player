@@ -217,4 +217,40 @@ class TagEditorCoordinator(
             }
         }
     }
+
+    fun batchUpdateTitles(
+        updates: List<Pair<String, String>>,
+        onApplied: ((previousTitles: List<Pair<String, String>>) -> Unit)? = null
+    ) = scope.launch(Dispatchers.IO) {
+        if (updates.isEmpty()) return@launch
+        val byId = tracks.value.associateBy { it.id }
+        val previous = updates.mapNotNull { (id, _) ->
+            byId[id]?.let { id to it.title }
+        }
+        runCatching {
+            val payload = updates.mapNotNull { (id, rawTitle) ->
+                val cleaned = rawTitle.trim()
+                if (cleaned.isEmpty()) null else Triple(id, cleaned, norm(cleaned))
+            }
+            db.tracks().updateTitlesBatch(payload)
+        }.onSuccess {
+            withContext(Dispatchers.Main) {
+                if (onApplied != null) {
+                    onApplied(previous)
+                } else {
+                    onSnackbar("Updated ${updates.size} title(s)")
+                }
+            }
+        }.onFailure { err ->
+            ErrorDispatcher.post(
+                category = ErrorCategory.STORAGE,
+                title = "Title Cleanup Failed",
+                message = err.message ?: "Failed to update track titles",
+                technicalDetails = err.stackTraceToString()
+            )
+            withContext(Dispatchers.Main) {
+                onSnackbar("Title cleanup failed: ${err.message}")
+            }
+        }
+    }
 }

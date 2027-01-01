@@ -244,6 +244,17 @@ internal fun CustomPlayerAndLyricsPanel(vm: MainViewModel) {
             )
             OutlinedButton(
                 onClick = {
+                    vm.customizeSelectedTab.value = 0
+                    vm.go(Screen.Customize)
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("np_pro_open_layout_studio")
+            ) {
+                Icon(Icons.Rounded.DashboardCustomize, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Choose Player Layout (${PlayerLayoutMode.entries.size})")
+            }
+            OutlinedButton(
+                onClick = {
                     vm.customizeSelectedTab.value = 1
                     vm.go(Screen.Customize)
                 },

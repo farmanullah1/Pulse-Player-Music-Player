@@ -490,10 +490,10 @@ fun PulseRail(
                 colors = railItemColors
             )
             NavigationRailItem(
-                selected = currentScreen is Screen.Customize || currentScreen is Screen.PlayerTheme,
+                selected = currentScreen is Screen.PersonalizationHub || currentScreen is Screen.Customize || currentScreen is Screen.PlayerTheme,
                 onClick = {
                     haptics.tick()
-                    onNavigate(Screen.Customize)
+                    onNavigate(Screen.PersonalizationHub)
                 },
                 icon = { Icon(Icons.Rounded.DashboardCustomize, "Studio") },
                 label = { Text("Studio") },

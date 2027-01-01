@@ -51,6 +51,7 @@ import com.pulse.player.playback.Track
 import com.pulse.player.ui.components.Artwork
 import com.pulse.player.ui.components.PillButton
 import com.pulse.player.ui.components.UnifiedFilterBar
+import com.pulse.player.ui.components.pulseCardStyleSpec
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.viewmodel.MainViewModel
 
@@ -216,15 +217,22 @@ internal fun DetailReorderTrackRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Row(
+    val cardSpec = pulseCardStyleSpec()
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = cardSpec.containerColor,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Artwork(track.uri, 42.dp, radius = 8.dp, px = 128)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -239,6 +247,7 @@ internal fun DetailReorderTrackRow(
         }
         IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Rounded.Close, "Remove from playlist", tint = MaterialTheme.colorScheme.error)
+        }
         }
     }
 }

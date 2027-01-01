@@ -123,10 +123,12 @@ internal fun DuplicatesSummaryCard(
     onTriggerDeleteSelected: () -> Unit,
     onClearSelection: () -> Unit
 ) {
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec()
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        color = cardSpec.containerColor,
+        shape = MaterialTheme.shapes.large,
+        border = cardSpec.border,
+        tonalElevation = cardSpec.elevation
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(

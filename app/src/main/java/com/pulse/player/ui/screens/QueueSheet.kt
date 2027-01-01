@@ -25,15 +25,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -86,6 +89,8 @@ fun QueueSheet(vm: MainViewModel) {
     val smartShuffleEnabled by vm.smartShuffleEnabled.collectAsStateWithLifecycle()
     val crossfadeSeconds by vm.crossfadeSeconds.collectAsStateWithLifecycle()
     val crossfadeEqualPower by vm.crossfadeEqualPower.collectAsStateWithLifecycle()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val trackRatings by vm.trackRatings.collectAsStateWithLifecycle()
     val positionMs by vm.player.position.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -97,6 +102,19 @@ fun QueueSheet(vm: MainViewModel) {
     var queueQuery by remember { mutableStateOf("") }
     val filteredQueue = remember(queue, queueQuery) {
         com.pulse.player.ui.util.filterQueueMatches(queue, queueQuery)
+    }
+    val upcomingDupCount = remember(queue, ps.index) {
+        com.pulse.player.ui.util.QueueEditHelpers.deduplicateUpcoming(queue, ps.index).second
+    }
+    val suggestedTracks = remember(allTracks, queue, ps.index, trackRatings) {
+        val cur = queue.getOrNull(ps.index)
+        com.pulse.player.ui.util.QueueEditHelpers.suggestUpNext(
+            allTracks = allTracks,
+            queue = queue,
+            currentTrack = cur,
+            ratings = trackRatings,
+            limit = 6
+        )
     }
     val etaInfo = remember(queue, ps.index, positionMs / 5000L, ps.speed) {
         com.pulse.player.ui.util.computeQueueEta(
@@ -391,6 +409,40 @@ fun QueueSheet(vm: MainViewModel) {
                                 .heightIn(min = 48.dp)
                                 .testTag("queue_shuffle_upcoming")
                         )
+                        if (queue.size - ps.index > 2) {
+                            AssistChip(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.reverseUpcomingQueueWithUndo()
+                                },
+                                label = { Text("Reverse") },
+                                leadingIcon = { Icon(Icons.Rounded.SwapVert, null, Modifier.size(16.dp)) },
+                                colors = chipColors,
+                                border = chipBorder,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("queue_reverse_upcoming")
+                            )
+                        }
+                        if (upcomingDupCount > 0) {
+                            AssistChip(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.deduplicateUpcomingQueueWithUndo()
+                                },
+                                label = { Text("Dedupe ($upcomingDupCount)") },
+                                leadingIcon = { Icon(Icons.Rounded.CleaningServices, null, Modifier.size(16.dp)) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    leadingIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                border = chipBorder,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("queue_dedupe_upcoming")
+                            )
+                        }
                         AssistChip(
                             onClick = {
                                 val cur = vm.currentPlayingTrack() ?: queue.getOrNull(ps.index)
@@ -459,6 +511,56 @@ fun QueueSheet(vm: MainViewModel) {
                         vm.applySmartFlowQueue()
                     }
                 )
+            }
+
+            if (suggestedTracks.isNotEmpty() && !showSavedQueues && queueQuery.isBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Quick Add Suggestions",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        suggestedTracks.forEach { track ->
+                            AssistChip(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.queueSuggestedNext(track)
+                                },
+                                label = {
+                                    Text(
+                                        text = "${track.title} · ${track.artist}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("queue_suggest_${track.id}")
+                            )
+                        }
+                    }
+                }
             }
 
             if (showSavedQueues && savedQueues.isNotEmpty()) {

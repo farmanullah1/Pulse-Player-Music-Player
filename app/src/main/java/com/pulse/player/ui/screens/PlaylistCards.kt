@@ -1,9 +1,12 @@
 package com.pulse.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +20,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -68,6 +79,7 @@ import com.pulse.player.ui.theme.LocalDarkTheme
 import com.pulse.player.ui.theme.TabularMono
 import com.pulse.player.ui.util.formatTotalDurationCompact
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SystemPlaylistCard(
     title: String,
@@ -75,6 +87,7 @@ fun SystemPlaylistCard(
     icon: ImageVector,
     gradient: List<Color>,
     modifier: Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val isDark = LocalDarkTheme.current
@@ -114,7 +127,13 @@ fun SystemPlaylistCard(
                 else Modifier.border(effectiveBorder, cardShape)
             )
             .pressScale()
-            .clickable(onClick = onClick)
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            )
             .padding(14.dp)
     ) {
         Box(
@@ -276,6 +295,7 @@ internal fun SmartRulePlaylistCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CustomPlaylistRowCard(
     playlist: PlaylistEntity,
@@ -284,7 +304,10 @@ internal fun CustomPlaylistRowCard(
     totalDurationMs: Long = 0L,
     isPinned: Boolean = false,
     canMerge: Boolean = false,
+    selectMode: Boolean = false,
+    isSelected: Boolean = false,
     onOpen: () -> Unit,
+    onLongClick: () -> Unit = {},
     onTogglePin: () -> Unit = {},
     onShareCard: (() -> Unit)? = null,
     onClone: () -> Unit = {},
@@ -293,33 +316,48 @@ internal fun CustomPlaylistRowCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
-    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = isPinned)
+    val cardSpec = com.pulse.player.ui.components.pulseCardStyleSpec(isPinned = isPinned || isSelected)
     val artRadius = com.pulse.player.ui.components.resolveArtworkRadiusDp(13.dp, 48.dp)
+    val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else cardSpec.containerColor
+    val effectiveBorder = if (isSelected) BorderStroke(1.5.dp, primary) else cardSpec.border
     Surface(
-        onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .pressScale()
+            .clip(MaterialTheme.shapes.large)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = onLongClick
+            )
             .testTag("custom_playlist_card_${playlist.id}"),
         shape = MaterialTheme.shapes.large,
-        color = cardSpec.containerColor,
-        border = cardSpec.border,
+        color = containerColor,
+        border = effectiveBorder,
         tonalElevation = cardSpec.elevation
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    if (isPinned) {
+                    if (isPinned && !isSelected) {
                         Brush.horizontalGradient(listOf(primary.copy(alpha = 0.10f), Color.Transparent))
                     } else {
                         Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                     }
                 )
-                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = if (selectMode) 14.dp else 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selectMode) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (isSelected) "Selected" else "Not selected",
+                    tint = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             PlaylistCollageArtwork(
                 coverUris = coverUris,
                 size = 48.dp,
@@ -381,79 +419,81 @@ internal fun CustomPlaylistRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onTogglePin,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("pin_playlist_${playlist.id}")
-            ) {
-                Icon(
-                    Icons.Rounded.PushPin,
-                    contentDescription = if (isPinned) "Unpin ${playlist.name}" else "Pin ${playlist.name}",
-                    tint = if (isPinned) primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Box {
+            if (!selectMode) {
                 IconButton(
-                    onClick = { menuOpen = true },
+                    onClick = onTogglePin,
                     modifier = Modifier
                         .size(48.dp)
-                        .testTag("playlist_more_${playlist.id}")
+                        .testTag("pin_playlist_${playlist.id}")
                 ) {
                     Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = "More options for ${playlist.name}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icons.Rounded.PushPin,
+                        contentDescription = if (isPinned) "Unpin ${playlist.name}" else "Pin ${playlist.name}",
+                        tint = if (isPinned) primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(if (isPinned) "Unpin playlist" else "Pin to top") },
-                        leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
-                        onClick = {
-                            menuOpen = false
-                            onTogglePin()
-                        }
-                    )
-                    if (onShareCard != null) {
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("playlist_more_${playlist.id}")
+                    ) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = "More options for ${playlist.name}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
                         DropdownMenuItem(
-                            text = { Text("Share Mix Card") },
-                            leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                            text = { Text(if (isPinned) "Unpin playlist" else "Pin to top") },
+                            leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
                             onClick = {
                                 menuOpen = false
-                                onShareCard()
+                                onTogglePin()
+                            }
+                        )
+                        if (onShareCard != null) {
+                            DropdownMenuItem(
+                                text = { Text("Share Mix Card") },
+                                leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShareCard()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Clone playlist") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                            onClick = {
+                                menuOpen = false
+                                onClone()
+                            }
+                        )
+                        if (canMerge) {
+                            DropdownMenuItem(
+                                text = { Text("Merge into…") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallMerge, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onMerge()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
                             }
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Clone playlist") },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                        onClick = {
-                            menuOpen = false
-                            onClone()
-                        }
-                    )
-                    if (canMerge) {
-                        DropdownMenuItem(
-                            text = { Text("Merge into…") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallMerge, null) },
-                            onClick = {
-                                menuOpen = false
-                                onMerge()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        }
-                    )
                 }
             }
         }
@@ -561,6 +601,148 @@ internal fun MergePlaylistDialog(
             }
         },
         confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+internal fun PlaylistBulkSelectionBar(
+    selectedCount: Int,
+    allPinned: Boolean,
+    onSelectAllToggle: () -> Unit,
+    onPlayNow: () -> Unit,
+    onQueueNext: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasSelection = selectedCount > 0
+    val activeTint = MaterialTheme.colorScheme.primary
+    val disabledTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        tonalElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.titleSmall.merge(TabularMono),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 4.dp, end = 6.dp)
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onSelectAllToggle,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_select_all")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SelectAll,
+                        contentDescription = "Select all or clear playlists",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(
+                    onClick = onPlayNow,
+                    enabled = hasSelection,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_play_now")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Play selected playlists",
+                        tint = if (hasSelection) activeTint else disabledTint
+                    )
+                }
+                IconButton(
+                    onClick = onQueueNext,
+                    enabled = hasSelection,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_queue_next")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = "Queue selected playlists next",
+                        tint = if (hasSelection) activeTint else disabledTint
+                    )
+                }
+                IconButton(
+                    onClick = onTogglePin,
+                    enabled = hasSelection,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_pin")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = if (allPinned) "Unpin selected playlists" else "Pin selected playlists",
+                        tint = if (hasSelection) activeTint else disabledTint
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    enabled = hasSelection,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_delete")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete selected playlists",
+                        tint = if (hasSelection) MaterialTheme.colorScheme.error else disabledTint
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(48.dp).testTag("playlist_bulk_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Exit playlist selection mode",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DeleteMultiplePlaylistsDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        title = { Text("Delete $count playlist${if (count == 1) "" else "s"}?") },
+        text = { Text("This removes the selected playlist entries. Your audio files on storage stay untouched.") },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) { Text("Delete All") }
+        },
+        dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)

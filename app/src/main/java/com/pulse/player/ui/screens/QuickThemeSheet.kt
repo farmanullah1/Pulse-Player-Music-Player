@@ -268,7 +268,7 @@ fun QuickThemeSheet(vm: MainViewModel) {
             OutlinedButton(
                 onClick = {
                     vm.closeQuickThemeSheet()
-                    vm.go(Screen.Customize)
+                    vm.openCustomizationTab(0)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

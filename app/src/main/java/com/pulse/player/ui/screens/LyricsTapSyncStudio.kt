@@ -20,9 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,11 +88,19 @@ internal fun LyricsTapSyncStudio(
     onSave: () -> Unit,
     onCancel: () -> Unit,
     seekStepSeconds: Int = 5,
-    onShiftAllMs: (Long) -> Unit = {}
+    onShiftAllMs: (Long) -> Unit = {},
+    onNudgeLineMs: (Int, Long) -> Unit = { _, _ -> },
+    onSeekToMs: (Long) -> Unit = {},
+    onEditLineText: (Int, String) -> Unit = { _, _ -> },
+    onAddLineAfter: (Int, String) -> Unit = { _, _ -> },
+    onDeleteLine: (Int) -> Unit = {},
+    onSortByTimestamp: () -> Unit = {}
 ) {
     val haptics = rememberPulseHaptics()
     val stampedCount = remember(draftLines) { draftLines.count { it.timeMs >= 0L } }
     val progress = if (draftLines.isEmpty()) 0f else (stampedCount.toFloat() / draftLines.size).coerceIn(0f, 1f)
+    var editingLineIndex by remember { mutableStateOf<Int?>(null) }
+    var showAddLineDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -252,42 +264,59 @@ internal fun LyricsTapSyncStudio(
                     .testTag("lyrics_sync_slow_toggle")
             )
 
-            OutlinedButton(
-                onClick = {
-                    haptics.tick()
-                    onShiftAllMs(-250L)
-                },
-                enabled = stampedCount > 0,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("lyrics_sync_shift_minus_250")
-            ) {
-                Text(
-                    text = "-250ms",
-                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = secondaryInk
-                )
+            listOf(-500L, -250L, -100L, 100L, 250L, 500L).forEach { delta ->
+                val label = if (delta > 0) "+${delta}ms" else "${delta}ms"
+                OutlinedButton(
+                    onClick = {
+                        haptics.tick()
+                        onShiftAllMs(delta)
+                    },
+                    enabled = stampedCount > 0,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("lyrics_sync_shift_${if (delta > 0) "plus" else "minus"}_${kotlin.math.abs(delta)}")
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                        color = secondaryInk
+                    )
+                }
             }
 
             OutlinedButton(
                 onClick = {
                     haptics.tick()
-                    onShiftAllMs(250L)
+                    showAddLineDialog = true
                 },
-                enabled = stampedCount > 0,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
-                    .testTag("lyrics_sync_shift_plus_250")
+                    .testTag("lyrics_sync_add_line")
             ) {
-                Text(
-                    text = "+250ms",
-                    style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                    color = secondaryInk
-                )
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Line", style = MaterialTheme.typography.labelSmall, color = primaryAccent, fontWeight = FontWeight.SemiBold)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    haptics.tick()
+                    onSortByTimestamp()
+                },
+                enabled = stampedCount > 1,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("lyrics_sync_sort_lines")
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, tint = secondaryInk, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Sort", style = MaterialTheme.typography.labelSmall, color = secondaryInk)
             }
         }
 
@@ -314,42 +343,148 @@ internal fun LyricsTapSyncStudio(
                         if (isTarget) primaryAccent else Color.Transparent
                     )
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = if (line.timeMs >= 0L) Lrc.formatTimestamp(line.timeMs) else "[--:--.--]",
-                            style = MaterialTheme.typography.labelSmall.merge(TabularMono),
-                            color = if (line.timeMs >= 0L) primaryAccent else secondaryInk.copy(alpha = 0.6f),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = line.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isTarget) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isTarget) primaryAccent else secondaryInk,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (line.timeMs >= 0L) {
-                            IconButton(
-                                onClick = { onClearLineTimestamp(idx) },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("lyrics_sync_clear_line_$idx")
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    if (line.timeMs >= 0L) {
+                                        haptics.tick()
+                                        onSeekToMs(line.timeMs)
+                                    } else {
+                                        onSelectLine(idx)
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (line.timeMs >= 0L) primaryAccent.copy(alpha = 0.14f) else Color.Transparent,
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = "Clear line timestamp",
-                                    tint = secondaryInk.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = if (line.timeMs >= 0L) Lrc.formatTimestamp(line.timeMs) else "[--:--.--]",
+                                        style = MaterialTheme.typography.labelSmall.merge(TabularMono),
+                                        color = if (line.timeMs >= 0L) primaryAccent else secondaryInk.copy(alpha = 0.6f),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = line.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isTarget) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isTarget) primaryAccent else secondaryInk,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (line.timeMs >= 0L && !isTarget) {
+                                IconButton(
+                                    onClick = { onClearLineTimestamp(idx) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lyrics_sync_clear_line_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = "Clear line timestamp",
+                                        tint = secondaryInk.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isTarget) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(start = 10.dp, end = 8.dp, bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (line.timeMs >= 0L) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            onNudgeLineMs(idx, -100L)
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("lyrics_sync_nudge_minus_100_$idx")
+                                    ) {
+                                        Text("-100ms", style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = primaryAccent)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            onNudgeLineMs(idx, 100L)
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("lyrics_sync_nudge_plus_100_$idx")
+                                    ) {
+                                        Text("+100ms", style = MaterialTheme.typography.labelSmall.merge(TabularMono), color = primaryAccent)
+                                    }
+                                    IconButton(
+                                        onClick = { onClearLineTimestamp(idx) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("lyrics_sync_clear_line_$idx")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.RestartAlt,
+                                            contentDescription = "Clear line timestamp",
+                                            tint = secondaryInk.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        editingLineIndex = idx
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lyrics_sync_edit_line_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Edit line text",
+                                        tint = primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        onDeleteLine(idx)
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lyrics_sync_delete_line_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete line",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -402,6 +537,76 @@ internal fun LyricsTapSyncStudio(
             }
         }
     }
+
+    val targetEditIdx = editingLineIndex
+    if (targetEditIdx != null && targetEditIdx in draftLines.indices) {
+        LyricLineTextDialog(
+            title = "Edit Lyric Line",
+            initialText = draftLines[targetEditIdx].text,
+            confirmLabel = "Update",
+            onDismiss = { editingLineIndex = null },
+            onConfirm = { newText ->
+                onEditLineText(targetEditIdx, newText)
+                editingLineIndex = null
+            }
+        )
+    }
+
+    if (showAddLineDialog) {
+        LyricLineTextDialog(
+            title = "Add Lyric Line",
+            initialText = "",
+            confirmLabel = "Insert",
+            onDismiss = { showAddLineDialog = false },
+            onConfirm = { newText ->
+                onAddLineAfter(tapSyncCursor, newText)
+                showAddLineDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun LyricLineTextDialog(
+    title: String,
+    initialText: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var value by remember(initialText) { mutableStateOf(initialText) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                placeholder = { Text("Enter lyric verse…") },
+                singleLine = false,
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lyric_line_text_input")
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(value.trim()) },
+                enabled = value.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
